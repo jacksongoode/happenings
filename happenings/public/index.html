@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Happenings</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>">
+</head>
+<body>
+    <main>
+        <header>
+            <h1>Happenings</h1>
+            <button id="themeToggle">🌙</button>
+        </header>
+
+        <form id="linkForm">
+            <input type="url" id="linkInput" placeholder="Paste an event link here" required>
+            <button type="submit">Add</button>
+        </form>
+
+        <div id="error" aria-hidden="true"></div>
+        <div id="statusBar" aria-hidden="true"></div>
+
+        <ul id="linkList" role="list"></ul>
+
+        <div class="actions">
+            <button id="clearAllBtn">Clear All</button>
+            <button id="forceClearBtn">Force Clear</button>
+        </div>
+    </main>
+    <script src="app.js"></script>
+</body>
+</html>
