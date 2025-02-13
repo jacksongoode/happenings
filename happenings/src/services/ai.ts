@@ -62,124 +62,87 @@ export class EventParserService {
 		}
 	}
 
+	// Unified date/time handling constants
+	private readonly DATE_FORMATS = [
+		'yyyy-MM-dd',
+		'MMM d yyyy',
+		'MMMM d yyyy',
+		'd MMM yyyy',
+		'd MMMM yyyy',
+		'MM/dd/yyyy'
+	];
+
+	private readonly TIME_REGEX = /^(\d{1,2})(?::(\d{2}))?\s*([AP]M)\b\s*([A-Z]{2,5})?$/i;
+
+	private invalidResult(reason: string): DateValidationResult {
+		return { isValid: false, formattedDate: null, reason };
+	}
+
+	// Consolidated date parser
 	private parseSingleDate(dateStr: string): DateValidationResult {
-		if (!dateStr) return { isValid: false, formattedDate: null, reason: 'No date provided' };
-		const trimmed = dateStr.trim();
+		if (!dateStr) return this.invalidResult('No date provided');
 
-		try {
-			// First, try parsing as ISO format
-			if (trimmed.match(/^\d{4}-\d{2}-\d{2}$/)) {
-				const date = new Date(trimmed + 'T00:00:00');
-				if (isValid(date)) {
-					return this.validateAndFormatDate(date);
-				}
-			}
+		const cleanDate = dateStr
+			.replace(/[.,]/g, '')
+			.replace(/\s+/g, ' ')
+			.trim();
 
-			// Clean the date string
-			const cleanDate = trimmed
-				.replace(/[.,]/g, '')  // Remove periods and commas
-				.replace(/\s+/g, ' ')  // Normalize spaces
-				.trim();
-
-			// If no year is provided, try with current year first
-			if (!cleanDate.match(/\d{4}/)) {
-				const currentYear = new Date().getFullYear();
-				const withCurrentYear = `${cleanDate} ${currentYear}`;
-
-				// Try parsing with current year
-				const formats = [
-					'MMM d yyyy', 'MMMM d yyyy',
-					'd MMM yyyy', 'd MMMM yyyy',
-					'yyyy-MM-dd', 'MM/dd/yyyy'
-				];
-
-				for (const fmt of formats) {
-					try {
-						const date = parse(withCurrentYear, fmt, new Date());
-						if (isValid(date)) {
-							const result = this.validateAndFormatDate(date);
-							if (result.isValid) {
-								return result;
-							}
-						}
-					} catch {
-						continue;
-					}
-				}
-
-				// If current year fails, try next year (if date is in the past)
-				const dateWithCurrentYear = parse(withCurrentYear, 'MMM d yyyy', new Date());
-				if (isValid(dateWithCurrentYear) && dateWithCurrentYear < new Date()) {
-					const withNextYear = `${cleanDate} ${currentYear + 1}`;
-					try {
-						const nextYearDate = parse(withNextYear, 'MMM d yyyy', new Date());
-						if (isValid(nextYearDate)) {
-							return this.validateAndFormatDate(nextYearDate);
-						}
-					} catch {
-						// Continue to regular parsing if next year fails
-					}
-				}
-			}
-
-			// Regular date parsing with various formats
-			const formats = [
-				'MMM d yyyy', 'MMMM d yyyy',
-				'd MMM yyyy', 'd MMMM yyyy',
-				'yyyy-MM-dd', 'MM/dd/yyyy'
-			];
-
-			for (const fmt of formats) {
-				try {
-					const date = parse(cleanDate, fmt, new Date());
-					if (isValid(date)) {
-						const result = this.validateAndFormatDate(date);
-						if (result.formattedDate) {
-							return result;
-						}
-					}
-				} catch {
-					continue;
-				}
-			}
-
-			return {
-				isValid: false,
-				formattedDate: null,
-				reason: 'Failed to parse date format'
-			};
-		} catch (error) {
-			console.error('Date parsing error:', error, 'for date:', dateStr);
-			return {
-				isValid: false,
-				formattedDate: null,
-				reason: 'Failed to parse date format'
-			};
+		// Handle ISO dates first
+		if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+			const date = parse(cleanDate, 'yyyy-MM-dd', new Date());
+			if (isValid(date)) return this.validateAndFormatDate(date);
 		}
+
+		// Handle dates without years
+		const [baseDate, year] = this.extractYear(cleanDate);
+
+		// Try all formats with extracted year
+		for (const fmt of this.DATE_FORMATS) {
+			try {
+				const date = parse(`${baseDate} ${year}`, fmt, new Date());
+				if (isValid(date)) return this.validateAndFormatDate(date);
+			} catch {}
+		}
+
+		return this.invalidResult('Unrecognized date format');
+	}
+
+	// Helper to handle year-less dates
+	private extractYear(input: string): [string, number] {
+		const currentYear = new Date().getFullYear();
+		const clean = input.replace(/\b\d{4}\b/, '').trim();
+
+		// If explicit year exists, use it
+		const yearMatch = input.match(/\b(\d{4})\b/);
+		if (yearMatch) return [clean, parseInt(yearMatch[1])];
+
+		// Test if date with current year is valid
+		const testDate = parse(`${clean} ${currentYear}`, 'MMM d yyyy', new Date());
+		return isValid(testDate) && testDate >= new Date()
+			? [clean, currentYear]
+			: [clean, currentYear + 1];
 	}
 
 	private validateAndFormatDate(date: Date): DateValidationResult {
 		if (!isValid(date)) return { isValid: false, formattedDate: null, reason: 'Invalid date format' };
 
-		// Normalize today's date (local midnight)
+		// Create local date comparison points
 		const now = new Date();
-		now.setHours(0, 0, 0, 0);
+		const localNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-		// Allow events up to 1 year in the past
-		const pastThreshold = new Date(now);
-		pastThreshold.setFullYear(now.getFullYear() - 1);
+		// Allow events up to 1 year in the past (local time)
+		const pastThreshold = new Date(localNow);
+		pastThreshold.setFullYear(localNow.getFullYear() - 1);
 
-		// Accept events up to 1 year in the future
-		const futureThreshold = new Date(now);
-		futureThreshold.setFullYear(now.getFullYear() + 1);
+		// Accept events up to 1 year in the future (local time)
+		const futureThreshold = new Date(localNow);
+		futureThreshold.setFullYear(localNow.getFullYear() + 1);
 		futureThreshold.setMonth(11, 31); // December 31st
-		futureThreshold.setHours(23, 59, 59, 999);
 
-		// Normalize the event's date to midnight
-		const compareDate = new Date(date);
-		compareDate.setHours(0, 0, 0, 0);
+		// Normalize the event's date to local midnight
+		const localEventDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-		if (compareDate < pastThreshold) {
+		if (localEventDate < pastThreshold) {
 			return {
 				isValid: false,
 				formattedDate: null,
@@ -187,7 +150,7 @@ export class EventParserService {
 			};
 		}
 
-		if (compareDate > futureThreshold) {
+		if (localEventDate > futureThreshold) {
 			return {
 				isValid: false,
 				formattedDate: null,
@@ -197,7 +160,7 @@ export class EventParserService {
 
 		return {
 			isValid: true,
-			formattedDate: format(date, 'yyyy-MM-dd')
+			formattedDate: `${localEventDate.getFullYear()}-${String(localEventDate.getMonth() + 1).padStart(2, '0')}-${String(localEventDate.getDate()).padStart(2, '0')}`
 		};
 	}
 
@@ -228,57 +191,19 @@ export class EventParserService {
 		}
 	}
 
+	// Simplified time parser
 	private parseSingleTime(timeStr: string): string {
 		if (!timeStr) return 'No specific time';
 
-		try {
-			// Normalize time format
-			const cleaned = timeStr
-				.toLowerCase()
-				.replace(/\./g, '')
-				.replace(/\s+/g, ' ')
-				.trim();
+		const match = timeStr.replace(/\./g, '').match(this.TIME_REGEX);
+		if (!match) return 'No specific time';
 
-			// Handle various time formats
-			if (cleaned.match(/^\d{1,2}:\d{2}$/)) {
-				// 24-hour format (14:30)
-				const [hours, minutes] = cleaned.split(':');
-				const h = parseInt(hours);
-				const ampm = h >= 12 ? 'PM' : 'AM';
-				const h12 = h % 12 || 12;
-				return `${h12}:${minutes} ${ampm}`;
-			}
+		const [_, hour, minutes = '00', period, tz] = match;
+		const formattedHour = hour.padStart(2, '0');
+		const formattedMinutes = minutes.padEnd(2, '0');
+		const timezone = tz ? ` ${tz.toUpperCase()}` : '';
 
-			if (cleaned.match(/^\d{1,2}:\d{2}\s*[ap]m$/)) {
-				// 12-hour format (2:30 pm)
-				return cleaned.replace(/([ap])m/, (_, p) => p.toUpperCase() + 'M');
-			}
-
-			if (cleaned.match(/^\d{1,2}[ap]m$/)) {
-				// Short format (2pm)
-				const hour = parseInt(cleaned);
-				return `${hour}:00 ${cleaned.slice(-2).toUpperCase()}M`;
-			}
-
-			// Add military time handling
-			if (cleaned.match(/^\d{4}$/)) { // 1430
-				const hours = parseInt(cleaned.substring(0, 2));
-				const minutes = cleaned.substring(2, 4);
-				const ampm = hours >= 12 ? 'PM' : 'AM';
-				const h12 = hours % 12 || 12;
-				return `${h12}:${minutes} ${ampm}`;
-			}
-
-			// Add handling for 24-hour format without colon
-			if (cleaned.match(/^\d{3,4}[ap]m$/i)) { // 230pm, 1430pm
-				const time = cleaned.replace(/(\d)([ap]m)/i, '$1 $2');
-				return this.parseSingleTime(time);
-			}
-
-			return 'No specific time';
-		} catch {
-			return 'No specific time';
-		}
+		return `${formattedHour}:${formattedMinutes} ${period.toUpperCase()}${timezone}`;
 	}
 
 	async parseEventDetails(url: string) {
@@ -308,20 +233,79 @@ export class EventParserService {
 			}
 
 			console.log('Fetching URL content...');
-			const response = await fetch(url, {
-				headers: {
-					'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-					'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-					'Accept-Language': 'en-US,en;q=0.5'
-				}
-			});
+			let response: Response;
+			let html: string;
 
-			if (!response.ok) {
-				console.error(`Fetch failed for ${url}: ${response.status}`);
-				return this.getFallback();
+			// Check for Instagram post URL
+			if (decodedUrl.includes('instagram.com/p/')) {
+				const jsonUrl = new URL(decodedUrl);
+				jsonUrl.searchParams.set('__a', '1');
+				jsonUrl.searchParams.set('__d', 'dis');
+
+				try {
+					response = await fetch(jsonUrl.toString(), {
+						headers: {
+							'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+							'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+							'Accept-Language': 'en-US,en;q=0.5',
+							'Accept-Encoding': 'gzip, deflate, br',
+							'Referer': 'https://www.instagram.com/',
+							'DNT': '1'
+						}
+					});
+
+					// Check response status before parsing
+					if (!response.ok) {
+						console.error(`Instagram fetch failed: ${response.status}`);
+						return this.getFallback();
+					}
+
+					const jsonData = await response.json() as Record<string, any>;
+					const postData = jsonData.graphql?.shortcode_media;
+
+					// Extract both caption and accessibility text
+					const caption = postData?.edge_media_to_caption?.edges[0]?.node?.text || '';
+					const altText = postData?.accessibility_caption || '';
+
+					// Log Instagram API data
+					console.log('Instagram API response:', {
+						url: jsonUrl.toString(),
+						caption: caption,
+						altText: altText,
+						hasMedia: !!postData?.display_url,
+						timestamp: postData?.taken_at_timestamp
+					});
+
+					// For debugging raw response
+					// console.debug('Full Instagram post data:', postData);
+
+					// Create synthetic HTML containing both text sources
+					html = `<div class="instagram-post">
+						<div class="caption">${caption}</div>
+						<div class="alt-text">${altText}</div>
+					</div>`;
+				} catch (error) {
+					console.error('Instagram API error:', error);
+					return this.getFallback();
+				}
+			} else {
+				// Regular HTML fetch for other URLs
+				response = await fetch(decodedUrl, {
+					headers: {
+						'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+						'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+						'Accept-Language': 'en-US,en;q=0.5'
+					}
+				});
+
+				if (!response.ok) {
+					console.error(`Fetch failed for ${url}: ${response.status}`);
+					return this.getFallback();
+				}
+
+				html = await response.text();
 			}
 
-			const html = await response.text();
 			console.log('HTML content length:', html.length);
 			const cleanHtml = this.cleanHtml(html);
 			console.log('Cleaned HTML length:', cleanHtml.length);
@@ -334,7 +318,7 @@ export class EventParserService {
 					'Content-Type': 'application/json'
 				},
 				body: JSON.stringify({
-					model: 'llama-3.1-8b-instant',
+					model: 'llama-3.3-70b-versatile',
 					messages: [{
 						role: 'system',
 						content: `You are a precise event detail extractor. Extract event information and return it in this exact JSON structure:
@@ -354,10 +338,10 @@ export class EventParserService {
     }
   },
   "time": {
-    "type": "single" | "range" | "multiple",  // Must be one of these exact values
-    "start": string,         // Required, format: "HH:MM AM" or "HH:MM PM"
-    "end"?: string,          // Optional, same format as start, required for range type
-    "times"?: string[]       // Optional array of times for multiple type
+    "type": "single" | "range" | "multiple",
+    "start": string,         // Format: "HH:MM AM/PM [TZ]" (e.g. "02:30 PM PST"), use local time (${Intl.DateTimeFormat().resolvedOptions().timeZone}) if no TZ specified
+    "end"?: string,          // Same format as start
+    "times"?: string[]       // Array of times
   },
   "location": string,        // Physical venue and address
   "description": string,     // Brief event description
@@ -376,7 +360,15 @@ Important Date Rules:
 4. For recurring events, at least one occurrence must be within this range
 5. Required fields cannot be null or missing
 
-If any required field cannot be determined with high confidence, return null for that field rather than guessing.`
+If any required field cannot be determined with high confidence, return null for that field rather than guessing.
+
+Time Handling Rules:
+1. Always preserve explicit timezone abbreviations (e.g PST, EST).
+2. If no timezone specified, assume ${Intl.DateTimeFormat().resolvedOptions().timeZone}.
+3. Convert all times to 12-hour format with AM/PM.
+4. Ensure that the time format is strictly followed: "HH:MM AM/PM" or "HH AM/PM".
+5. List multiple timezone variants separately.
+`
 					}, {
 						role: 'user',
 						content: cleanHtml
@@ -392,7 +384,7 @@ If any required field cannot be determined with high confidence, return null for
 				return this.getFallback();
 			}
 
-			const result = await groqResponse.json();
+			const result = await groqResponse.json() as Record<string, any>;
 			console.log('Raw Groq response:', result);
 
 			const text = result.choices?.[0]?.message?.content;
@@ -603,7 +595,9 @@ If any required field cannot be determined with high confidence, return null for
 		}
 	}
 
-	private isValidTime(time: string): boolean {
-		return /^(1[0-2]|0?[1-9]):[0-5][0-9] [AP]M$/i.test(time);
+	// Strict time validation
+	private isValidTime(timeStr: string): boolean {
+		return timeStr === 'No specific time' ||
+			/^\d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr);
 	}
 }

@@ -81,6 +81,11 @@ const API = {
     forceClear: () => API.request('links/force-clear', { method: 'POST' })
 };
 
+function createLocalDate(dateStr) {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    return new Date(year, month - 1, day); // Create date in local timezone
+}
+
 const UI = {
     _statusTimeout: null,
 
@@ -201,8 +206,8 @@ const UI = {
 
         // Sort dated entries by date
         datedEntries.sort((a, b) => {
-            const dateA = new Date(a.details.date);
-            const dateB = new Date(b.details.date);
+            const dateA = createLocalDate(a.details.date);
+            const dateB = createLocalDate(b.details.date);
             return dateA - dateB;
         });
 
@@ -213,7 +218,7 @@ const UI = {
         // Render dated entries with dividers
         datedEntries.forEach(entry => {
             try {
-                const eventDate = new Date(entry.details.date);
+                const eventDate = createLocalDate(entry.details.date);
                 const dateStr = eventDate.toDateString();
 
                 // Add a divider if this is a new date
