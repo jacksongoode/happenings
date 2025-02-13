@@ -1,0 +1,360 @@
+/* Base theme (light) */
+:root {
+  --max-width: 480px;
+  --font-size: 14px;
+  --spacing: 1rem;
+  --spacing-sm: 0.5rem;
+  --spacing-lg: 1.5rem;
+  --background-color: #ffffff;
+  --text-color: #333333;
+  --text-muted: #666666;
+  --border-color: #eeeeee;
+  --border-subtle: #f5f5f5;
+  --button-bg: #ffffff;
+  --button-text: #333333;
+  color-scheme: light dark;
+}
+
+/* Dark theme override */
+[data-theme="dark"] {
+  --background-color: #1a1a1a;
+  --text-color: #ffffff;
+  --text-muted: #999999;
+  --border-color: #333333;
+  --border-subtle: #222222;
+  --button-bg: #333333;
+  --button-text: #ffffff;
+}
+
+/* Layout */
+body {
+  font-family: -apple-system, system-ui, sans-serif;
+  font-size: var(--font-size);
+  line-height: 1.5;
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: var(--spacing-lg);
+  background-color: var(--background-color);
+  color: var(--text-color);
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--spacing-lg);
+}
+
+h1 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  margin: 0;
+}
+
+/* Form elements */
+form {
+  display: flex;
+  gap: var(--spacing);
+  margin-bottom: var(--spacing-lg);
+}
+
+input {
+  flex: 1;
+  padding: 0.6rem 0.8rem;
+  font-size: var(--font-size);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--background-color);
+  color: var(--text-color);
+}
+
+button {
+  padding: 0.6rem 1rem;
+  font-size: var(--font-size);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  cursor: pointer;
+}
+
+/* Event list */
+#linkList {
+  list-style: none;
+  padding: 0;
+  margin: var(--spacing) 0;
+}
+
+.linkItem {
+  margin-bottom: var(--spacing);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+
+.linkContent {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--spacing);
+  cursor: pointer;
+  gap: var(--spacing);
+}
+
+.linkDetails {
+  flex: 1;
+  min-width: 0;
+}
+
+.linkDetails h3 {
+  font-size: var(--font-size);
+  font-weight: 500;
+  margin: 0;
+}
+
+.eventMeta {
+  font-size: 0.85em;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+}
+
+.eventMeta span:not(:last-child) {
+  margin-right: 0.25rem;
+}
+
+/* Expanded details */
+.expandedDetails {
+  display: none;
+  padding: var(--spacing);
+  border-top: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--background-color) 95%, var(--text-color) 5%);
+}
+
+.expandedDetails.visible {
+  display: block;
+}
+
+.info-row {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: var(--spacing);
+  padding: var(--spacing-sm) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.info-row:last-child {
+  border-bottom: none;
+}
+
+/* Loading states */
+.loading-placeholder {
+  background: currentColor;
+  opacity: 0.08;
+  border-radius: 4px;
+  height: 0.9em;
+  margin: 0.2em 0;
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  min-width: 100px;
+}
+
+.loading-state {
+  padding: 0.5em 0;
+}
+
+.loading-state .loading-placeholder {
+  margin: 0.5em 0;
+  opacity: 0.06;
+}
+
+.title-placeholder {
+  width: 60%;
+  height: 1.2em;
+}
+
+.meta-placeholder {
+  width: 180px;
+  height: 0.9em;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.08; }
+  50% { opacity: 0.12; }
+}
+
+/* Status bar */
+#statusBar {
+  position: fixed;
+  bottom: calc(var(--spacing-lg) * 2);
+  left: 50%;
+  transform: translateX(-50%) translateY(100px);
+  padding: var(--spacing);
+  background: var(--text-color);
+  color: var(--background-color);
+  border-radius: 99px;
+  font-size: 0.85em;
+  opacity: 0;
+  transition: all 0.2s;
+  z-index: 100;
+}
+
+#statusBar.visible {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+
+#statusBar.error {
+  background: #dc3545;
+  color: #fff;
+}
+
+/* Utilities */
+.favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+/* Day divider */
+.day-divider {
+  position: relative;
+  margin: var(--spacing-lg) 0;
+  text-align: center;
+}
+
+.day-divider::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 1px;
+  background: var(--border-color, #eee);
+  z-index: 1;
+}
+
+.day-label {
+  position: relative;
+  background: var(--background-color, #fff);
+  padding: 0 var(--spacing);
+  font-size: 0.9em;
+  color: var(--text-muted, #666);
+  z-index: 2;
+}
+
+/* Dark mode support */
+/* @media (prefers-color-scheme: dark) {
+  .day-divider::before {
+    background: var(--border-color, #333);
+  }
+
+  .day-label {
+    background: var(--background-color, #1a1a1a);
+    color: var(--text-muted, #999);
+  }
+} */
+
+/* Update loading placeholder styles */
+.loading-placeholder {
+    background: currentColor;
+    opacity: 0.08;
+    border-radius: 4px;
+    height: 0.9em;
+    margin: 0.2em 0;
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    /* Set min-width to prevent layout shifts */
+    min-width: 100px;
+}
+
+/* In expanded view, make placeholders more structured */
+.loading-state {
+    padding: 0.5em 0;
+}
+
+.loading-state .loading-placeholder {
+    margin: 0.5em 0;
+    opacity: 0.06;
+}
+
+/* Specific widths for different placeholder types */
+.title-placeholder {
+    width: 60%;
+    height: 1.2em;
+}
+
+.meta-placeholder {
+    width: 180px;
+    height: 0.9em;
+}
+
+/* Smoother, more subtle animation */
+@keyframes pulse {
+    0%, 100% { opacity: 0.08; }
+    50% { opacity: 0.12; }
+}
+
+/* Ensure consistent heights in loading state */
+.linkItem.loading .linkDetails h3,
+.linkItem.loading .eventMeta {
+    min-height: 1.2em;
+}
+
+.buttonGroup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  margin-left: auto;
+}
+
+.buttonGroup button,
+.buttonGroup img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.buttonGroup button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  opacity: 0.6;
+  font-size: 16px;
+}
+
+.buttonGroup button:hover {
+  opacity: 1;
+  background: none;
+}
+
+/* Action buttons */
+.actions {
+  margin-top: var(--spacing-lg);
+  padding-top: var(--spacing);
+  padding-bottom: var(--spacing-lg);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  gap: var(--spacing);
+  justify-content: center;
+}
+
+.actions button {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.85em;
+  padding: var(--spacing-sm) var(--spacing);
+  opacity: 0.8;
+}
+
+.actions button:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+#forceClearBtn {
+  opacity: 0.6;
+}
