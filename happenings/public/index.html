@@ -11,12 +11,15 @@
     <main>
         <header>
             <h1>Happenings</h1>
-            <button id="themeToggle">🌙</button>
+            <div class="header-controls">
+                <button id="themeToggle">🌙</button>
+            </div>
         </header>
 
         <form id="linkForm">
+            <button type="button" id="pasteButton" title="Paste from clipboard">📋</button>
             <input type="url" id="linkInput" placeholder="Paste an event link here" required>
-            <button type="submit">Add</button>
+            <button type="submit" title="Add event">➕</button>
         </form>
 
         <div id="error" aria-hidden="true"></div>
