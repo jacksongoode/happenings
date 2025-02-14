@@ -72,7 +72,6 @@ const API = {
         });
         const data = await response.json();
         if (!data.success) {
-            // Don't show the status message here, let the error handler deal with it
             throw new Error(data.error || 'Analysis failed');
         }
         return data.entries;
@@ -93,16 +92,7 @@ const UI = {
         const url = typeof entry.url === 'string' ? entry.url : entry.url?.url;
         if (!url) return '';
 
-        const decodedUrl = decodeURIComponent(url);
-        let favicon = '';
-
-        try {
-            const urlObj = new URL(decodedUrl);
-            favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(urlObj.hostname)}&sz=32`;
-        } catch (urlError) {
-            console.warn('Invalid URL for favicon:', decodedUrl);
-        }
-
+        const faviconUrl = UrlUtils.getFavicon(url);
         const details = entry.details || {};
         const isLoading = !entry.details;
         const loadingClass = isLoading ? 'loading' : '';
@@ -133,8 +123,8 @@ const UI = {
                         </div>
                     </div>
                     <div class="buttonGroup">
-                        ${favicon ? `<img src="${favicon}" alt="" class="favicon">` : ''}
-                        <button onclick="handleDelete('${decodedUrl}')">×</button>
+                        <img src="${faviconUrl}" alt="" class="favicon">
+                        <button onclick="handleDelete('${url}')">×</button>
                     </div>
                 </div>
                 <div class="expandedDetails">
@@ -184,7 +174,7 @@ const UI = {
                     `}
                     <div class="info-row">
                         <label>URL</label>
-                        <a href="${decodedUrl}" target="_blank" rel="noopener noreferrer">${decodedUrl}</a>
+                        <a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
                     </div>
                 </div>
             </li>
@@ -352,9 +342,75 @@ const Theme = {
     }
 };
 
+// Add new parser handling structure
+const Parsers = {
+    getParser(url) {
+        try {
+            const { hostname } = new URL(url);
+            return hostname.includes('instagram.com') ? 'instagram' : 'default';
+        } catch {
+            return 'default';
+        }
+    },
+
+    applyParser(parserType, data) {
+        switch(parserType) {
+            case 'instagram':
+                return this.instagramParser(data);
+            default:
+                return this.defaultParser(data);
+        }
+    },
+
+    instagramParser: (jsonData) => {
+        // Simplified version of the backend parser
+        const caption = jsonData.caption?.text || '';
+        return {
+            title: caption.split('\n')[0] || 'Instagram Event',
+            date: jsonData.taken_at ? new Date(jsonData.taken_at * 1000).toISOString().split('T')[0] : 'Date TBD',
+            location: (caption.match(/📍([^\n]+)/) || [])[1] || 'Location TBD'
+        };
+    },
+
+    defaultParser: (document) => {
+        // Existing default parsing logic
+    }
+};
+
+// Updated URL validation function
+function isValidUrl(url) {
+    try {
+        // Add https:// if missing
+        const fullUrl = url.startsWith('http') ? url : `https://${url}`;
+        new URL(fullUrl);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+// Add input validation handler
+function handleInputValidation() {
+    const input = document.getElementById('linkInput');
+    const submitBtn = document.querySelector('form button[type="submit"]');
+    if (!input || !submitBtn) return;
+
+    submitBtn.disabled = !isValidUrl(input.value.trim());
+}
+
+// Update the analysis flow to use parsers
 async function handleSubmit(e) {
     e.preventDefault();
-    const url = document.getElementById('linkInput').value.trim();
+    const submitBtn = document.querySelector('form button[type="submit"]');
+    if (submitBtn.disabled) return;
+
+    let url = document.getElementById('linkInput').value.trim();
+
+    // Add https:// if missing
+    if (!url.startsWith('http')) {
+        url = `https://${url}`;
+    }
+
     if (!url) return;
 
     try {
@@ -364,8 +420,11 @@ async function handleSubmit(e) {
         UI.clearInput();
         UI.showStatusMessage('Analyzing event details...');
 
-        // Then start analysis
+        // Modified analysis call
         try {
+            const parserType = Parsers.getParser(url);
+            const parser = Parsers.applyParser(parserType, url);
+            // Update API.analyze to pass parser information
             const updatedEntries = await API.analyze(url);
             UI.updateList(updatedEntries);
             UI.showStatusMessage('Analysis complete');
@@ -433,12 +492,69 @@ async function handleForceClear() {
     }
 }
 
+async function handlePaste() {
+    const input = document.getElementById('linkInput');
+
+    try {
+        // Modern browsers with Clipboard API support
+        if (navigator.clipboard?.readText) {
+            const text = await navigator.clipboard.readText();
+            handlePastedText(text);
+            return;
+        }
+
+        // Fallback for Firefox and older browsers
+        const pasteField = document.createElement('textarea');
+        pasteField.style.position = 'fixed';
+        pasteField.style.opacity = 0;
+        document.body.appendChild(pasteField);
+        pasteField.focus();
+
+        // Attempt programmatic paste
+        document.execCommand('paste');
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        handlePastedText(pasteField.value);
+        document.body.removeChild(pasteField);
+
+    } catch (error) {
+        console.error('Paste failed:', error);
+        UI.showError('Paste failed. Use keyboard shortcut (Ctrl+V)');
+    }
+}
+
+function handlePastedText(text) {
+    const input = document.getElementById('linkInput');
+    if (!text) {
+        UI.showStatusMessage('Clipboard is empty');
+        return;
+    }
+
+    input.value = text;
+    input.focus();
+    UI.showStatusMessage('Pasted from clipboard');
+
+    // Simple URL validation
+    try {
+        new URL(text);
+    } catch {
+        UI.showStatusMessage('Pasted text is not a valid URL', true);
+    }
+}
+
 // Update the initialization code
 document.addEventListener('DOMContentLoaded', async () => {
     Theme.init();
     document.getElementById('linkForm').onsubmit = handleSubmit;
     document.getElementById('clearAllBtn').onclick = handleClearAll;
     document.getElementById('forceClearBtn').onclick = handleForceClear;
+    document.getElementById('pasteButton').onclick = handlePaste;
+
+    // Add touch event listener for mobile
+    document.getElementById('pasteButton').addEventListener('touchend', (e) => {
+        e.preventDefault(); // Prevent mouse event emulation
+        handlePaste();
+    });
 
     // Load existing links on page load
     try {
@@ -452,4 +568,83 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.error('Failed to load saved events:', error);
         UI.showError('Failed to load saved events');
     }
+
+    // Add hidden textarea fallback
+    const fallbackPaste = document.createElement('textarea');
+    fallbackPaste.style.position = 'fixed';
+    fallbackPaste.style.opacity = 0;
+    document.body.appendChild(fallbackPaste);
+
+    fallbackPaste.addEventListener('paste', (e) => {
+        const text = e.clipboardData.getData('text/plain');
+        document.getElementById('linkInput').value = text;
+        fallbackPaste.blur();
+    });
+
+    // Add input validation
+    const linkInput = document.getElementById('linkInput');
+    linkInput.addEventListener('input', handleInputValidation);
+    handleInputValidation(); // Initial check
 });
+
+// Add favicon handling to the link rendering (around line 200-250 range)
+function renderLink(link) {
+    const li = document.createElement('li');
+    const faviconUrl = UrlUtils.getFavicon(link.url);
+
+    li.innerHTML = `
+        <div class="link-header">
+            <div class="favicon-container">
+                <img src="${faviconUrl}"
+                     alt="Website icon"
+                     class="favicon"
+                     onerror="this.remove()">
+            </div>
+
+            <a href="${link.url}"
+               target="_blank"
+               rel="noopener"
+               class="link-title">
+                ${link.title || link.url}
+            </a>
+
+            <button class="remove-btn"
+                    data-url="${link.url}"
+                    aria-label="Remove link">
+                ×
+            </button>
+        </div>
+
+        ${link.description ? `<p class="link-description">${link.description}</p>` : ''}
+
+        ${link.date !== 'Date TBD' ? `
+            <div class="metadata">
+                <span class="date-icon">📅</span>
+                ${link.date}
+            </div>
+        ` : ''}
+    `;
+
+    return li;
+}
+
+// Add this at the top of the file
+const UrlUtils = {
+    getDomain(url) {
+        try {
+            const parsedUrl = new URL(url.startsWith('http') ? url : `https://${url}`);
+            return parsedUrl.hostname;
+        } catch {
+            try {
+                return new URL(`https://${url}`).hostname;
+            } catch {
+                return 'unknown-domain';
+            }
+        }
+    },
+
+    getFavicon(url, size = 32) {
+        const domain = this.getDomain(url);
+        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}`;
+    }
+};

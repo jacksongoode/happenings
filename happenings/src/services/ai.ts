@@ -1,4 +1,5 @@
 import { parse, isValid, format } from 'date-fns';
+import { ParserRegistry } from '../services/parsers/index';
 
 export interface DateInfo {
 	type: 'single' | 'range' | 'series';
@@ -27,7 +28,10 @@ interface DateValidationResult {
 }
 
 export class EventParserService {
-	constructor(private apiKey: string, private kv: KVNamespace) {
+	constructor(
+		private apiKey: string,
+		private kv: KVNamespace,
+	) {
 		if (!this.apiKey) {
 			console.error('Missing GROQ API key');
 		}
@@ -63,14 +67,7 @@ export class EventParserService {
 	}
 
 	// Unified date/time handling constants
-	private readonly DATE_FORMATS = [
-		'yyyy-MM-dd',
-		'MMM d yyyy',
-		'MMMM d yyyy',
-		'd MMM yyyy',
-		'd MMMM yyyy',
-		'MM/dd/yyyy'
-	];
+	private readonly DATE_FORMATS = ['yyyy-MM-dd', 'MMM d yyyy', 'MMMM d yyyy', 'd MMM yyyy', 'd MMMM yyyy', 'MM/dd/yyyy'];
 
 	private readonly TIME_REGEX = /^(\d{1,2})(?::(\d{2}))?\s*([AP]M)\b\s*([A-Z]{2,5})?$/i;
 
@@ -82,10 +79,7 @@ export class EventParserService {
 	private parseSingleDate(dateStr: string): DateValidationResult {
 		if (!dateStr) return this.invalidResult('No date provided');
 
-		const cleanDate = dateStr
-			.replace(/[.,]/g, '')
-			.replace(/\s+/g, ' ')
-			.trim();
+		const cleanDate = dateStr.replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
 
 		// Handle ISO dates first
 		if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
@@ -118,9 +112,7 @@ export class EventParserService {
 
 		// Test if date with current year is valid
 		const testDate = parse(`${clean} ${currentYear}`, 'MMM d yyyy', new Date());
-		return isValid(testDate) && testDate >= new Date()
-			? [clean, currentYear]
-			: [clean, currentYear + 1];
+		return isValid(testDate) && testDate >= new Date() ? [clean, currentYear] : [clean, currentYear + 1];
 	}
 
 	private validateAndFormatDate(date: Date): DateValidationResult {
@@ -146,7 +138,7 @@ export class EventParserService {
 			return {
 				isValid: false,
 				formattedDate: null,
-				reason: `Event date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the past`
+				reason: `Event date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the past`,
 			};
 		}
 
@@ -154,13 +146,13 @@ export class EventParserService {
 			return {
 				isValid: false,
 				formattedDate: null,
-				reason: `Event date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the future`
+				reason: `Event date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the future`,
 			};
 		}
 
 		return {
 			isValid: true,
-			formattedDate: `${localEventDate.getFullYear()}-${String(localEventDate.getMonth() + 1).padStart(2, '0')}-${String(localEventDate.getDate()).padStart(2, '0')}`
+			formattedDate: `${localEventDate.getFullYear()}-${String(localEventDate.getMonth() + 1).padStart(2, '0')}-${String(localEventDate.getDate()).padStart(2, '0')}`,
 		};
 	}
 
@@ -181,7 +173,7 @@ export class EventParserService {
 					if (!timeInfo.end) return this.parseSingleTime(timeInfo.start);
 					return `${this.parseSingleTime(timeInfo.start)} - ${this.parseSingleTime(timeInfo.end)}`;
 				case 'multiple':
-					const times = timeInfo.times?.map(t => this.parseSingleTime(t)) || [];
+					const times = timeInfo.times?.map((t) => this.parseSingleTime(t)) || [];
 					return times.length ? times.join(', ') : 'No specific time';
 				default:
 					return 'No specific time';
@@ -236,75 +228,56 @@ export class EventParserService {
 			let response: Response;
 			let html: string;
 
-			// Check for Instagram post URL
-			if (decodedUrl.includes('instagram.com/p/')) {
-				const jsonUrl = new URL(decodedUrl);
-				jsonUrl.searchParams.set('__a', '1');
-				jsonUrl.searchParams.set('__d', 'dis');
-
+			// Check for custom parser first
+			const parser = ParserRegistry.getParser(decodedUrl);
+			if (parser) {
 				try {
+					const jsonUrl = new URL(decodedUrl);
+					jsonUrl.searchParams.set('__a', '1');
+					jsonUrl.searchParams.set('__d', 'dis');
+
 					response = await fetch(jsonUrl.toString(), {
 						headers: {
-							'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-							'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+							'User-Agent':
+								'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+							Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
 							'Accept-Language': 'en-US,en;q=0.5',
 							'Accept-Encoding': 'gzip, deflate, br',
-							'Referer': 'https://www.instagram.com/',
-							'DNT': '1'
-						}
+							Referer: 'https://www.instagram.com/',
+							DNT: '1',
+						},
 					});
 
-					// Check response status before parsing
-					if (!response.ok) {
-						console.error(`Instagram fetch failed: ${response.status}`);
-						return this.getFallback();
+					if (response.ok) {
+						const jsonData = (await response.json()) as Record<string, any>;
+						const details = parser.parse(jsonData);
+						await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
+						return details;
 					}
 
-					const jsonData = await response.json() as Record<string, any>;
-					const postData = jsonData.graphql?.shortcode_media;
-
-					// Extract both caption and accessibility text
-					const caption = postData?.edge_media_to_caption?.edges[0]?.node?.text || '';
-					const altText = postData?.accessibility_caption || '';
-
-					// Log Instagram API data
-					console.log('Instagram API response:', {
-						url: jsonUrl.toString(),
-						caption: caption,
-						altText: altText,
-						hasMedia: !!postData?.display_url,
-						timestamp: postData?.taken_at_timestamp
-					});
-
-					// For debugging raw response
-					// console.debug('Full Instagram post data:', postData);
-
-					// Create synthetic HTML containing both text sources
-					html = `<div class="instagram-post">
-						<div class="caption">${caption}</div>
-						<div class="alt-text">${altText}</div>
-					</div>`;
+					console.error(`Instagram fetch failed: ${response.status}`);
+					// Fall through to regular processing instead of returning
 				} catch (error) {
-					console.error('Instagram API error:', error);
-					return this.getFallback();
+					console.error('Instagram parser failed, falling back to standard analysis:', error);
+					// Continue to regular processing
 				}
-			} else {
-				// Regular HTML fetch for other URLs
-				response = await fetch(decodedUrl, {
-					headers: {
-						'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-						'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-						'Accept-Language': 'en-US,en;q=0.5'
-					}
-				});
-
-				if (!response.ok) {
-					console.error(`Fetch failed for ${url}: ${response.status}`);
-					return this.getFallback();
-				}
-
-				html = await response.text();
 			}
+
+			// Regular HTML fetch for other URLs
+			response = await fetch(decodedUrl, {
+				headers: {
+					'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+					Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+					'Accept-Language': 'en-US,en;q=0.5',
+				},
+			});
+
+			if (!response.ok) {
+				console.error(`Fetch failed for ${url}: ${response.status}`);
+				return this.getFallback();
+			}
+
+			html = await response.text();
 
 			console.log('HTML content length:', html.length);
 			const cleanHtml = this.cleanHtml(html);
@@ -314,14 +287,15 @@ export class EventParserService {
 			const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
 				method: 'POST',
 				headers: {
-					'Authorization': `Bearer ${this.apiKey}`,
-					'Content-Type': 'application/json'
+					Authorization: `Bearer ${this.apiKey}`,
+					'Content-Type': 'application/json',
 				},
 				body: JSON.stringify({
 					model: 'llama-3.3-70b-versatile',
-					messages: [{
-						role: 'system',
-						content: `You are a precise event detail extractor. Extract event information and return it in this exact JSON structure:
+					messages: [
+						{
+							role: 'system',
+							content: `You are a precise event detail extractor. Extract event information and return it in this exact JSON structure:
 
 {
   "title": string,  // Clear, concise event title
@@ -368,14 +342,16 @@ Time Handling Rules:
 3. Convert all times to 12-hour format with AM/PM.
 4. Ensure that the time format is strictly followed: "HH:MM AM/PM" or "HH AM/PM".
 5. List multiple timezone variants separately.
-`
-					}, {
-						role: 'user',
-						content: cleanHtml
-					}],
+`,
+						},
+						{
+							role: 'user',
+							content: cleanHtml,
+						},
+					],
 					temperature: 0.1,
-					response_format: { type: "json_object" }
-				})
+					response_format: { type: 'json_object' },
+				}),
 			});
 
 			if (!groqResponse.ok) {
@@ -384,7 +360,7 @@ Time Handling Rules:
 				return this.getFallback();
 			}
 
-			const result = await groqResponse.json() as Record<string, any>;
+			const result = (await groqResponse.json()) as Record<string, any>;
 			console.log('Raw Groq response:', result);
 
 			const text = result.choices?.[0]?.message?.content;
@@ -404,7 +380,6 @@ Time Handling Rules:
 
 			await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
 			return details;
-
 		} catch (error) {
 			console.error('Parse error:', error);
 			return this.getFallback();
@@ -431,7 +406,7 @@ Time Handling Rules:
 				return {
 					...this.getFallback(),
 					dateValidation,
-					title: data.title || 'Invalid Event Date'
+					title: data.title || 'Invalid Event Date',
 				};
 			}
 
@@ -473,9 +448,7 @@ Time Handling Rules:
 
 			// Add google maps link to location if available
 			const location = data.location || 'Location Unknown';
-			const mapLink = data.location
-				? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}`
-				: '';
+			const mapLink = data.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}` : '';
 
 			return {
 				title: data.title || 'Untitled Event',
@@ -486,7 +459,7 @@ Time Handling Rules:
 				description: data.description || 'No description available',
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
-				dateValidation
+				dateValidation,
 			};
 		} catch {
 			return {
@@ -494,8 +467,8 @@ Time Handling Rules:
 				dateValidation: {
 					isValid: false,
 					formattedDate: null,
-					reason: 'Failed to parse date structure'
-				}
+					reason: 'Failed to parse date structure',
+				},
 			};
 		}
 	}
@@ -508,7 +481,7 @@ Time Handling Rules:
 			location: 'Location Unknown',
 			description: 'No description available',
 			price: 'Price not specified',
-			organizer: 'Organizer not specified'
+			organizer: 'Organizer not specified',
 		};
 	}
 
@@ -538,8 +511,7 @@ Time Handling Rules:
 						console.error('Missing start/end for range');
 						return false;
 					}
-					return this.parseSingleDate(dateInfo.start).isValid &&
-						   this.parseSingleDate(dateInfo.end).isValid;
+					return this.parseSingleDate(dateInfo.start).isValid && this.parseSingleDate(dateInfo.end).isValid;
 
 				case 'series':
 					// Series requires either start date or dates array
@@ -561,13 +533,15 @@ Time Handling Rules:
 						return result.isValid;
 					};
 
-					if (hasDates && dateInfo.dates) {  // Add null check for TypeScript
+					if (hasDates && dateInfo.dates) {
+						// Add null check for TypeScript
 						hasValidDate = dateInfo.dates.some(validateDate);
 						if (!hasValidDate) {
 							console.error('Series has no valid dates in array');
 							return false;
 						}
-					} else if (hasStart && dateInfo.start) {  // Add null check for TypeScript
+					} else if (hasStart && dateInfo.start) {
+						// Add null check for TypeScript
 						hasValidDate = validateDate(dateInfo.start);
 					}
 
@@ -597,7 +571,6 @@ Time Handling Rules:
 
 	// Strict time validation
 	private isValidTime(timeStr: string): boolean {
-		return timeStr === 'No specific time' ||
-			/^\d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr);
+		return timeStr === 'No specific time' || /^\d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr);
 	}
 }
