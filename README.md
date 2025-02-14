@@ -12,12 +12,19 @@ A way to collect events with friends. Automatically parses event details from UR
 
 ```mermaid
 graph TD
-    A[Web UI] -->|REST API| B[Cloudflare Worker]
+    A[Web UI] -->|HTTP Requests| B[Cloudflare Worker]
+    subgraph Cloudflare Worker
+        B1[API Router]
+        B2[KVLinkService]
+        B3[EventParserService]
+        B1 -->|CRUD Operations| B2
+        B1 -->|Analysis Requests| B3
+    end
     B --> C[(KV Storage)]
-    B --> D[Groq AI]
-    B --> E[3rd Party APIs]
-    C -->|Event Data| B
-    D -->|Parsed Data| B
+    B3 --> D[Groq API]
+    B --> E[Third-party APIs]
+    C -->|Persist Data| B2
+    D -->|Structured Data| B3
 ```
 
 ## 🚀 Quick Start
