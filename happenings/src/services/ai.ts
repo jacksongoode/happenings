@@ -325,14 +325,9 @@ export class EventParserService {
 
 Important Date Rules:
 1. All dates must be in YYYY-MM-DD format
-2. If a date is provided without a year:
-   - Use the current year (${new Date().getFullYear()})
-   - If that would make the date in the past, use next year
-3. Events can be scheduled up to:
-   - 1 year in the past
-   - 1 year in the future
-4. For recurring events, at least one occurrence must be within this range
-5. Required fields cannot be null or missing
+2. If a date is provided without a year use the current year (${new Date().getFullYear()})
+3. For recurring events, at least one occurrence must be within this range
+4. Required fields should be null or missing
 
 If any required field cannot be determined with high confidence, return null for that field rather than guessing.
 
