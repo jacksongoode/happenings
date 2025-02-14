@@ -69,8 +69,8 @@ export class KVLinkService {
       const entries = await this.getLinks();
       const decodedUrl = decodeURIComponent(url);
       const filtered = entries.filter(entry => {
-        const entryUrl = typeof entry.url === 'string' ? entry.url : entry.url?.url;
-        return decodeURIComponent(entryUrl || '') !== decodedUrl;
+        const entryUrl = entry.url;
+        return decodeURIComponent(entryUrl) !== decodedUrl;
       });
 
       if (filtered.length !== entries.length) {

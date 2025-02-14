@@ -10,7 +10,7 @@ export class ParserRegistry {
 		'instagram.com': InstagramParser,
 	};
 
-	static getParser(url: string): Parser {
+	static getParser(url: string): Parser | null {
 		try {
 			const { hostname } = new URL(url);
 			const domain = hostname.replace('www.', '');
