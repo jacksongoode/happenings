@@ -1,3 +1,5 @@
+import { normalizeEventUrl, isValidUrl, compareUrls } from '../utils/url-utils';
+
 export interface LinkEntry {
   url: string;
   details?: {
@@ -26,9 +28,16 @@ export class KVLinkService {
 
   async addLink(url: string): Promise<LinkEntry[]> {
     try {
+      if (!isValidUrl(url)) {
+        throw new Error('Invalid URL format');
+      }
+
+      const normalizedUrl = normalizeEventUrl(url);
       const entries = await this.getLinks();
-      if (!entries.some(entry => entry.url === url)) {
-        entries.push({ url });
+
+      // Check for duplicates using the compareUrls function
+      if (!entries.some(entry => compareUrls(entry.url, normalizedUrl))) {
+        entries.push({ url: normalizedUrl });
         await this.kv.put('links', JSON.stringify(entries));
       }
       return entries;
@@ -40,9 +49,13 @@ export class KVLinkService {
 
   async updateLinkDetails(url: string, details: LinkEntry['details']): Promise<LinkEntry[]> {
     try {
+      if (!isValidUrl(url)) {
+        throw new Error('Invalid URL format');
+      }
+
       const entries = await this.getLinks();
-      const decodedUrl = decodeURIComponent(url);
-      const entry = entries.find(e => decodeURIComponent(e.url) === decodedUrl);
+      const normalizedInputUrl = normalizeEventUrl(decodeURIComponent(url));
+      const entry = entries.find(e => compareUrls(e.url, normalizedInputUrl));
 
       if (!entry) {
         throw new Error('Link not found');
@@ -66,17 +79,18 @@ export class KVLinkService {
 
   async deleteLink(url: string): Promise<LinkEntry[]> {
     try {
+      if (!isValidUrl(url)) {
+        throw new Error('Invalid URL format');
+      }
+
       const entries = await this.getLinks();
-      const decodedUrl = decodeURIComponent(url);
-      const filtered = entries.filter(entry => {
-        const entryUrl = entry.url;
-        return decodeURIComponent(entryUrl) !== decodedUrl;
-      });
+      const normalizedInputUrl = normalizeEventUrl(decodeURIComponent(url));
+      const filtered = entries.filter(entry => !compareUrls(entry.url, normalizedInputUrl));
 
       if (filtered.length !== entries.length) {
         await this.kv.put('links', JSON.stringify(filtered));
-        // Use the decoded URL for cache key
-        const cacheKey = `analysis:${decodedUrl}`;
+        // Use the normalized URL for cache key
+        const cacheKey = `analysis:${normalizedInputUrl}`;
         await this.kv.delete(cacheKey);
       }
 

@@ -1,3 +1,5 @@
+import { normalizeEventUrl, isValidUrl, compareUrls, getDomain, getFavicon } from './url-utils.js';
+
 const API = {
 	async request(endpoint, options = {}, retries = 3) {
 		// Add default headers for JSON content
@@ -93,7 +95,7 @@ const UI = {
 		const url = typeof entry.url === 'string' ? entry.url : entry.url?.url;
 		if (!url) return '';
 
-		const faviconUrl = UrlUtils.getFavicon(url);
+		const faviconUrl = getFavicon(url);
 		const details = entry.details || {};
 		const isLoading = !entry.details;
 		const loadingClass = isLoading ? 'loading' : '';
@@ -106,104 +108,124 @@ const UI = {
 		const mapLink = location !== 'Location TBD' ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : '';
 		const locationDisplay = mapLink ? `<a href="${mapLink}" target="_blank" rel="noopener noreferrer">${location}</a>` : location;
 
-		return `
-            <li class="linkItem ${loadingClass}" data-url="${encodeURIComponent(url)}">
-                <div class="linkContent" onclick="UI.handleItemClick(event, '${encodeURIComponent(url)}')">
-                    <div class="linkDetails">
-                        <h3>${
-													isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : details.title || new URL(url).hostname
-												}</h3>
-                        <div class="eventMeta">
-                            ${loadingField(details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : '')}
-                            ${loadingField(details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : '')}
-                            ${loadingField(`<span>${details.location?.split(',')[0] || 'Location TBD'}</span>`)}
-                        </div>
-                    </div>
-                    <div class="buttonGroup">
-                        <img src="${faviconUrl}" alt="" class="favicon">
-                        <button onclick="handleDelete('${url}')">×</button>
-                    </div>
-                </div>
-                <div class="expandedDetails">
-                    ${
-											!isLoading
-												? `
-                        ${
-													details.date
-														? `
-                            <div class="info-row">
-                                <label>Date</label>
-                                <span>${details.date}</span>
-                            </div>
-                        `
-														: ''
-												}
-                        ${
-													details.time
-														? `
-                            <div class="info-row">
-                                <label>Time</label>
-                                <span>${details.time}</span>
-                            </div>
-                        `
-														: ''
-												}
-                        ${
-													details.location
-														? `
-                            <div class="info-row">
-                                <label>Location</label>
-                                <span>${locationDisplay}</span>
-                            </div>
-                        `
-														: ''
-												}
-                        ${
-													details.price
-														? `
-                            <div class="info-row">
-                                <label>Price</label>
-                                <span>${details.price}</span>
-                            </div>
-                        `
-														: ''
-												}
-                        ${
-													details.organizer
-														? `
-                            <div class="info-row">
-                                <label>Organizer</label>
-                                <span>${details.organizer}</span>
-                            </div>
-                        `
-														: ''
-												}
-                        ${
-													details.description
-														? `
-                            <div class="info-row">
-                                <label>Details</label>
-                                <span>${details.description}</span>
-                            </div>
-                        `
-														: ''
-												}
-                    `
-												: `
-                        <div class="loading-state">
-                            <div class="loading-placeholder" style="width: 70%"></div>
-                            <div class="loading-placeholder" style="width: 85%"></div>
-                            <div class="loading-placeholder" style="width: 60%"></div>
-                        </div>
-                    `
-										}
-                    <div class="info-row">
-                        <label>URL</label>
-                        <a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
-                    </div>
-                </div>
-            </li>
-        `;
+		const li = document.createElement('li');
+		li.className = `linkItem ${loadingClass}`;
+		li.dataset.url = encodeURIComponent(url);
+
+		li.innerHTML = `
+			<div class="linkContent">
+				<div class="linkDetails">
+					<h3>${
+						isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : details.title || new URL(url).hostname
+					}</h3>
+					<div class="eventMeta">
+						${loadingField(details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : '')}
+						${loadingField(details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : '')}
+						${loadingField(`<span>${details.location?.split(',')[0] || 'Location TBD'}</span>`)}
+					</div>
+				</div>
+				<div class="buttonGroup">
+					<img src="${faviconUrl}" alt="" class="favicon">
+					<button class="delete-btn" aria-label="Delete event">×</button>
+				</div>
+			</div>
+			<div class="expandedDetails">
+				${
+					!isLoading
+						? `
+					${
+						details.date
+							? `
+						<div class="info-row">
+							<label>Date</label>
+							<span>${details.date}</span>
+						</div>
+					`
+							: ''
+					}
+					${
+						details.time
+							? `
+						<div class="info-row">
+							<label>Time</label>
+							<span>${details.time}</span>
+						</div>
+					`
+							: ''
+					}
+					${
+						details.location
+							? `
+						<div class="info-row">
+							<label>Location</label>
+							<span>${locationDisplay}</span>
+						</div>
+					`
+							: ''
+					}
+					${
+						details.price
+							? `
+						<div class="info-row">
+							<label>Price</label>
+							<span>${details.price}</span>
+						</div>
+					`
+							: ''
+					}
+					${
+						details.organizer
+							? `
+						<div class="info-row">
+							<label>Organizer</label>
+							<span>${details.organizer}</span>
+						</div>
+					`
+							: ''
+					}
+					${
+						details.description
+							? `
+						<div class="info-row">
+							<label>Details</label>
+							<span>${details.description}</span>
+						</div>
+					`
+							: ''
+					}
+				`
+						: `
+					<div class="loading-state">
+						<div class="loading-placeholder" style="width: 70%"></div>
+						<div class="loading-placeholder" style="width: 85%"></div>
+						<div class="loading-placeholder" style="width: 60%"></div>
+					</div>
+				`
+				}
+				<div class="info-row">
+					<label>URL</label>
+					<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
+				</div>
+			</div>
+		`;
+
+		// Add event listeners
+		const linkContent = li.querySelector('.linkContent');
+		if (linkContent) {
+			linkContent.addEventListener('click', (e) => {
+				// Don't trigger if clicking delete button
+				if (!e.target.closest('.buttonGroup')) {
+					this.handleItemClick(e, encodeURIComponent(url));
+				}
+			});
+		}
+
+		const deleteBtn = li.querySelector('.delete-btn');
+		if (deleteBtn) {
+			deleteBtn.addEventListener('click', () => handleDelete(url));
+		}
+
+		return li;
 	},
 
 	updateList(entries) {
@@ -227,7 +249,7 @@ const UI = {
 		});
 
 		const list = document.getElementById('linkList');
-		let html = '';
+		list.innerHTML = ''; // Clear the list
 
 		// Group entries by date
 		const groupEntries = (entries) => {
@@ -256,6 +278,9 @@ const UI = {
 		// Render dated entries with collapsible sections
 		const datedGroups = groupEntries(datedEntries);
 		datedGroups.forEach((group) => {
+			const section = document.createElement('li');
+			section.className = 'day-section';
+
 			const dateLabel = group.date.toLocaleDateString(undefined, {
 				weekday: 'long',
 				month: 'long',
@@ -263,41 +288,55 @@ const UI = {
 				year: group.date.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
 			});
 
-			html += `
-                <li class="day-section">
-                    <div class="day-divider"
-                         onclick="UI.toggleDate(event)"
-                         data-count="${group.entries.length}">
-                        <span class="day-label">
-                            ${dateLabel}
-                            <span class="event-count" style="display: none;">(${group.entries.length})</span>
-                        </span>
-                    </div>
-                    <ul class="events-container">
-                        ${group.entries.map((entry) => this.renderEventCard(entry)).join('')}
-                    </ul>
-                </li>
-            `;
+			section.innerHTML = `
+				<div class="day-divider" data-count="${group.entries.length}">
+					<span class="day-label">
+						${dateLabel}
+						<span class="event-count" style="display: none;">(${group.entries.length})</span>
+					</span>
+				</div>
+				<ul class="events-container"></ul>
+			`;
+
+			const container = section.querySelector('.events-container');
+			group.entries.forEach(entry => {
+				container.appendChild(this.renderEventCard(entry));
+			});
+
+			// Add click handler for the divider
+			const divider = section.querySelector('.day-divider');
+			if (divider) {
+				divider.addEventListener('click', (e) => this.toggleDate(e));
+			}
+
+			list.appendChild(section);
 		});
 
 		// Add undated entries section
 		if (undatedEntries.length > 0) {
-			html += `
-                <li class="day-section">
-                    <div class="day-divider"
-                         onclick="UI.toggleDate(event)"
-                         data-count="${undatedEntries.length}"
-                         data-date="Undated Events">
-                        <span class="day-label">Undated Events</span>
-                    </div>
-                    <ul class="events-container">
-                        ${undatedEntries.map((entry) => this.renderEventCard(entry)).join('')}
-                    </ul>
-                </li>
-            `;
-		}
+			const section = document.createElement('li');
+			section.className = 'day-section';
 
-		list.innerHTML = html;
+			section.innerHTML = `
+				<div class="day-divider" data-count="${undatedEntries.length}" data-date="Undated Events">
+					<span class="day-label">Undated Events</span>
+				</div>
+				<ul class="events-container"></ul>
+			`;
+
+			const container = section.querySelector('.events-container');
+			undatedEntries.forEach(entry => {
+				container.appendChild(this.renderEventCard(entry));
+			});
+
+			// Add click handler for the divider
+			const divider = section.querySelector('.day-divider');
+			if (divider) {
+				divider.addEventListener('click', (e) => this.toggleDate(e));
+			}
+
+			list.appendChild(section);
+		}
 
 		// Update clear all button visibility
 		const clearAllBtn = document.getElementById('clearAllBtn');
@@ -378,27 +417,56 @@ const UI = {
 };
 
 const Theme = {
-	toggle() {
-		const html = document.documentElement;
+	mediaQuery: window.matchMedia('(prefers-color-scheme: dark)'),
+
+	getPreferredTheme() {
+		const saved = localStorage.getItem('theme');
+		if (saved === 'system' || !saved) {
+			return this.mediaQuery.matches ? 'dark' : 'light';
+		}
+		return saved;
+	},
+
+	setTheme(theme) {
+		const actualTheme = theme === 'system' ? (this.mediaQuery.matches ? 'dark' : 'light') : theme;
+		document.documentElement.setAttribute('data-theme', actualTheme);
+		localStorage.setItem('theme', theme);
+		this.updateToggleButton(actualTheme);
+	},
+
+	updateToggleButton(theme) {
 		const themeToggle = document.getElementById('themeToggle');
-		const currentTheme = html.getAttribute('data-theme');
+		if (themeToggle) {
+			themeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
+			themeToggle.setAttribute('title', `Switch to ${theme === 'light' ? 'dark' : 'light'} mode`);
+		}
+	},
+
+	toggle() {
+		const currentTheme = localStorage.getItem('theme') || 'system';
 		const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+		this.setTheme(newTheme);
+	},
 
-		// Update theme
-		html.setAttribute('data-theme', newTheme);
-		localStorage.setItem('theme', newTheme);
-
-		// Update button icon
-		themeToggle.textContent = newTheme === 'light' ? '🌙' : '☀️';
+	handleSystemThemeChange(e) {
+		if (localStorage.getItem('theme') === 'system') {
+			this.setTheme('system');
+		}
 	},
 
 	init() {
-		const savedTheme = localStorage.getItem('theme') || 'light';
-		const themeToggle = document.getElementById('themeToggle');
+		// Set initial theme
+		const theme = this.getPreferredTheme();
+		this.setTheme(theme);
 
-		document.documentElement.setAttribute('data-theme', savedTheme);
-		themeToggle.textContent = savedTheme === 'light' ? '🌙' : '☀️';
-		themeToggle.onclick = Theme.toggle;
+		// Add system theme change listener
+		this.mediaQuery.addEventListener('change', (e) => this.handleSystemThemeChange(e));
+
+		// Set up toggle button
+		const themeToggle = document.getElementById('themeToggle');
+		if (themeToggle) {
+			themeToggle.onclick = () => this.toggle();
+		}
 	},
 };
 
@@ -437,19 +505,7 @@ const Parsers = {
 	},
 };
 
-// Updated URL validation function
-function isValidUrl(url) {
-	try {
-		// Add https:// if missing
-		const fullUrl = url.startsWith('http') ? url : `https://${url}`;
-		new URL(fullUrl);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-// Add input validation handler
+// Update input validation handler
 function handleInputValidation() {
 	const input = document.getElementById('linkInput');
 	const submitBtn = document.querySelector('form button[type="submit"]');
@@ -465,11 +521,7 @@ async function handleSubmit(e) {
 	if (submitBtn.disabled) return;
 
 	let url = document.getElementById('linkInput').value.trim();
-
-	// Add https:// if missing
-	if (!url.startsWith('http')) {
-		url = `https://${url}`;
-	}
+	url = normalizeEventUrl(url);
 
 	if (!url) return;
 
@@ -646,10 +698,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 	handleInputValidation(); // Initial check
 });
 
-// Add favicon handling to the link rendering (around line 200-250 range)
+// Update the renderLink function to use imported getFavicon
 function renderLink(link) {
 	const li = document.createElement('li');
-	const faviconUrl = UrlUtils.getFavicon(link.url);
+	const faviconUrl = getFavicon(link.url);
 
 	li.innerHTML = `
         <div class="link-header">
@@ -690,24 +742,3 @@ function renderLink(link) {
 
 	return li;
 }
-
-// Add this at the top of the file
-const UrlUtils = {
-	getDomain(url) {
-		try {
-			const parsedUrl = new URL(url.startsWith('http') ? url : `https://${url}`);
-			return parsedUrl.hostname;
-		} catch {
-			try {
-				return new URL(`https://${url}`).hostname;
-			} catch {
-				return 'unknown-domain';
-			}
-		}
-	},
-
-	getFavicon(url, size = 32) {
-		const domain = this.getDomain(url);
-		return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}`;
-	},
-};

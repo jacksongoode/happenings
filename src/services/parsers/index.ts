@@ -1,0 +1,18 @@
+import { isInstagramUrl } from '../../utils/url-utils';
+import { InstagramParser } from './instagram';
+import { LinkEntry } from '../links';
+
+export interface Parser {
+	parse(html: string | Record<string, any>): LinkEntry['details'];
+}
+
+export class ParserRegistry {
+	private static parsers = new Map<string, new () => Parser>([
+		['instagram.com', InstagramParser]
+	]);
+
+	static getParser(url: string): Parser | null {
+		if (!isInstagramUrl(url)) return null;
+		return new InstagramParser();
+	}
+}
