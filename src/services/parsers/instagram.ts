@@ -1,6 +1,143 @@
 import { LinkEntry } from '../links';
 
 export class InstagramParser {
+	private readonly variations = [
+		// First try: Standard API with __a=1&__d=dis
+		{
+			url: (u: URL) => {
+				const path = u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
+				u.pathname = path;
+				u.searchParams.set('__a', '1');
+				u.searchParams.set('__d', 'dis');
+				return u;
+			},
+		},
+		// Second try: Original URL without params
+		{
+			url: (u: URL) => {
+				const path = u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
+				u.pathname = path;
+				u.searchParams.delete('__a');
+				u.searchParams.delete('__d');
+				return u;
+			},
+		},
+	];
+
+	private readonly headers = {
+		'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+		Accept: 'text/html,application/json,application/xhtml+xml;q=0.9,image/webp,*/*;q=0.8',
+		'Accept-Language': 'en-US,en;q=0.5',
+		'Accept-Encoding': 'gzip, deflate, br',
+		DNT: '1',
+		Connection: 'keep-alive',
+		'Sec-Fetch-Dest': 'document',
+		'Sec-Fetch-Mode': 'navigate',
+		'Sec-Fetch-Site': 'none',
+		Pragma: 'no-cache',
+		'Cache-Control': 'no-cache',
+	};
+
+	async fetchContent(url: string): Promise<{ content: string | Record<string, any>; type: 'json' | 'html' }> {
+		// Try each variation of the Instagram API
+		for (const variation of this.variations) {
+			try {
+				const jsonUrl = variation.url(new URL(url));
+				console.log('Trying Instagram endpoint:', jsonUrl.toString());
+
+				const response = await fetch(jsonUrl.toString(), { headers: this.headers });
+
+				if (response.ok) {
+					const contentType = response.headers.get('content-type');
+					console.log('Response content type:', contentType);
+
+					if (contentType?.includes('application/json')) {
+						const jsonData = (await response.json()) as Record<string, any>;
+
+						// Check if response indicates login required
+						if (jsonData.require_login || jsonData.message?.includes('login')) {
+							console.log('Login required for:', jsonUrl.toString());
+							continue;
+						}
+
+						return { content: jsonData, type: 'json' };
+					} else {
+						const htmlContent = await response.text();
+						return { content: htmlContent, type: 'html' };
+					}
+				}
+			} catch (error) {
+				console.log('Error trying variation:', error);
+				continue;
+			}
+		}
+
+		// If all variations fail, try a regular fetch
+		try {
+			const response = await fetch(url, {
+				headers: {
+					'User-Agent': this.headers['User-Agent'],
+					Accept: this.headers['Accept'],
+					'Accept-Language': this.headers['Accept-Language'],
+				},
+			});
+
+			if (response.ok) {
+				const htmlContent = await response.text();
+				return { content: htmlContent, type: 'html' };
+			}
+		} catch (error) {
+			console.error('Final fetch attempt failed:', error);
+		}
+
+		throw new Error('Failed to fetch Instagram content');
+	}
+
+	formatForAI(data: string | Record<string, any>, parsedDetails?: LinkEntry['details']): string {
+		if (typeof data === 'string') {
+			return data; // Return cleaned HTML for AI processing
+		}
+
+		// For JSON data, create a structured format
+		const details = parsedDetails || {
+			title: '',
+			date: '',
+			time: '',
+			location: '',
+			description: '',
+			price: '',
+			organizer: '',
+		};
+
+		// For JSON data, create a structured format
+		return `
+			Title: ${details.title}
+			Date: ${details.date}
+			Time: ${details.time}
+			Location: ${details.location}
+			Description: ${details.description}
+			Price: ${details.price}
+			Organizer: ${details.organizer}
+			${
+				data.graphql?.shortcode_media
+					? `
+			Caption: ${data.graphql?.shortcode_media?.edge_media_to_caption?.edges?.[0]?.node?.text || ''}
+			Accessibility Caption: ${
+				data.graphql?.shortcode_media?.accessibility_caption ||
+				data.graphql?.shortcode_media?.edge_sidecar_to_children?.edges?.[0]?.node?.accessibility_caption ||
+				''
+			}
+			Timestamp: ${
+				data.graphql?.shortcode_media?.taken_at_timestamp
+					? new Date(data.graphql?.shortcode_media?.taken_at_timestamp * 1000).toISOString()
+					: ''
+			}
+			`
+					: ''
+			}
+		`.trim();
+	}
+
 	parse(data: string | Record<string, any>): LinkEntry['details'] {
 		// If data is a string, it's HTML content
 		if (typeof data === 'string') {
@@ -34,7 +171,6 @@ export class InstagramParser {
 
 		// Extract caption from edge_media_to_caption
 		const caption = shortcodeMedia.edge_media_to_caption?.edges?.[0]?.node?.text || '';
-		console.log('Extracted caption:', caption);
 
 		// Extract accessibility caption from sidecar if available
 		let accessibilityCaption = '';
@@ -44,7 +180,6 @@ export class InstagramParser {
 			// Fallback to main media accessibility caption
 			accessibilityCaption = shortcodeMedia.accessibility_caption || '';
 		}
-		console.log('Extracted accessibility caption:', accessibilityCaption);
 
 		// Extract timestamp and convert to date
 		const timestamp = shortcodeMedia.taken_at_timestamp;
@@ -210,7 +345,7 @@ export class InstagramParser {
 			// Next/This Day
 			/(?:this|next)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i,
 			// Tomorrow/Tonight
-			/\b(?:tomorrow|tonight)\b/i
+			/\b(?:tomorrow|tonight)\b/i,
 		];
 
 		for (const pattern of patterns) {

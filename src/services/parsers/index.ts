@@ -4,6 +4,8 @@ import { LinkEntry } from '../links';
 
 export interface Parser {
 	parse(html: string | Record<string, any>): LinkEntry['details'];
+	fetchContent?(url: string): Promise<{ content: string | Record<string, any>; type: 'json' | 'html' }>;
+	formatForAI?(data: string | Record<string, any>, parsedDetails?: LinkEntry['details']): string;
 }
 
 export class ParserRegistry {

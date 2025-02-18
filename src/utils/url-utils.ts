@@ -1,7 +1,26 @@
 import normalizeUrl from 'normalize-url';
 
-export const normalizeEventUrl = (url: string) =>
-	normalizeUrl(url, {
+export const normalizeInstagramUrl = (url: string): string => {
+	try {
+		const urlObj = new URL(url);
+		if (!urlObj.hostname.includes('instagram.com')) return url;
+
+		// Match pattern: any/p/POST_ID to just p/POST_ID
+		const match = urlObj.pathname.match(/\/p\/([^\/]+)/);
+		if (match) return `https://instagram.com/p/${match[1]}`;
+
+		return url;
+	} catch {
+		return url;
+	}
+};
+
+export const normalizeEventUrl = (url: string) => {
+	// First normalize Instagram URLs if applicable
+	const instagramUrl = normalizeInstagramUrl(url);
+
+	// Then apply general URL normalization
+	return normalizeUrl(instagramUrl, {
 		stripHash: true,
 		stripWWW: true,
 		removeQueryParameters: [
@@ -24,6 +43,7 @@ export const normalizeEventUrl = (url: string) =>
 		removeSingleSlash: true,
 		sortQueryParameters: true,
 	});
+};
 
 export const isValidUrl = (url: string): boolean => {
 	try {
