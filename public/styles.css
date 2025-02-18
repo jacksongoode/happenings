@@ -12,7 +12,7 @@
 	--border-subtle: #f5f5f5;
 	--button-bg: #ffffff;
 	--button-text: #333333;
-	color-scheme: light dark;
+	color-scheme: light;
 }
 
 /* Dark theme override */
@@ -24,6 +24,12 @@
 	--border-subtle: #222222;
 	--button-bg: #333333;
 	--button-text: #ffffff;
+	color-scheme: dark;
+}
+
+/* Theme transition */
+:root {
+	--theme-transition-duration: 200ms;
 }
 
 /* Layout */
@@ -36,6 +42,8 @@ body {
 	padding: var(--spacing-lg);
 	background-color: var(--background-color);
 	color: var(--text-color);
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease;
 }
 
 header {
@@ -67,6 +75,9 @@ input {
 	border-radius: 4px;
 	background: var(--background-color);
 	color: var(--text-color);
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease,
+				border-color var(--theme-transition-duration) ease;
 }
 
 button {
@@ -77,6 +88,8 @@ button {
 	color: var(--text-color);
 	cursor: pointer;
 	opacity: 0.8;
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease;
 }
 
 button:hover {
@@ -95,6 +108,9 @@ button:hover {
 	margin-bottom: var(--spacing);
 	border: 1px solid var(--border-subtle);
 	border-radius: 4px;
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease,
+				border-color var(--theme-transition-duration) ease;
 }
 
 .linkContent {
@@ -133,6 +149,9 @@ button:hover {
 	padding: var(--spacing);
 	border-top: 1px solid var(--border-subtle);
 	background: color-mix(in srgb, var(--background-color) 95%, var(--text-color) 5%);
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease,
+				border-color var(--theme-transition-duration) ease;
 }
 
 .expandedDetails.visible {
@@ -145,6 +164,9 @@ button:hover {
 	gap: var(--spacing);
 	padding: var(--spacing-sm) 0;
 	border-bottom: 1px solid var(--border-subtle);
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease,
+				border-color var(--theme-transition-duration) ease;
 }
 
 .info-row:last-child {
@@ -242,6 +264,8 @@ button:hover {
 	height: 1px;
 	background: var(--border-color);
 	z-index: 0;
+	transition: background-color var(--theme-transition-duration) ease,
+				border-color var(--theme-transition-duration) ease;
 }
 
 .day-label {
@@ -252,6 +276,8 @@ button:hover {
 	color: var(--text-muted);
 	font-size: 0.9em;
 	z-index: 1;
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease;
 }
 
 .event-count {
@@ -449,4 +475,17 @@ form button[type='submit']:not(:disabled):hover {
 	margin-bottom: 0;
 	padding-top: 0;
 	padding-bottom: 0;
+}
+
+/* Apply transitions to other themed elements */
+input,
+button,
+.linkItem,
+.expandedDetails,
+.day-divider::before,
+.day-label,
+.info-row {
+	transition: background-color var(--theme-transition-duration) ease,
+				color var(--theme-transition-duration) ease,
+				border-color var(--theme-transition-duration) ease;
 }

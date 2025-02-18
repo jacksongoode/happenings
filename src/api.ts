@@ -1,6 +1,7 @@
 import { Router } from './router';
 import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
+import { normalizeEventUrl } from './utils/url-utils';
 
 // Define the expected request body types
 interface UrlRequest {
@@ -55,9 +56,11 @@ export function createApiRouter(env: Env): Router {
     try {
       const body = await request.json() as UrlRequest;
       if (!body.url) throw new Error('URL is required');
-      new URL(body.url); // Validate URL
-      return jsonResponse(await links.addLink(body.url));
+
+      const cleanedUrl = normalizeEventUrl(body.url);
+      return jsonResponse(await links.addLink(cleanedUrl));
     } catch (error) {
+      console.error('Add link error:', error);
       const errorMessage = error instanceof Error ? error.message : 'Invalid request';
       return jsonResponse({ error: errorMessage }, 400);
     }

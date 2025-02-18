@@ -232,33 +232,106 @@ export class EventParserService {
 			const parser = ParserRegistry.getParser(decodedUrl);
 			if (parser) {
 				try {
-					const jsonUrl = new URL(decodedUrl);
-					jsonUrl.searchParams.set('__a', '1');
-					jsonUrl.searchParams.set('__d', 'dis');
-
-					response = await fetch(jsonUrl.toString(), {
-						headers: {
-							'User-Agent':
-								'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-							Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-							'Accept-Language': 'en-US,en;q=0.5',
-							'Accept-Encoding': 'gzip, deflate, br',
-							Referer: 'https://www.instagram.com/',
-							DNT: '1',
+					// Try different Instagram API variations
+					const variations = [
+						// First try: Standard API with __a=1&__d=dis
+						{
+							url: (u: URL) => {
+								const path = u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
+								u.pathname = path;
+								u.searchParams.set('__a', '1');
+								u.searchParams.set('__d', 'dis');
+								return u;
+							}
 						},
-					});
+						// Second try: Original URL without params
+						{
+							url: (u: URL) => {
+								const path = u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
+								u.pathname = path;
+								u.searchParams.delete('__a');
+								u.searchParams.delete('__d');
+								return u;
+							}
+						}
+					];
 
-					if (response.ok) {
-						const jsonData = (await response.json()) as Record<string, any>;
-						const details = parser.parse(jsonData);
-						await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
-						return details;
+					// Try each variation until one works
+					for (const variation of variations) {
+						try {
+							const jsonUrl = variation.url(new URL(decodedUrl));
+							console.log('Trying Instagram endpoint:', jsonUrl.toString());
+
+							response = await fetch(jsonUrl.toString(), {
+								headers: {
+									'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+									'Accept': 'text/html,application/json,application/xhtml+xml;q=0.9,image/webp,*/*;q=0.8',
+									'Accept-Language': 'en-US,en;q=0.5',
+									'Accept-Encoding': 'gzip, deflate, br',
+									'DNT': '1',
+									'Connection': 'keep-alive',
+									'Sec-Fetch-Dest': 'document',
+									'Sec-Fetch-Mode': 'navigate',
+									'Sec-Fetch-Site': 'none',
+									'Pragma': 'no-cache',
+									'Cache-Control': 'no-cache'
+								},
+							});
+
+							if (response.ok) {
+								// Clone the response for potential HTML fallback
+								const responseClone = response.clone();
+								try {
+									const contentType = response.headers.get('content-type');
+									console.log('Response content type:', contentType);
+
+									if (contentType?.includes('application/json')) {
+										const jsonData = await response.json() as Record<string, any>;
+										console.log('Successfully parsed JSON response');
+
+										// Check if response indicates login required
+										if (jsonData.require_login || jsonData.message?.includes('login')) {
+											console.log('Login required for:', jsonUrl.toString());
+											continue;
+										}
+
+										const details = parser.parse(jsonData);
+										if (details?.title && details?.date) {
+											await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
+											return details;
+										}
+									} else {
+										console.log('Response is not JSON, trying HTML parsing');
+										const htmlContent = await responseClone.text();
+										const details = parser.parse(htmlContent);
+										if (details?.title && details?.date) {
+											await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
+											return details;
+										}
+									}
+								} catch (parseError) {
+									console.log('Error parsing response:', parseError);
+									// If JSON parsing fails, try parsing the response as HTML using the cloned response
+									const htmlContent = await responseClone.text();
+									const details = parser.parse(htmlContent);
+									if (details?.title && details?.date) {
+										await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
+										return details;
+									}
+								}
+							} else {
+								console.log(`Instagram fetch failed for ${jsonUrl.toString()}: ${response.status}`);
+							}
+						} catch (error) {
+							console.log('Error trying variation:', error);
+							continue;
+						}
 					}
 
-					console.error(`Instagram fetch failed: ${response.status}`);
-					// Fall through to regular processing instead of returning
+					console.error('All Instagram API variations failed, falling back to HTML');
+					// Fall through to regular HTML processing
 				} catch (error) {
-					console.error('Instagram parser failed, falling back to standard analysis:', error);
+					console.error('Instagram parser failed completely, falling back to standard analysis:', error);
 					// Continue to regular processing
 				}
 			}
