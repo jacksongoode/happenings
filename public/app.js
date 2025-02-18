@@ -81,6 +81,18 @@ const API = {
 	},
 	clearAll: () => API.request('links/clear', { method: 'POST' }),
 	forceClear: () => API.request('links/force-clear', { method: 'POST' }),
+	update: async (url, updates) => {
+		const response = await API.request('links', {
+			method: 'PATCH',
+			body: JSON.stringify({ url, updates }),
+		});
+
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to update event');
+		}
+
+		return response;
+	},
 };
 
 function createLocalDate(dateStr) {
@@ -90,6 +102,7 @@ function createLocalDate(dateStr) {
 
 const UI = {
 	_statusTimeout: null,
+	_activeEditor: null,
 
 	renderEventCard(entry) {
 		const url = typeof entry.url === 'string' ? entry.url : entry.url?.url;
@@ -115,9 +128,7 @@ const UI = {
 		li.innerHTML = `
 			<div class="linkContent">
 				<div class="linkDetails">
-					<h3>${
-						isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : details.title || new URL(url).hostname
-					}</h3>
+					<h3>${isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`}</h3>
 					<div class="eventMeta">
 						${loadingField(details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : '')}
 						${loadingField(details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : '')}
@@ -136,70 +147,70 @@ const UI = {
 					${
 						details.date
 							? `
-						<div class="info-row">
-							<label>Date</label>
-							<span>${details.date}</span>
-						</div>
+					<div class="info-row">
+						<label>Date</label>
+						<span class="editable" data-field="date">${details.date}</span>
+					</div>
 					`
 							: ''
 					}
 					${
 						details.time
 							? `
-						<div class="info-row">
-							<label>Time</label>
-							<span>${details.time}</span>
-						</div>
+					<div class="info-row">
+						<label>Time</label>
+						<span class="editable" data-field="time">${details.time}</span>
+					</div>
 					`
 							: ''
 					}
 					${
 						details.location
 							? `
-						<div class="info-row">
-							<label>Location</label>
-							<span>${locationDisplay}</span>
-						</div>
+					<div class="info-row">
+						<label>Location</label>
+						<span class="editable" data-field="location">${details.location}</span>
+					</div>
 					`
 							: ''
 					}
 					${
 						details.price
 							? `
-						<div class="info-row">
-							<label>Price</label>
-							<span>${details.price}</span>
-						</div>
+					<div class="info-row">
+						<label>Price</label>
+						<span class="editable" data-field="price">${details.price}</span>
+					</div>
 					`
 							: ''
 					}
 					${
 						details.organizer
 							? `
-						<div class="info-row">
-							<label>Organizer</label>
-							<span>${details.organizer}</span>
-						</div>
+					<div class="info-row">
+						<label>Organizer</label>
+						<span class="editable" data-field="organizer">${details.organizer}</span>
+					</div>
 					`
 							: ''
 					}
 					${
 						details.description
 							? `
-						<div class="info-row">
-							<label>Details</label>
-							<span>${details.description}</span>
-						</div>
+					<div class="info-row">
+						<label>Details</label>
+						<span class="editable" data-field="description">${details.description}</span>
+					</div>
 					`
 							: ''
 					}
 				`
 						: `
-					<div class="loading-state">
-						<div class="loading-placeholder" style="width: 70%"></div>
-						<div class="loading-placeholder" style="width: 85%"></div>
-						<div class="loading-placeholder" style="width: 60%"></div>
-					</div>
+				<div class="loading-state">
+					<div class="loading-placeholder" style="width: 70%"></div>
+					<div class="loading-placeholder" style="width: 85%"></div>
+					<div class="loading-placeholder" style="width: 60%"></div>
+				</div>
 				`
 				}
 				<div class="info-row">
@@ -209,7 +220,7 @@ const UI = {
 			</div>
 		`;
 
-		// Add event listeners
+		// Existing event listeners for linkContent and delete-btn
 		const linkContent = li.querySelector('.linkContent');
 		if (linkContent) {
 			linkContent.addEventListener('click', (e) => {
@@ -225,10 +236,144 @@ const UI = {
 			deleteBtn.addEventListener('click', () => handleDelete(url));
 		}
 
+		// NEW: Attach in-place editing for elements with class 'editable'
+		const editableElements = li.querySelectorAll('.editable');
+		editableElements.forEach((editable) => {
+			editable.addEventListener('click', function (e) {
+				e.stopPropagation();
+				if (this.classList.contains('editing')) return;
+
+				// Clear any existing editor before starting a new one
+				UI.clearActiveEditor();
+
+				const currentText = this.innerText;
+				const field = this.dataset.field;
+				let input;
+
+				// Use textarea for multiline fields (description and location)
+				if (field === 'description' || field === 'location') {
+					input = document.createElement('textarea');
+					input.style.height = this.offsetHeight + 'px';
+					input.style.width = '100%';
+					input.addEventListener('input', function () {
+						this.style.height = '0';
+						this.style.height = this.scrollHeight + 'px';
+					});
+				} else {
+					input = document.createElement('input');
+					input.type = 'text';
+				}
+
+				input.value = currentText;
+				input.className = 'edit-input';
+
+				// Store reference to current editor
+				UI._activeEditor = {
+					element: this,
+					originalText: currentText,
+				};
+
+				const handleSave = async () => {
+					const newValue = input.value.trim();
+					if (!newValue) {
+						UI.showStatusMessage('Cannot save empty value', true);
+						UI.clearActiveEditor();
+						return;
+					}
+
+					saveBtn.disabled = true;
+					input.disabled = true;
+
+					try {
+						const response = await API.update(url, { [field]: newValue });
+						this.innerHTML = newValue;
+						UI.showStatusMessage('Changes saved successfully');
+						if (response.entries) {
+							UI.updateList(response.entries);
+						}
+					} catch (error) {
+						UI.showStatusMessage('Failed to save changes', true);
+						UI.clearActiveEditor();
+					}
+
+					UI._activeEditor = null;
+				};
+
+				const handleCancel = () => {
+					UI.clearActiveEditor();
+				};
+
+				// Create buttons container
+				const buttonsWrapper = document.createElement('div');
+				buttonsWrapper.className = 'edit-buttons';
+
+				// Save button
+				const saveBtn = document.createElement('button');
+				saveBtn.innerHTML = '✓';
+				saveBtn.title = 'Save changes';
+				saveBtn.className = 'edit-btn save-btn';
+				buttonsWrapper.appendChild(saveBtn);
+
+				// Cancel button
+				const cancelBtn = document.createElement('button');
+				cancelBtn.innerHTML = '×';
+				cancelBtn.title = 'Cancel editing';
+				cancelBtn.className = 'edit-btn cancel-btn';
+				buttonsWrapper.appendChild(cancelBtn);
+
+				const wrapper = document.createElement('div');
+				wrapper.className = 'edit-wrapper';
+				wrapper.appendChild(input);
+				wrapper.appendChild(buttonsWrapper);
+
+				this.innerHTML = '';
+				this.appendChild(wrapper);
+				this.classList.add('editing');
+				input.focus();
+
+				input.addEventListener('blur', (ev) => {
+					// If the newly focused element is not within the edit wrapper, cancel the editing
+					if (!wrapper.contains(ev.relatedTarget)) {
+						handleCancel();
+					}
+				});
+
+				saveBtn.addEventListener('click', (ev) => {
+					ev.stopPropagation();
+					handleSave();
+				});
+
+				cancelBtn.addEventListener('click', (ev) => {
+					ev.stopPropagation();
+					handleCancel();
+				});
+
+				// Also save on Enter key (except for textarea)
+				if (field !== 'description') {
+					input.addEventListener('keyup', (ev) => {
+						if (ev.key === 'Enter') {
+							handleSave();
+						} else if (ev.key === 'Escape') {
+							handleCancel();
+						}
+					});
+				}
+			});
+		});
+
 		return li;
 	},
 
 	updateList(entries) {
+		// Store expanded states before updating
+		const expandedUrls = new Set();
+		document.querySelectorAll('.expandedDetails.visible').forEach((details) => {
+			const listItem = details.closest('.linkItem');
+			if (listItem) {
+				expandedUrls.add(decodeURIComponent(listItem.dataset.url));
+			}
+		});
+
 		// Separate dated and undated entries
 		const datedEntries = [];
 		const undatedEntries = [];
@@ -299,8 +444,17 @@ const UI = {
 			`;
 
 			const container = section.querySelector('.events-container');
-			group.entries.forEach(entry => {
-				container.appendChild(this.renderEventCard(entry));
+			group.entries.forEach((entry) => {
+				const card = this.renderEventCard(entry);
+				container.appendChild(card);
+
+				// Restore expanded state if needed
+				if (expandedUrls.has(entry.url)) {
+					const details = card.querySelector('.expandedDetails');
+					if (details) {
+						details.classList.add('visible');
+					}
+				}
 			});
 
 			// Add click handler for the divider
@@ -325,8 +479,17 @@ const UI = {
 			`;
 
 			const container = section.querySelector('.events-container');
-			undatedEntries.forEach(entry => {
-				container.appendChild(this.renderEventCard(entry));
+			undatedEntries.forEach((entry) => {
+				const card = this.renderEventCard(entry);
+				container.appendChild(card);
+
+				// Restore expanded state if needed
+				if (expandedUrls.has(entry.url)) {
+					const details = card.querySelector('.expandedDetails');
+					if (details) {
+						details.classList.add('visible');
+					}
+				}
 			});
 
 			// Add click handler for the divider
@@ -413,6 +576,15 @@ const UI = {
 
 		// Only show count when collapsed
 		eventCount.style.display = isCollapsed ? 'inline' : 'none';
+	},
+
+	clearActiveEditor() {
+		if (this._activeEditor) {
+			const { element, originalText } = this._activeEditor;
+			element.innerHTML = originalText;
+			element.classList.remove('editing');
+			this._activeEditor = null;
+		}
 	},
 };
 
