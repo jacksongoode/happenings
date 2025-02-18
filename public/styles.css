@@ -42,8 +42,9 @@ body {
 	padding: var(--spacing-lg);
 	background-color: var(--background-color);
 	color: var(--text-color);
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease;
+	transition:
+		background-color var(--theme-transition-duration) ease,
+		color var(--theme-transition-duration) ease;
 }
 
 header {
@@ -75,9 +76,10 @@ input {
 	border-radius: 4px;
 	background: var(--background-color);
 	color: var(--text-color);
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease,
-				border-color var(--theme-transition-duration) ease;
+	transition:
+		background-color var(--theme-transition-duration) ease,
+		color var(--theme-transition-duration) ease,
+		border-color var(--theme-transition-duration) ease;
 }
 
 button {
@@ -88,8 +90,9 @@ button {
 	color: var(--text-color);
 	cursor: pointer;
 	opacity: 0.8;
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease;
+	transition:
+		background-color var(--theme-transition-duration) ease,
+		color var(--theme-transition-duration) ease;
 }
 
 button:hover {
@@ -108,9 +111,10 @@ button:hover {
 	margin-bottom: var(--spacing);
 	border: 1px solid var(--border-subtle);
 	border-radius: 4px;
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease,
-				border-color var(--theme-transition-duration) ease;
+	transition:
+		background-color var(--theme-transition-duration) ease,
+		color var(--theme-transition-duration) ease,
+		border-color var(--theme-transition-duration) ease;
 }
 
 .linkContent {
@@ -145,17 +149,40 @@ button:hover {
 
 /* Expanded details */
 .expandedDetails {
-	display: none;
-	padding: var(--spacing);
-	border-top: 1px solid var(--border-subtle);
+	display: block;
+	overflow: hidden;
+	height: 0;
+	opacity: 0;
+	padding: 0;
+	transform: translateY(-8px);
+	border-top: 1px solid transparent;
 	background: color-mix(in srgb, var(--background-color) 95%, var(--text-color) 5%);
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease,
-				border-color var(--theme-transition-duration) ease;
+	transition:
+		height 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+		opacity 0.15s ease,
+		transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+		padding 0.2s ease;
+	will-change: height, opacity, transform;
+	pointer-events: none;
 }
 
 .expandedDetails.visible {
-	display: block;
+	height: auto;
+	opacity: 1;
+	transform: translateY(0);
+	padding: var(--spacing);
+	border-top-color: var(--border-subtle);
+	pointer-events: auto;
+}
+
+/* Force animations even with reduced motion preference */
+@media (prefers-reduced-motion) {
+	.expandedDetails {
+		transition:
+			height 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+			opacity 0.15s ease,
+			transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+	}
 }
 
 .info-row {
@@ -164,9 +191,6 @@ button:hover {
 	gap: var(--spacing);
 	padding: var(--spacing-sm) 0;
 	border-bottom: 1px solid var(--border-subtle);
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease,
-				border-color var(--theme-transition-duration) ease;
 }
 
 .info-row:last-child {
@@ -264,8 +288,9 @@ button:hover {
 	height: 1px;
 	background: var(--border-color);
 	z-index: 0;
-	transition: background-color var(--theme-transition-duration) ease,
-				border-color var(--theme-transition-duration) ease;
+	transition:
+		background-color var(--theme-transition-duration) ease,
+		border-color var(--theme-transition-duration) ease;
 }
 
 .day-label {
@@ -276,8 +301,9 @@ button:hover {
 	color: var(--text-muted);
 	font-size: 0.9em;
 	z-index: 1;
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease;
+	transition:
+		background-color var(--theme-transition-duration) ease,
+		color var(--theme-transition-duration) ease;
 }
 
 .event-count {
@@ -460,21 +486,23 @@ form button[type='submit']:not(:disabled):hover {
 .events-container {
 	transition:
 		max-height 0.3s ease-out,
-		opacity 0.2s ease;
+		opacity 0.2s ease,
+		margin 0.2s ease,
+		padding 0.2s ease;
 	overflow: hidden;
-	max-height: 5000px; /* Arbitrary large value */
+	max-height: 5000px;
 	opacity: 1;
 	list-style: none;
 	padding: 0;
+	margin: 0;
 }
 
 .events-container.collapsed {
 	max-height: 0;
 	opacity: 0;
-	margin-top: 0;
-	margin-bottom: 0;
-	padding-top: 0;
-	padding-bottom: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
 }
 
 /* Apply transitions to other themed elements */
@@ -485,7 +513,126 @@ button,
 .day-divider::before,
 .day-label,
 .info-row {
-	transition: background-color var(--theme-transition-duration) ease,
-				color var(--theme-transition-duration) ease,
-				border-color var(--theme-transition-duration) ease;
+	transition:
+		background-color var(--theme-transition-duration) ease,
+		color var(--theme-transition-duration) ease,
+		border-color var(--theme-transition-duration) ease;
+}
+
+/* In-place editing styles */
+.editable {
+	position: relative;
+	display: inline-block;
+	min-height: 1.2em;
+	transition: background-color 0.2s ease;
+	cursor: pointer;
+	line-height: inherit;
+	box-sizing: border-box;
+}
+
+.editable:hover {
+	background-color: color-mix(in srgb, var(--text-color) 5%, transparent);
+}
+
+.edit-wrapper {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	position: relative;
+	line-height: inherit;
+}
+
+.editable.editing {
+	width: 100%;
+}
+
+.edit-input {
+	width: 100%;
+	border: 1px solid var(--border-color);
+	border-radius: 4px;
+	background: var(--background-color);
+	color: var(--text-color);
+	font-size: inherit;
+	font-family: inherit;
+	line-height: inherit;
+	margin: -1px;
+	padding: 0;
+	resize: none;
+	min-height: 1.2em;
+	box-sizing: content-box;
+}
+
+textarea.edit-input {
+	overflow-y: hidden;
+	white-space: pre-wrap;
+	word-wrap: break-word;
+	display: block;
+	height: 100%;
+}
+
+.edit-buttons {
+	position: absolute;
+	bottom: -36px;
+	right: 0;
+	display: flex;
+	gap: 4px;
+	align-items: center;
+	background: var(--background-color);
+	padding: 4px;
+	border-radius: 4px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+	border: 1px solid var(--border-color);
+	z-index: 10;
+}
+
+.edit-btn {
+	background: none;
+	border: none;
+	padding: 0;
+	width: 24px;
+	height: 24px;
+	font-size: 15px;
+	cursor: pointer;
+	opacity: 0.7;
+	transition: all 0.15s ease;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 3px;
+}
+
+.edit-btn:hover {
+	opacity: 1;
+	background-color: color-mix(in srgb, var(--text-color) 3%, transparent);
+}
+
+.edit-btn.save-btn {
+	color: #4caf50;
+}
+
+.edit-btn.cancel-btn {
+	color: #666;
+}
+
+/* Adjust touch-specific styles to be more reasonable */
+@media (hover: none) and (pointer: coarse) {
+	.edit-buttons {
+		padding: 4px;
+		gap: 6px;
+	}
+
+	.edit-btn {
+		width: 26px;
+		height: 26px;
+	}
+}
+
+.info-row .editable {
+	display: block;
+	min-height: 1.4em;
+}
+
+.info-row .edit-input {
+	display: block;
+	min-height: 1.4em;
 }
