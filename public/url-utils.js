@@ -1,8 +1,27 @@
 // Import normalize-url from CDN
 import normalizeUrl from 'https://cdn.jsdelivr.net/npm/normalize-url@8.0.1/+esm';
 
-export const normalizeEventUrl = (url) =>
-    normalizeUrl(url, {
+export const normalizeInstagramUrl = (url) => {
+    try {
+        const urlObj = new URL(url);
+        if (!urlObj.hostname.includes('instagram.com')) return url;
+
+        // Match pattern: any/p/POST_ID to just p/POST_ID
+        const match = urlObj.pathname.match(/\/p\/([^\/]+)/);
+        if (match) return `https://instagram.com/p/${match[1]}`;
+
+        return url;
+    } catch {
+        return url;
+    }
+};
+
+export const normalizeEventUrl = (url) => {
+    // First normalize Instagram URLs if applicable
+    const instagramUrl = normalizeInstagramUrl(url);
+
+    // Then apply general URL normalization
+    return normalizeUrl(instagramUrl, {
         stripHash: true,
         stripWWW: true,
         removeQueryParameters: [
@@ -25,6 +44,7 @@ export const normalizeEventUrl = (url) =>
         removeSingleSlash: true,
         sortQueryParameters: true,
     });
+};
 
 export const isValidUrl = (url) => {
     try {
