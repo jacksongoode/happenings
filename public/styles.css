@@ -714,8 +714,8 @@ textarea.edit-input {
 
 /* Image dialog adjustments */
 .image-dialog {
-	--max-width: min(90vw, 800px);
-	--max-height: min(80vh, 700px);
+	--max-width: min(90vw, 600px);
+	--max-height: min(80vh, 800px);
 
 	padding: 0;
 	margin: auto;
