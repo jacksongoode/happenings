@@ -143,8 +143,15 @@ button:hover {
 	margin-top: 0.25rem;
 }
 
-.eventMeta span:not(:last-child) {
-	margin-right: 0.25rem;
+/* Single line metadata placeholder */
+.metadata-placeholder {
+	width: 260px;
+	height: 0.9em;
+	background: currentColor;
+	opacity: 0.08;
+	border-radius: 2px;
+	animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+	margin-top: 0.25rem;
 }
 
 /* Expanded details */
@@ -220,11 +227,6 @@ button:hover {
 .title-placeholder {
 	width: 60%;
 	height: 1.2em;
-}
-
-.meta-placeholder {
-	width: 180px;
-	height: 0.9em;
 }
 
 @keyframes pulse {
@@ -350,11 +352,6 @@ button:hover {
 .title-placeholder {
 	width: 60%;
 	height: 1.2em;
-}
-
-.meta-placeholder {
-	width: 180px;
-	height: 0.9em;
 }
 
 /* Smoother, more subtle animation */
@@ -520,20 +517,6 @@ button,
 }
 
 /* In-place editing styles */
-.editable {
-	position: relative;
-	display: inline-block;
-	min-height: 1.2em;
-	transition: background-color 0.2s ease;
-	cursor: pointer;
-	line-height: inherit;
-	box-sizing: border-box;
-}
-
-.editable:hover {
-	background-color: color-mix(in srgb, var(--text-color) 5%, transparent);
-}
-
 .edit-wrapper {
 	display: flex;
 	flex-direction: column;
@@ -563,11 +546,10 @@ button,
 }
 
 textarea.edit-input {
-	overflow-y: hidden;
+	resize: vertical;
+	overflow-y: auto;
 	white-space: pre-wrap;
 	word-wrap: break-word;
-	display: block;
-	height: 100%;
 }
 
 .edit-buttons {
@@ -635,4 +617,70 @@ textarea.edit-input {
 .info-row .edit-input {
 	display: block;
 	min-height: 1.4em;
+}
+
+/* Add to the end of the file */
+.edit-controls {
+	position: absolute;
+	bottom: 12px;
+	right: 12px;
+	display: flex;
+	gap: 8px;
+}
+
+.edit-mode-btn {
+	font-size: 0.8em;
+	padding: 4px 8px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--text-color) 8%, transparent);
+}
+
+.edit-mode-btn:hover {
+	background: color-mix(in srgb, var(--text-color) 12%, transparent);
+}
+
+/* Add to end of file */
+#infoDialog {
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	padding: 1.5rem;
+	background: var(--background-color);
+	color: var(--text-color);
+	max-width: min(90vw, 320px);
+}
+
+#infoDialog::backdrop {
+	background: rgba(0, 0, 0, 0.3);
+	backdrop-filter: blur(2px);
+}
+
+#infoDialog h2 {
+	margin: 0 0 1rem;
+	font-size: 1.1rem;
+}
+
+#infoDialog p {
+	margin: 0 0 1.5rem;
+	font-size: 0.9rem;
+	line-height: 1.4;
+	color: var(--text-muted);
+}
+
+#infoDialog form {
+	display: flex;
+	justify-content: flex-end;
+	margin: 0;
+}
+
+.text-button {
+	background: none;
+	border: none;
+	color: var(--text-color);
+	padding: 0.5rem 1rem;
+	cursor: pointer;
+	opacity: 0.8;
+}
+
+.text-button:hover {
+	opacity: 1;
 }

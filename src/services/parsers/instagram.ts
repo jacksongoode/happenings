@@ -1,12 +1,11 @@
 import { LinkEntry } from '../links';
+import { titleCase } from 'title-case';
 
 export class InstagramParser {
 	private readonly variations = [
 		// First try: Standard API with __a=1&__d=dis
 		{
 			url: (u: URL) => {
-				const path = u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
-				u.pathname = path;
 				u.searchParams.set('__a', '1');
 				u.searchParams.set('__d', 'dis');
 				return u;
@@ -15,8 +14,6 @@ export class InstagramParser {
 		// Second try: Original URL without params
 		{
 			url: (u: URL) => {
-				const path = u.pathname.endsWith('/') ? u.pathname.slice(0, -1) : u.pathname;
-				u.pathname = path;
 				u.searchParams.delete('__a');
 				u.searchParams.delete('__d');
 				return u;
@@ -93,315 +90,158 @@ export class InstagramParser {
 		throw new Error('Failed to fetch Instagram content');
 	}
 
-	formatForAI(data: string | Record<string, any>, parsedDetails?: LinkEntry['details']): string {
-		if (typeof data === 'string') {
-			return data; // Return cleaned HTML for AI processing
+	formatForAI(data: string | Record<string, any>): string {
+		// For JSON responses, send complete media data + HTML meta tags
+		if (typeof data !== 'string') {
+			const mediaData = data.graphql?.shortcode_media || data;
+			return JSON.stringify(
+				{
+					_type: 'instagram',
+					caption: this.getCaption(mediaData),
+					accessibility: this.getAccessibility(mediaData),
+					user: this.getUserInfo(mediaData),
+					location: mediaData.location,
+					timestamps: {
+						taken_at: mediaData.taken_at_timestamp,
+						uploaded_at: mediaData.upload_date,
+					},
+					media: this.getMediaInfo(mediaData),
+					// raw_meta: data // Include full response for AI context
+				},
+				null,
+				2,
+			);
 		}
 
-		// For JSON data, create a structured format
-		const details = parsedDetails || {
-			title: '',
-			date: '',
-			time: '',
-			location: '',
-			description: '',
-			price: '',
-			organizer: '',
+		// For HTML responses, send cleaned content + extracted meta tags
+		return this.cleanHtmlForAI(data);
+	}
+
+	private getCaption(media: any): string {
+		const rawText = media.edge_media_to_caption?.edges?.[0]?.node?.text || media.accessibility_caption || '';
+		return titleCase(rawText.toLowerCase());
+	}
+
+	private getAccessibility(media: any): string[] {
+		const items = [];
+		if (media.accessibility_caption) items.push(media.accessibility_caption);
+		if (media.edge_sidecar_to_children?.edges) {
+			items.push(...media.edge_sidecar_to_children.edges.map((e: any) => e.node.accessibility_caption));
+		}
+		return items.filter(Boolean);
+	}
+
+	private getUserInfo(media: any): Record<string, any> {
+		return media.owner
+			? {
+					username: media.owner.username,
+					full_name: media.owner.full_name,
+					bio: media.owner.biography,
+					followers: media.owner.edge_followed_by?.count,
+				}
+			: {};
+	}
+
+	private getMediaInfo(media: any): Record<string, any>[] {
+		if (media.edge_sidecar_to_children) {
+			return media.edge_sidecar_to_children.edges.map((e: any) => ({
+				type: e.node.__typename,
+				url: e.node.display_url,
+				video_url: e.node.video_url,
+				dimensions: e.node.dimensions,
+				accessibility: e.node.accessibility_caption,
+			}));
+		}
+		return [
+			{
+				type: media.__typename,
+				url: media.display_url,
+				video_url: media.video_url,
+				dimensions: media.dimensions,
+				accessibility: media.accessibility_caption,
+			},
+		];
+	}
+
+	private cleanHtmlForAI(html: string): string {
+		// Log meta tags before cleaning
+		const metaTags = {
+			title: this.extractFromHtml(html, 'meta[property="og:title"]', 'content'),
+			description: this.extractFromHtml(html, 'meta[property="og:description"]', 'content'),
+			type: this.extractFromHtml(html, 'meta[property="og:type"]', 'content'),
+			url: this.extractFromHtml(html, 'meta[property="og:url"]', 'content'),
+			site_name: this.extractFromHtml(html, 'meta[property="og:site_name"]', 'content'),
 		};
 
-		// For JSON data, create a structured format
-		return `
-			Title: ${details.title}
-			Date: ${details.date}
-			Time: ${details.time}
-			Location: ${details.location}
-			Description: ${details.description}
-			Price: ${details.price}
-			Organizer: ${details.organizer}
-			${
-				data.graphql?.shortcode_media
-					? `
-			Caption: ${data.graphql?.shortcode_media?.edge_media_to_caption?.edges?.[0]?.node?.text || ''}
-			Accessibility Caption: ${
-				data.graphql?.shortcode_media?.accessibility_caption ||
-				data.graphql?.shortcode_media?.edge_sidecar_to_children?.edges?.[0]?.node?.accessibility_caption ||
-				''
-			}
-			Timestamp: ${
-				data.graphql?.shortcode_media?.taken_at_timestamp
-					? new Date(data.graphql?.shortcode_media?.taken_at_timestamp * 1000).toISOString()
-					: ''
-			}
-			`
-					: ''
-			}
-		`.trim();
+		console.debug('Instagram HTML Meta Tags:', metaTags);
+
+		return html
+			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+			.replace(/<!--.*?-->/gs, '');
 	}
 
 	parse(data: string | Record<string, any>): LinkEntry['details'] {
-		// If data is a string, it's HTML content
-		if (typeof data === 'string') {
-			// Try parsing as JSON first in case it's a JSON string with prefix
-			try {
-				const cleanedJson = this.cleanJsonResponse(data);
-				const jsonData = JSON.parse(cleanedJson);
-				return this.parseJson(jsonData);
-			} catch (e) {
-				// If JSON parsing fails, treat as HTML
-				return this.parseHtml(data);
-			}
+		const basicDetails = {
+			title: 'Instagram Post',
+			date: '',
+			time: '',
+			location: '',
+			organizer: '',
+			description: '',
+			price: '',
+		};
+
+		try {
+			const json = typeof data === 'string' ? JSON.parse(this.cleanJsonResponse(data)) : data;
+
+			const media = json.graphql?.shortcode_media || {};
+
+			// Handle both AI response and native data
+			return {
+				title: json.title || this.getCaption(media) || basicDetails.title,
+				date: this.parseAIDate(json.date) || (media.taken_at_timestamp ? new Date(media.taken_at_timestamp * 1000).toISOString() : ''),
+				time: this.parseAITime(json.time) || '',
+				location: json.location || media.location?.name || '',
+				organizer: json.organizer || (media.owner?.username ? `@${media.owner.username}` : ''),
+				description: json.description || this.getCaption(media)?.substring(0, 300) || '',
+				price: json.price || '',
+			};
+		} catch (e) {
+			console.error('Partial parsing error:', e);
+			return basicDetails;
 		}
-		// Otherwise it's JSON data
-		return this.parseJson(data);
+	}
+
+	private parseAIDate(dateData: any): string {
+		try {
+			if (!dateData) return '';
+
+			if (dateData.type === 'single' && dateData.start) {
+				const date = new Date(dateData.start);
+				return isNaN(date.getTime()) ? '' : date.toISOString();
+			}
+
+			return '';
+		} catch (e) {
+			console.warn('Date parsing failed:', e);
+			return '';
+		}
+	}
+
+	private parseAITime(timeData: any): string {
+		try {
+			return timeData?.start || '';
+		} catch (e) {
+			console.warn('Failed to parse AI time:', timeData);
+		}
+		return '';
 	}
 
 	private cleanJsonResponse(response: string): string {
 		// Remove common prefixes that Instagram uses
 		const cleaned = response.replace(/^for\s*\(\s*;\s*;\s*\)\s*;/, '').trim();
 		return cleaned;
-	}
-
-	private parseJson(jsonData: Record<string, any>): LinkEntry['details'] {
-		// Extract from GraphQL structure
-		const shortcodeMedia = jsonData.graphql?.shortcode_media;
-		if (!shortcodeMedia) {
-			console.log('No shortcode_media found in GraphQL response');
-			return this.getFallback();
-		}
-
-		// Extract caption from edge_media_to_caption
-		const caption = shortcodeMedia.edge_media_to_caption?.edges?.[0]?.node?.text || '';
-
-		// Extract accessibility caption from sidecar if available
-		let accessibilityCaption = '';
-		if (shortcodeMedia.edge_sidecar_to_children?.edges?.[0]?.node?.accessibility_caption) {
-			accessibilityCaption = shortcodeMedia.edge_sidecar_to_children.edges[0].node.accessibility_caption;
-		} else {
-			// Fallback to main media accessibility caption
-			accessibilityCaption = shortcodeMedia.accessibility_caption || '';
-		}
-
-		// Extract timestamp and convert to date
-		const timestamp = shortcodeMedia.taken_at_timestamp;
-		const eventDate = timestamp ? new Date(timestamp * 1000) : null;
-
-		// Try to find time patterns in caption
-		const timeMatch = caption.match(/(\d{1,2}:\d{2}\s*[AP]M)/i);
-
-		// Extract location from shortcode_media
-		const location = shortcodeMedia.location?.name || this.extractLocation(caption);
-
-		// Extract username from owner
-		const username = shortcodeMedia.owner?.username;
-
-		return {
-			title: this.extractTitle(caption, accessibilityCaption),
-			date: eventDate?.toISOString().split('T')[0] || this.extractDateFromText(caption) || 'Date TBD',
-			time: timeMatch ? timeMatch[0].toUpperCase() : 'No specific time',
-			location: location || 'Location TBD',
-			description: this.cleanDescription(caption),
-			price: this.extractPrice(caption),
-			organizer: username ? `@${username}` : 'Organizer not specified',
-		};
-	}
-
-	private getFallback(): LinkEntry['details'] {
-		return {
-			title: 'Instagram Event',
-			date: 'Date TBD',
-			time: 'No specific time',
-			location: 'Location TBD',
-			description: 'No description available',
-			price: 'Price not specified',
-			organizer: 'Organizer not specified',
-		};
-	}
-
-	private parseHtml(html: string): LinkEntry['details'] {
-		// First try to extract data from meta tags
-		const metaData = this.extractMetaData(html);
-
-		// Then try to extract from JSON-LD
-		const structuredData = this.extractStructuredData(html);
-
-		// Finally try to extract from embedded data
-		const embeddedData = this.extractEmbeddedData(html);
-
-		// Combine all data sources with priority
-		const caption = metaData.description || embeddedData.caption || '';
-		const title = metaData.title || structuredData?.headline || '';
-		const timestamp = embeddedData.timestamp || metaData.timestamp;
-		const eventDate = timestamp ? new Date(timestamp * 1000) : null;
-		const timeMatch = caption.match(/(\d{1,2}:\d{2}\s*[AP]M)/i);
-		const username = metaData.author || embeddedData.username || '';
-		const location = structuredData?.location?.name || this.extractLocation(caption);
-
-		// Extract date from text if no timestamp found
-		const dateFromText = !eventDate ? this.extractDateFromText(caption) : null;
-
-		return {
-			title: this.extractTitle(title || caption, metaData.imageAlt || ''),
-			date: eventDate?.toISOString().split('T')[0] || dateFromText || 'Date TBD',
-			time: timeMatch ? timeMatch[0].toUpperCase() : 'No specific time',
-			location: location || 'Location TBD',
-			description: this.cleanDescription(caption),
-			price: this.extractPrice(caption),
-			organizer: username ? `@${username}` : 'Organizer not specified',
-		};
-	}
-
-	private extractMetaData(html: string): {
-		title?: string;
-		description?: string;
-		author?: string;
-		imageAlt?: string;
-		timestamp?: number;
-	} {
-		const data: Record<string, string> = {};
-		const metaTags = [
-			{ property: 'og:title', key: 'title' },
-			{ property: 'og:description', key: 'description' },
-			{ property: 'article:author', key: 'author' },
-			{ property: 'og:image:alt', key: 'imageAlt' },
-			{ name: 'description', key: 'description' },
-			{ name: 'author', key: 'author' },
-		];
-
-		for (const tag of metaTags) {
-			if (tag.property) {
-				const value = this.extractFromHtml(html, `meta[property="${tag.property}"]`, 'content');
-				if (value) data[tag.key] = value;
-			}
-			if (tag.name) {
-				const value = this.extractFromHtml(html, `meta[name="${tag.name}"]`, 'content');
-				if (value) data[tag.key] = value;
-			}
-		}
-
-		// Clean up title
-		if (data.title) {
-			data.title = data.title.split(' on Instagram')[0].trim();
-		}
-
-		// Try to extract timestamp from meta tags
-		const publishedTime = this.extractFromHtml(html, 'meta[property="article:published_time"]', 'content');
-		if (publishedTime) {
-			const timestamp = new Date(publishedTime).getTime() / 1000;
-			if (!isNaN(timestamp)) {
-				return { ...data, timestamp };
-			}
-		}
-
-		return data;
-	}
-
-	private extractEmbeddedData(html: string): {
-		caption?: string;
-		username?: string;
-		timestamp?: number;
-	} {
-		try {
-			// Look for embedded JSON data
-			const dataMatch = html.match(/<script type="text\/javascript">window\._sharedData\s*=\s*({.+?});<\/script>/);
-			if (dataMatch) {
-				const data = JSON.parse(dataMatch[1]);
-				const media = data?.entry_data?.PostPage?.[0]?.graphql?.shortcode_media;
-				if (media) {
-					return {
-						caption: media.edge_media_to_caption?.edges?.[0]?.node?.text,
-						username: media.owner?.username,
-						timestamp: media.taken_at_timestamp,
-					};
-				}
-			}
-
-			// Try alternative data format
-			const altDataMatch = html.match(/"media":\s*({.+?})\s*,\s*"logging_page_id"/);
-			if (altDataMatch) {
-				const media = JSON.parse(altDataMatch[1]);
-				return {
-					caption: media.caption?.text,
-					username: media.user?.username,
-					timestamp: media.created_time,
-				};
-			}
-		} catch (e) {
-			// Ignore parsing errors
-		}
-		return {};
-	}
-
-	private extractDateFromText(text: string): string | null {
-		// Enhanced date patterns
-		const patterns = [
-			// MM/DD/YYYY or MM/DD/YY
-			/(?:on|date:?)\s*(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/i,
-			// Month DD, YYYY
-			/(?:on|date:?)\s*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s*\d{1,2}(?:st|nd|rd|th)?\s*(?:,?\s*\d{4})?/i,
-			// YYYY-MM-DD
-			/\d{4}-\d{2}-\d{2}/,
-			// DD Month YYYY
-			/\d{1,2}(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}/i,
-			// Next/This Day
-			/(?:this|next)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i,
-			// Tomorrow/Tonight
-			/\b(?:tomorrow|tonight)\b/i,
-		];
-
-		for (const pattern of patterns) {
-			const match = text.match(pattern);
-			if (match) {
-				try {
-					let date: Date;
-					if (match[0].toLowerCase().includes('tomorrow')) {
-						date = new Date();
-						date.setDate(date.getDate() + 1);
-					} else if (match[0].toLowerCase().includes('tonight')) {
-						date = new Date();
-					} else if (match[0].toLowerCase().includes('next') || match[0].toLowerCase().includes('this')) {
-						date = this.getNextDayOfWeek(match[1]);
-					} else {
-						date = new Date(match[1]);
-					}
-
-					if (!isNaN(date.getTime())) {
-						return date.toISOString().split('T')[0];
-					}
-				} catch (e) {
-					// Continue to next pattern
-				}
-			}
-		}
-		return null;
-	}
-
-	private getNextDayOfWeek(day: string): Date {
-		const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-		const today = new Date();
-		const targetDay = days.indexOf(day.toLowerCase());
-
-		if (targetDay !== -1) {
-			const todayDay = today.getDay();
-			let daysUntilTarget = targetDay - todayDay;
-			if (daysUntilTarget <= 0) daysUntilTarget += 7;
-
-			const nextDate = new Date();
-			nextDate.setDate(today.getDate() + daysUntilTarget);
-			return nextDate;
-		}
-		throw new Error('Invalid day');
-	}
-
-	private extractStructuredData(html: string): any {
-		try {
-			const jsonLdMatch = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s);
-			if (jsonLdMatch) {
-				return JSON.parse(jsonLdMatch[1]);
-			}
-		} catch (e) {
-			// Ignore parsing errors
-		}
-		return null;
 	}
 
 	private extractFromHtml(html: string, selector: string, attribute: string): string | null {
