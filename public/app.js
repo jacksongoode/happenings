@@ -128,21 +128,26 @@ const UI = {
 		li.innerHTML = `
 			<div class="linkContent">
 				<div class="linkDetails">
-					<h3>${isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`}</h3>
-					<div class="eventMeta">
-						${
-							isLoading
-								? '<div class="metadata-placeholder"></div>'
-								: `
-							${details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : ''}
-							${details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : ''}
-							<span>${details.location?.split(',')[0] || 'Location TBD'}</span>
-						`
-						}
+					<img src="${faviconUrl}" alt="" class="favicon">
+					<div>
+						<div class="title-row">
+							<h3>${isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`}</h3>
+						</div>
+						<div class="eventMeta">
+							${
+								isLoading
+									? '<div class="metadata-placeholder"></div>'
+									: `
+								${details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : ''}
+								${details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : ''}
+								<span>${details.location?.split(',')[0] || 'Location TBD'}</span>
+							`
+							}
+						</div>
 					</div>
 				</div>
 				<div class="buttonGroup">
-					<img src="${faviconUrl}" alt="" class="favicon">
+					${details.image ? `<button class="preview-btn" aria-label="Preview image">📷</button>` : ''}
 					<button class="delete-btn" aria-label="Delete event">×</button>
 				</div>
 			</div>
@@ -150,82 +155,90 @@ const UI = {
 				${
 					!isLoading
 						? `
-					${
-						details.date
-							? `
-					<div class="info-row">
-						<label>Date</label>
-						<span class="editable" data-field="date">${details.date}</span>
-					</div>
-					`
-							: ''
-					}
-					${
-						details.time
-							? `
-					<div class="info-row">
-						<label>Time</label>
-						<span class="editable" data-field="time">${details.time}</span>
-					</div>
-					`
-							: ''
-					}
-					${
-						details.location
-							? `
-					<div class="info-row">
-						<label>Location</label>
-						<span class="editable" data-field="location">${details.location}</span>
-					</div>
-					`
-							: ''
-					}
-					${
-						details.price
-							? `
-					<div class="info-row">
-						<label>Price</label>
-						<span class="editable" data-field="price">${details.price}</span>
-					</div>
-					`
-							: ''
-					}
-					${
-						details.organizer
-							? `
-					<div class="info-row">
-						<label>Organizer</label>
-						<span class="editable" data-field="organizer">${details.organizer}</span>
-					</div>
-					`
-							: ''
-					}
-					${
-						details.description
-							? `
-					<div class="info-row">
-						<label>Details</label>
-						<span class="editable" data-field="description">${details.description}</span>
-					</div>
-					`
-							: ''
-					}
-					<div class="edit-controls">
-						<button class="edit-mode-btn">Edit</button>
-					</div>
+						${
+							details.date
+								? `
+							<div class="info-row">
+								<label>Date</label>
+								<span class="editable" data-field="date">${details.date}</span>
+							</div>
+							`
+								: ''
+						}
+						${
+							details.time
+								? `
+							<div class="info-row">
+								<label>Time</label>
+								<span class="editable" data-field="time">${details.time}</span>
+							</div>
+							`
+								: ''
+						}
+						${
+							details.location
+								? `
+							<div class="info-row">
+								<label>Location</label>
+								<span class="editable" data-field="location">${details.location}</span>
+							</div>
+							`
+								: ''
+						}
+						${
+							details.price
+								? `
+							<div class="info-row">
+								<label>Price</label>
+								<span class="editable" data-field="price">${details.price}</span>
+							</div>
+							`
+								: ''
+						}
+						${
+							details.organizer
+								? `
+							<div class="info-row">
+								<label>Organizer</label>
+								<span class="editable" data-field="organizer">${details.organizer}</span>
+							</div>
+							`
+								: ''
+						}
+						${
+							details.description
+								? `
+							<div class="info-row">
+								<label>Details</label>
+								<span class="editable" data-field="description">${details.description}</span>
+							</div>
+							`
+								: ''
+						}
+						<div class="info-row">
+							<label>Site</label>
+							<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
+						</div>
+						<div class="edit-controls">
+							<button class="edit-mode-btn">Edit</button>
+						</div>
 				`
 						: `
-				<div class="loading-state">
-					<div class="loading-placeholder" style="width: 70%"></div>
-					<div class="metadata-placeholder"></div>
-				</div>
-				`
+					<div class="loading-state">
+						<div class="loading-placeholder" style="width: 70%"></div>
+						<div class="metadata-placeholder"></div>
+					</div>
+					`
 				}
-				<div class="info-row">
-					<label>URL</label>
-					<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
-				</div>
 			</div>
+			${
+				details.image
+					? `
+			<dialog class="image-dialog modal-dialog">
+				<img src="${details.image}" alt="Event preview">
+			</dialog>`
+					: ''
+			}
 		`;
 
 		// Existing event listeners for linkContent and delete-btn
@@ -318,6 +331,17 @@ const UI = {
 			});
 		}
 
+		// Add preview button handler
+		const previewBtn = li.querySelector('.preview-btn');
+		if (previewBtn) {
+			previewBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				const dialog = li.querySelector('.image-dialog');
+				dialog.showModal();
+				dialog.addEventListener('click', handleModalClick(dialog, 'img'));
+			});
+		}
+
 		return li;
 	},
 
@@ -383,12 +407,14 @@ const UI = {
 			const section = document.createElement('li');
 			section.className = 'day-section';
 
-			const dateLabel = dateObj ? dateObj.toLocaleDateString(undefined, {
-				weekday: 'long',
-				month: 'long',
-				day: 'numeric',
-				year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
-			}) : title;
+			const dateLabel = dateObj
+				? dateObj.toLocaleDateString(undefined, {
+						weekday: 'long',
+						month: 'long',
+						day: 'numeric',
+						year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
+					})
+				: title;
 
 			section.innerHTML = `
 				<div class="day-divider" data-count="${entries.length}"${dateObj ? '' : ` data-date="${title}"`}>
@@ -401,7 +427,7 @@ const UI = {
 			`;
 
 			const container = section.querySelector('.events-container');
-			entries.forEach(entry => {
+			entries.forEach((entry) => {
 				const card = this.renderEventCard(entry);
 				container.appendChild(card);
 				if (expandedUrls.has(entry.url)) {
@@ -419,7 +445,7 @@ const UI = {
 		}
 
 		const datedGroups = groupEntries(datedEntries);
-		datedGroups.forEach(group => {
+		datedGroups.forEach((group) => {
 			list.appendChild(createSection('', group.entries, group.date));
 		});
 
@@ -793,7 +819,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 	// Simple modal handling - add to initialization
 	const infoDialog = document.getElementById('infoDialog');
-	document.getElementById('infoButton').addEventListener('click', () => infoDialog.showModal());
+	document.getElementById('infoButton').addEventListener('click', () => {
+		infoDialog.showModal();
+		infoDialog.addEventListener('click', handleModalClick(infoDialog, '.text-content'));
+	});
 
 	// Close dialog when clicking outside
 	infoDialog.addEventListener('click', (e) => {
@@ -844,4 +873,12 @@ function renderLink(link) {
     `;
 
 	return li;
+}
+
+// Shared modal handler
+function handleModalClick(dialog, contentSelector) {
+	return (e) => {
+		const content = dialog.querySelector(contentSelector);
+		if (!content.contains(e.target)) dialog.close();
+	};
 }
