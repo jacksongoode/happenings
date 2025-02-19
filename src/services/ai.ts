@@ -7,12 +7,6 @@ export interface DateInfo {
 	start: string;
 	end?: string;
 	dates?: string[];
-	recurrence?: {
-		frequency: 'daily' | 'weekly' | 'monthly';
-		dayOfWeek?: string[];
-		interval?: number;
-		until?: string;
-	};
 }
 
 export interface TimeInfo {
@@ -191,12 +185,11 @@ export class EventParserService {
 		const match = timeStr.replace(/\./g, '').match(this.TIME_REGEX);
 		if (!match) return 'No specific time';
 
-		const [_, hour, minutes = '00', period, tz] = match;
+		const [_, hour, minutes = '00', period] = match;
 		const formattedHour = hour.padStart(2, '0');
 		const formattedMinutes = minutes.padEnd(2, '0');
-		const timezone = tz ? ` ${tz.toUpperCase()}` : '';
 
-		return `${formattedHour}:${formattedMinutes} ${period.toUpperCase()}${timezone}`;
+		return `${formattedHour}:${formattedMinutes} ${period.toUpperCase()}`;
 	}
 
 	async parseEventDetails(url: string) {
@@ -273,9 +266,7 @@ export class EventParserService {
 				contentForAI = parser.formatForAI(initialContent, preProcessed);
 			} else {
 				// Fallback to HTML cleaning if we somehow got here
-				contentForAI = this.cleanHtml(
-					typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent)
-				);
+				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
 			}
 
 			console.log('Content prepared for AI analysis:', contentForAI.length, 'characters');
@@ -295,29 +286,24 @@ export class EventParserService {
 							content: `You are a precise event detail extractor. Extract event information and return it in this exact JSON structure:
 
 {
-  "title": string,  // Clear, concise event title
+  "title": string, // Clear, concise, descriptive event title
   "date": {
-    "type": "single" | "range" | "series",  // Must be one of these exact values
-    "start": string,  // Required, format: "YYYY-MM-DD"
-    "end"?: string,   // Optional, format: "YYYY-MM-DD", required for range type
-    "dates"?: string[],  // Optional array of "YYYY-MM-DD" strings for series type
-    "recurrence"?: {     // Optional for series type
-      "frequency": "daily" | "weekly" | "monthly",
-      "dayOfWeek": string[],  // e.g. ["Monday", "Wednesday"]
-      "interval": number,     // e.g. 1 for every week, 2 for every other week
-      "until": string        // format: "YYYY-MM-DD"
+    "type": "single" | "range" | "series", // Must be one of these exact values
+    "start": string, // Required, format: "YYYY-MM-DD"
+    "end"?: string, // Optional, format: "YYYY-MM-DD", required for range type
+    "dates"?: string[], // Optional array of "YYYY-MM-DD" strings for series type
     }
   },
   "time": {
     "type": "single" | "range" | "multiple",
-    "start": string,         // Format: "HH:MM AM/PM [TZ]" (e.g. "02:30 PM PST"), use local time (${Intl.DateTimeFormat().resolvedOptions().timeZone}) if no TZ specified
-    "end"?: string,          // Same format as start
-    "times"?: string[]       // Array of times
+    "start": string, // Format: "HH:MM AM/PM [TZ]" (e.g. "02:30 PM PST"), use local time (${Intl.DateTimeFormat().resolvedOptions().timeZone}) if no TZ specified
+    "end"?: string, // Same format as start
+    "times"?: string[] // Array of times
   },
-  "location": string,        // Physical venue and address
-  "description": string,     // Brief event description
-  "price": string,          // Price information including any fees
-  "organizer": string       // Event host/organization
+  "location": string, // Physical venue and address
+  "description": string, // Brief event description
+  "price": string, // Price information including any fees
+  "organizer": string // Event host/organization
 }
 
 Important Date Rules:
@@ -391,50 +377,38 @@ Time Handling Rules:
 	private parseResponse(text: string) {
 		try {
 			const data = JSON.parse(text);
-			const dateValidation = this.validateAndFormatDate(new Date(data.date.start));
+			let dateValidation: DateValidationResult = this.invalidResult('No date data');
 
-			// Only add this validation check
-			if (!dateValidation.isValid) {
-				return {
-					...this.getFallback(),
-					dateValidation,
-					title: data.title || 'Invalid Event Date',
-				};
+			// Unified date validation
+			if (data.date) {
+				dateValidation = this.validateDateStructure(data.date);
 			}
 
 			// Validate time structure if present
 			if (data.time) {
-				if (typeof data.time === 'string') {
-					if (!this.isValidTime(this.parseSingleTime(data.time))) {
-						console.error('Invalid time format:', data.time);
-						data.time = 'No specific time';
-					}
-				} else {
-					// Handle structured time format
-					switch (data.time.type) {
-						case 'single':
-							if (!this.isValidTime(this.parseSingleTime(data.time.start))) {
-								console.error('Invalid single time:', data.time);
-								data.time = 'No specific time';
-							}
-							break;
-						case 'range':
-							const startValid = this.isValidTime(this.parseSingleTime(data.time.start));
-							const endValid = this.isValidTime(this.parseSingleTime(data.time.end));
-							if (!startValid || !endValid) {
-								console.error('Invalid time range:', data.time);
-								data.time = 'No specific time';
-							}
-							break;
-						case 'multiple':
-							if (!data.time.times?.every((t: string) => this.isValidTime(this.parseSingleTime(t)))) {
-								console.error('Invalid multiple times:', data.time);
-								data.time = 'No specific time';
-							}
-							break;
-						default:
+				switch (data.time.type) {
+					case 'single':
+						if (!this.isValidTime(this.parseSingleTime(data.time.start))) {
+							console.error('Invalid single time:', data.time);
 							data.time = 'No specific time';
-					}
+						}
+						break;
+					case 'range':
+						const startValid = this.isValidTime(this.parseSingleTime(data.time.start));
+						const endValid = this.isValidTime(this.parseSingleTime(data.time.end));
+						if (!startValid || !endValid) {
+							console.error('Invalid time range:', data.time);
+							data.time = 'No specific time';
+						}
+						break;
+					case 'multiple':
+						if (!data.time.times?.every((t: string) => this.isValidTime(this.parseSingleTime(t)))) {
+							console.error('Invalid multiple times:', data.time);
+							data.time = 'No specific time';
+						}
+						break;
+					default:
+						data.time = 'No specific time';
 				}
 			}
 
@@ -477,87 +451,13 @@ Time Handling Rules:
 		};
 	}
 
-	private validateDateStructure(dateInfo: DateInfo | string): boolean {
-		if (!dateInfo) return false;
+	private validateDateStructure(dateData: any): DateValidationResult {
+		if (!dateData) return this.invalidResult('No date data');
 
 		try {
-			if (typeof dateInfo === 'string') {
-				return this.parseSingleDate(dateInfo).isValid;
-			}
-
-			if (!dateInfo.type) {
-				console.error('Missing date type:', dateInfo);
-				return false;
-			}
-
-			switch (dateInfo.type) {
-				case 'single':
-					if (!dateInfo.start) {
-						console.error('Missing start date for single event');
-						return false;
-					}
-					return this.parseSingleDate(dateInfo.start).isValid;
-
-				case 'range':
-					if (!dateInfo.start || !dateInfo.end) {
-						console.error('Missing start/end for range');
-						return false;
-					}
-					return this.parseSingleDate(dateInfo.start).isValid && this.parseSingleDate(dateInfo.end).isValid;
-
-				case 'series':
-					// Series requires either start date or dates array
-					const hasStart = !!dateInfo.start;
-					const hasDates = Array.isArray(dateInfo.dates) && dateInfo.dates.length > 0;
-
-					if (!hasStart && !hasDates) {
-						console.error('Series missing both start and dates');
-						return false;
-					}
-
-					// Validate at least one valid occurrence exists
-					let hasValidDate = false;
-					const validateDate = (d: string) => {
-						const result = this.parseSingleDate(d);
-						if (!result.isValid) {
-							console.debug('Invalid series date:', d, 'Reason:', result.reason);
-						}
-						return result.isValid;
-					};
-
-					if (hasDates && dateInfo.dates) {
-						// Add null check for TypeScript
-						hasValidDate = dateInfo.dates.some(validateDate);
-						if (!hasValidDate) {
-							console.error('Series has no valid dates in array');
-							return false;
-						}
-					} else if (hasStart && dateInfo.start) {
-						// Add null check for TypeScript
-						hasValidDate = validateDate(dateInfo.start);
-					}
-
-					// Validate recurrence pattern if present
-					if (dateInfo.recurrence) {
-						if (!['daily', 'weekly', 'monthly'].includes(dateInfo.recurrence.frequency)) {
-							console.error('Invalid recurrence frequency:', dateInfo.recurrence.frequency);
-							return false;
-						}
-						if (dateInfo.recurrence.until && !this.parseSingleDate(dateInfo.recurrence.until).isValid) {
-							console.error('Invalid recurrence until date:', dateInfo.recurrence.until);
-							return false;
-						}
-					}
-
-					return hasValidDate;
-
-				default:
-					console.error('Invalid date type:', dateInfo.type);
-					return false;
-			}
-		} catch (error) {
-			console.error('Date validation error:', error);
-			return false;
+			return this.parseSingleDate(dateData.start);
+		} catch (e) {
+			return this.invalidResult('Date parsing error');
 		}
 	}
 

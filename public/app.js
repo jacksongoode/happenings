@@ -130,9 +130,15 @@ const UI = {
 				<div class="linkDetails">
 					<h3>${isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`}</h3>
 					<div class="eventMeta">
-						${loadingField(details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : '')}
-						${loadingField(details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : '')}
-						${loadingField(`<span>${details.location?.split(',')[0] || 'Location TBD'}</span>`)}
+						${
+							isLoading
+								? '<div class="metadata-placeholder"></div>'
+								: `
+							${details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : ''}
+							${details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : ''}
+							<span>${details.location?.split(',')[0] || 'Location TBD'}</span>
+						`
+						}
 					</div>
 				</div>
 				<div class="buttonGroup">
@@ -204,12 +210,14 @@ const UI = {
 					`
 							: ''
 					}
+					<div class="edit-controls">
+						<button class="edit-mode-btn">Edit</button>
+					</div>
 				`
 						: `
 				<div class="loading-state">
 					<div class="loading-placeholder" style="width: 70%"></div>
-					<div class="loading-placeholder" style="width: 85%"></div>
-					<div class="loading-placeholder" style="width: 60%"></div>
+					<div class="metadata-placeholder"></div>
 				</div>
 				`
 				}
@@ -236,130 +244,79 @@ const UI = {
 			deleteBtn.addEventListener('click', () => handleDelete(url));
 		}
 
-		// NEW: Attach in-place editing for elements with class 'editable'
-		const editableElements = li.querySelectorAll('.editable');
-		editableElements.forEach((editable) => {
-			editable.addEventListener('click', function (e) {
+		// Add edit mode handler
+		const editBtn = li.querySelector('.edit-mode-btn');
+		if (editBtn) {
+			editBtn.addEventListener('click', async (e) => {
 				e.stopPropagation();
-				if (this.classList.contains('editing')) return;
+				const isEditing = li.classList.toggle('editing');
 
-				// Clear any existing editor before starting a new one
-				UI.clearActiveEditor();
+				if (isEditing) {
+					// Enter edit mode
+					editBtn.textContent = 'Save';
+					const edits = {};
 
-				const currentText = this.innerText;
-				const field = this.dataset.field;
-				let input;
+					li.querySelectorAll('.editable').forEach((field) => {
+						const original = field.textContent;
+						const isMultiline = ['description', 'location'].includes(field.dataset.field);
+						const input = isMultiline ? document.createElement('textarea') : document.createElement('input');
 
-				// Use textarea for multiline fields (description and location)
-				if (field === 'description' || field === 'location') {
-					input = document.createElement('textarea');
-					input.style.height = this.offsetHeight + 'px';
-					input.style.width = '100%';
-					input.addEventListener('input', function () {
-						this.style.height = '0';
-						this.style.height = this.scrollHeight + 'px';
+						input.value = original;
+						input.className = 'edit-input bulk-edit';
+						input.dataset.field = field.dataset.field;
+
+						if (isMultiline) {
+							input.style.height = `${field.offsetHeight}px`;
+							input.addEventListener('input', function () {
+								this.style.height = 'auto';
+								this.style.height = `${this.scrollHeight}px`;
+							});
+						}
+
+						field.replaceWith(input);
+						edits[field.dataset.field] = original;
 					});
+
+					// Add cancel button
+					const cancelBtn = document.createElement('button');
+					cancelBtn.className = 'edit-mode-btn';
+					cancelBtn.textContent = 'Cancel';
+					cancelBtn.addEventListener('click', (e) => {
+						e.stopPropagation();
+						li.classList.remove('editing');
+						editBtn.textContent = 'Edit';
+						cancelBtn.remove();
+						li.querySelectorAll('.bulk-edit').forEach((input) => {
+							const field = document.createElement('span');
+							field.className = 'editable';
+							field.dataset.field = input.dataset.field;
+							field.textContent = edits[input.dataset.field];
+							input.replaceWith(field);
+						});
+					});
+					editBtn.after(cancelBtn);
 				} else {
-					input = document.createElement('input');
-					input.type = 'text';
-				}
-
-				input.value = currentText;
-				input.className = 'edit-input';
-
-				// Store reference to current editor
-				UI._activeEditor = {
-					element: this,
-					originalText: currentText,
-				};
-
-				const handleSave = async () => {
-					const newValue = input.value.trim();
-					if (!newValue) {
-						UI.showStatusMessage('Cannot save empty value', true);
-						UI.clearActiveEditor();
-						return;
-					}
-
-					saveBtn.disabled = true;
-					input.disabled = true;
+					// Save changes
+					const updates = {};
+					li.querySelectorAll('.bulk-edit').forEach((input) => {
+						updates[input.dataset.field] = input.value.trim();
+					});
 
 					try {
-						const response = await API.update(url, { [field]: newValue });
-						this.innerHTML = newValue;
+						editBtn.disabled = true;
+						const response = await API.update(url, updates);
 						UI.showStatusMessage('Changes saved successfully');
-						if (response.entries) {
-							UI.updateList(response.entries);
-						}
+						if (response.entries) UI.updateList(response.entries);
 					} catch (error) {
 						UI.showStatusMessage('Failed to save changes', true);
-						UI.clearActiveEditor();
+					} finally {
+						editBtn.disabled = false;
+						editBtn.textContent = 'Edit';
+						li.querySelector('.edit-controls button:last-child').remove();
 					}
-
-					UI._activeEditor = null;
-				};
-
-				const handleCancel = () => {
-					UI.clearActiveEditor();
-				};
-
-				// Create buttons container
-				const buttonsWrapper = document.createElement('div');
-				buttonsWrapper.className = 'edit-buttons';
-
-				// Save button
-				const saveBtn = document.createElement('button');
-				saveBtn.innerHTML = '✓';
-				saveBtn.title = 'Save changes';
-				saveBtn.className = 'edit-btn save-btn';
-				buttonsWrapper.appendChild(saveBtn);
-
-				// Cancel button
-				const cancelBtn = document.createElement('button');
-				cancelBtn.innerHTML = '×';
-				cancelBtn.title = 'Cancel editing';
-				cancelBtn.className = 'edit-btn cancel-btn';
-				buttonsWrapper.appendChild(cancelBtn);
-
-				const wrapper = document.createElement('div');
-				wrapper.className = 'edit-wrapper';
-				wrapper.appendChild(input);
-				wrapper.appendChild(buttonsWrapper);
-
-				this.innerHTML = '';
-				this.appendChild(wrapper);
-				this.classList.add('editing');
-				input.focus();
-
-				input.addEventListener('blur', (ev) => {
-					// If the newly focused element is not within the edit wrapper, cancel the editing
-					if (!wrapper.contains(ev.relatedTarget)) {
-						handleCancel();
-					}
-				});
-
-				saveBtn.addEventListener('click', (ev) => {
-					ev.stopPropagation();
-					handleSave();
-				});
-
-				cancelBtn.addEventListener('click', (ev) => {
-					ev.stopPropagation();
-					handleCancel();
-				});
-
-				// Also save on Enter key (except for textarea)
-				if (field !== 'description') {
-					input.addEventListener('keyup', (ev) => {
-						if (ev.key === 'Enter') {
-							handleSave();
-						} else if (ev.key === 'Escape') {
-							handleCancel();
-						}
-					});
 				}
 			});
-		});
+		}
 
 		return li;
 	},
@@ -868,6 +825,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 	const linkInput = document.getElementById('linkInput');
 	linkInput.addEventListener('input', handleInputValidation);
 	handleInputValidation(); // Initial check
+
+	// Simple modal handling - add to initialization
+	const infoDialog = document.getElementById('infoDialog');
+	document.getElementById('infoButton').addEventListener('click', () => infoDialog.showModal());
+
+	// Close dialog when clicking outside
+	infoDialog.addEventListener('click', (e) => {
+		if(e.target === infoDialog) infoDialog.close();
+	});
 });
 
 // Update the renderLink function to use imported getFavicon
