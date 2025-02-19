@@ -40,7 +40,12 @@ const API = {
 
 	get: async (retries = 3) => {
 		try {
-			return await API.request('links');
+			const response = await API.request('links');
+			// Add validation for the response structure
+			if (response && response.success && Array.isArray(response.entries)) {
+				return response.entries;
+			}
+			throw new Error('Invalid response format from server');
 		} catch (error) {
 			if (retries > 0) {
 				await new Promise((resolve) => setTimeout(resolve, 1000));
