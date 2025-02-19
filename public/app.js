@@ -339,7 +339,8 @@ const UI = {
 			if (entry.details?.date && entry.details.date !== 'Date TBD') {
 				datedEntries.push(entry);
 			} else {
-				undatedEntries.push(entry);
+				// Prioritize entries without details (being analyzed) at the top
+				undatedEntries.unshift(entry);
 			}
 		});
 
@@ -377,86 +378,50 @@ const UI = {
 			return groups;
 		};
 
-		// Render dated entries with collapsible sections
-		const datedGroups = groupEntries(datedEntries);
-		datedGroups.forEach((group) => {
+		// Shared section creation logic
+		const createSection = (title, entries, dateObj = null) => {
 			const section = document.createElement('li');
 			section.className = 'day-section';
 
-			const dateLabel = group.date.toLocaleDateString(undefined, {
+			const dateLabel = dateObj ? dateObj.toLocaleDateString(undefined, {
 				weekday: 'long',
 				month: 'long',
 				day: 'numeric',
-				year: group.date.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
-			});
+				year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
+			}) : title;
 
 			section.innerHTML = `
-				<div class="day-divider" data-count="${group.entries.length}">
+				<div class="day-divider" data-count="${entries.length}"${dateObj ? '' : ` data-date="${title}"`}>
 					<span class="day-label">
 						${dateLabel}
-						<span class="event-count" style="display: none;">(${group.entries.length})</span>
+						${dateObj ? `<span class="event-count" style="display: none;">(${entries.length})</span>` : ''}
 					</span>
 				</div>
 				<ul class="events-container"></ul>
 			`;
 
 			const container = section.querySelector('.events-container');
-			group.entries.forEach((entry) => {
+			entries.forEach(entry => {
 				const card = this.renderEventCard(entry);
 				container.appendChild(card);
-
-				// Restore expanded state if needed
 				if (expandedUrls.has(entry.url)) {
-					const details = card.querySelector('.expandedDetails');
-					if (details) {
-						details.classList.add('visible');
-					}
+					card.querySelector('.expandedDetails')?.classList.add('visible');
 				}
 			});
 
-			// Add click handler for the divider
-			const divider = section.querySelector('.day-divider');
-			if (divider) {
-				divider.addEventListener('click', (e) => this.toggleDate(e));
-			}
+			section.querySelector('.day-divider')?.addEventListener('click', this.toggleDate.bind(this));
+			return section;
+		};
 
-			list.appendChild(section);
-		});
-
-		// Add undated entries section
+		// Updated rendering flow
 		if (undatedEntries.length > 0) {
-			const section = document.createElement('li');
-			section.className = 'day-section';
-
-			section.innerHTML = `
-				<div class="day-divider" data-count="${undatedEntries.length}" data-date="Undated Events">
-					<span class="day-label">Undated Events</span>
-				</div>
-				<ul class="events-container"></ul>
-			`;
-
-			const container = section.querySelector('.events-container');
-			undatedEntries.forEach((entry) => {
-				const card = this.renderEventCard(entry);
-				container.appendChild(card);
-
-				// Restore expanded state if needed
-				if (expandedUrls.has(entry.url)) {
-					const details = card.querySelector('.expandedDetails');
-					if (details) {
-						details.classList.add('visible');
-					}
-				}
-			});
-
-			// Add click handler for the divider
-			const divider = section.querySelector('.day-divider');
-			if (divider) {
-				divider.addEventListener('click', (e) => this.toggleDate(e));
-			}
-
-			list.appendChild(section);
+			list.appendChild(createSection('Fetching details', undatedEntries));
 		}
+
+		const datedGroups = groupEntries(datedEntries);
+		datedGroups.forEach(group => {
+			list.appendChild(createSection('', group.entries, group.date));
+		});
 
 		// Update clear all button visibility
 		const clearAllBtn = document.getElementById('clearAllBtn');
@@ -832,7 +797,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 	// Close dialog when clicking outside
 	infoDialog.addEventListener('click', (e) => {
-		if(e.target === infoDialog) infoDialog.close();
+		if (e.target === infoDialog) infoDialog.close();
 	});
 });
 
