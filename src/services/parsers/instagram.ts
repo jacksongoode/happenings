@@ -147,6 +147,7 @@ export class InstagramParser {
 			return media.edge_sidecar_to_children.edges.map((e: any) => ({
 				type: e.node.__typename,
 				url: e.node.display_url,
+				preview: e.node.display_url || e.node.thumbnail_src,
 				video_url: e.node.video_url,
 				dimensions: e.node.dimensions,
 				accessibility: e.node.accessibility_caption,
@@ -156,6 +157,7 @@ export class InstagramParser {
 			{
 				type: media.__typename,
 				url: media.display_url,
+				preview: media.display_url || media.thumbnail_src,
 				video_url: media.video_url,
 				dimensions: media.dimensions,
 				accessibility: media.accessibility_caption,
@@ -190,16 +192,19 @@ export class InstagramParser {
 			organizer: '',
 			description: '',
 			price: '',
+			thumbnail: '', // Keep default empty
 		};
 
 		try {
 			const json = typeof data === 'string' ? JSON.parse(this.cleanJsonResponse(data)) : data;
-
 			const media = json.graphql?.shortcode_media || {};
 
-			// Handle both AI response and native data
 			return {
+				...basicDetails,
 				title: json.title || this.getCaption(media) || basicDetails.title,
+				image: this.getMediaInfo(media)[0]?.url
+					? `/api/proxy?url=${encodeURIComponent(this.getMediaInfo(media)[0].url)}`
+					: basicDetails.thumbnail,
 				date: this.parseAIDate(json.date) || (media.taken_at_timestamp ? new Date(media.taken_at_timestamp * 1000).toISOString() : ''),
 				time: this.parseAITime(json.time) || '',
 				location: json.location || media.location?.name || '',

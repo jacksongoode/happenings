@@ -10,6 +10,7 @@ export interface LinkEntry {
     organizer: string;
     description: string;
     price: string;
+    image?: string;
   };
 }
 

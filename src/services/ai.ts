@@ -258,15 +258,20 @@ export class EventParserService {
 
 			// Pre-process content for AI
 			let contentForAI: string;
+			let image: string | null = null;
+
 			if (contentType === 'html') {
-				contentForAI = this.cleanHtml(initialContent as string);
+				const cleaned = this.cleanHtmlForAI(initialContent as string);
+				contentForAI = cleaned.content;
+				image = cleaned.image || null;
 			} else if (parser instanceof InstagramParser) {
-				// For JSON data (from Instagram), use the parser's formatForAI method
 				const preProcessed = parser.parse(initialContent);
-				contentForAI = parser.formatForAI(initialContent, preProcessed);
+				contentForAI = parser.formatForAI(initialContent);
+				image = preProcessed.image || null;
 			} else {
-				// Fallback to HTML cleaning if we somehow got here
 				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
+				image = null;
+				image;
 			}
 
 			console.log('Content prepared for AI analysis:', contentForAI.length, 'characters');
@@ -279,7 +284,8 @@ export class EventParserService {
 					'Content-Type': 'application/json',
 				},
 				body: JSON.stringify({
-					model: 'llama-3.3-70b-versatile',
+					// model: 'llama-3.3-70b-versatile',
+					model: 'llama-3.1-8b-instant',
 					messages: [
 						{
 							role: 'system',
@@ -348,7 +354,7 @@ Time Handling Rules:
 			}
 
 			console.log('Groq text response:', text);
-			const details = this.parseResponse(text);
+			const details = this.parseResponse(text, image);
 			console.log('Parsed details:', details);
 
 			if (!details.title || !details.date) {
@@ -374,7 +380,21 @@ Time Handling Rules:
 			.slice(0, 30000);
 	}
 
-	private parseResponse(text: string) {
+	private cleanHtmlForAI(html: string): { content: string; image?: string } {
+		// Extract Open Graph image
+		const ogImageMatch = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i);
+		const image = ogImageMatch?.[1] || '';
+
+		// Clean HTML content
+		const cleaned = this.cleanHtml(html)
+			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+			.replace(/<!--.*?-->/gs, '');
+
+		return { content: cleaned, image };
+	}
+
+	private parseResponse(text: string, image: string | null) {
 		try {
 			const data = JSON.parse(text);
 			let dateValidation: DateValidationResult = this.invalidResult('No date data');
@@ -426,6 +446,7 @@ Time Handling Rules:
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
 				dateValidation,
+				image: image || data.image || null,
 			};
 		} catch {
 			return {
@@ -435,6 +456,7 @@ Time Handling Rules:
 					formattedDate: null,
 					reason: 'Failed to parse date structure',
 				},
+				image: null,
 			};
 		}
 	}
@@ -448,6 +470,7 @@ Time Handling Rules:
 			description: 'No description available',
 			price: 'Price not specified',
 			organizer: 'Organizer not specified',
+			image: null,
 		};
 	}
 

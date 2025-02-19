@@ -258,5 +258,30 @@ export function createApiRouter(env: Env): Router {
 		}
 	});
 
+	// GET /api/proxy - Proxy route
+	router.add('GET', '/api/proxy', async (request) => {
+		const urlParam = new URL(request.url).searchParams.get('url');
+		if (!urlParam) return new Response('Missing URL', { status: 400 });
+
+		try {
+			const imageResp = await fetch(urlParam, {
+				headers: {
+					'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+					Referer: 'https://www.instagram.com/'
+				}
+			});
+
+			return new Response(imageResp.body, {
+				headers: {
+					...corsHeaders,
+					'Content-Type': imageResp.headers.get('Content-Type') || 'image/jpeg',
+					'Cache-Control': 'public, max-age=604800'
+				}
+			});
+		} catch (e) {
+			return new Response('Proxy error', { status: 500 });
+		}
+	});
+
 	return router;
 }

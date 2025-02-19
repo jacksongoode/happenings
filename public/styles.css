@@ -108,10 +108,13 @@ button:hover {
 }
 
 .linkItem {
+	position: relative;
 	margin-bottom: var(--spacing);
 	border: 1px solid var(--border-subtle);
 	border-radius: 4px;
 	transition:
+		transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+		box-shadow 0.3s ease,
 		background-color var(--theme-transition-duration) ease,
 		color var(--theme-transition-duration) ease,
 		border-color var(--theme-transition-duration) ease;
@@ -127,8 +130,9 @@ button:hover {
 }
 
 .linkDetails {
-	flex: 1;
-	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 1rem;
 }
 
 .linkDetails h3 {
@@ -267,8 +271,8 @@ button:hover {
 
 /* Utilities */
 .favicon {
-	width: 16px;
-	height: 16px;
+	width: 24px;
+	height: 24px;
 	border-radius: 3px;
 	object-fit: contain;
 }
@@ -639,7 +643,47 @@ textarea.edit-input {
 	background: color-mix(in srgb, var(--text-color) 12%, transparent);
 }
 
-/* Add to end of file */
+.text-button {
+	background: none;
+	border: none;
+	color: var(--text-color);
+	padding: 0.5rem 1rem;
+	cursor: pointer;
+	opacity: 0.8;
+}
+
+.text-button:hover {
+	opacity: 1;
+}
+
+.preview-btn {
+	opacity: 0.6;
+	margin-right: 4px;
+	color: var(--text-muted);
+	transition: all 0.2s ease;
+}
+
+.preview-btn:hover {
+	opacity: 1;
+}
+
+/* Combined modal styles */
+.modal-dialog,
+#infoDialog {
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background: var(--background-color);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+	margin: auto;
+	padding: 1.5rem;
+}
+
+.modal-dialog::backdrop,
+#infoDialog::backdrop {
+	background: rgba(0, 0, 0, 0.3);
+	backdrop-filter: blur(3px);
+}
+
 #infoDialog {
 	border: 1px solid var(--border-color);
 	border-radius: 8px;
@@ -651,7 +695,7 @@ textarea.edit-input {
 
 #infoDialog::backdrop {
 	background: rgba(0, 0, 0, 0.3);
-	backdrop-filter: blur(2px);
+	backdrop-filter: blur(3px);
 }
 
 #infoDialog h2 {
@@ -672,15 +716,44 @@ textarea.edit-input {
 	margin: 0;
 }
 
-.text-button {
-	background: none;
-	border: none;
-	color: var(--text-color);
-	padding: 0.5rem 1rem;
-	cursor: pointer;
-	opacity: 0.8;
+/* Image dialog adjustments */
+.image-dialog {
+	padding: 0;
+	max-height: 80vw;
+	overflow: hidden;
+	max-width: min(90vw, 800px);
 }
 
-.text-button:hover {
-	opacity: 1;
+.image-dialog img {
+	width: auto;
+	height: auto;
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	object-position: center;
+	background: var(--background-color);
+	border-radius: 4px;
+	display: block;
+}
+
+/* Consolidated animations */
+@keyframes modalIn {
+	from {
+		opacity: 0;
+		transform: scale(0.95);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+.modal-dialog[open] {
+	animation: modalIn 0.2s ease-out;
+}
+
+.info-row label {
+	color: var(--text-muted);
+	font-size: 0.9em;
+	margin-right: 8px;
 }
