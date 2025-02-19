@@ -239,7 +239,7 @@ const UI = {
 			${
 				details.image
 					? `
-			<dialog class="image-dialog modal-dialog">
+			<dialog class="image-dialog modal-dialog" hidden>
 				<img src="${details.image}" alt="Event preview">
 			</dialog>`
 					: ''
