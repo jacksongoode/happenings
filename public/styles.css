@@ -714,22 +714,38 @@ textarea.edit-input {
 
 /* Image dialog adjustments */
 .image-dialog {
+	--max-width: min(90vw, 800px);
+	--max-height: min(80vh, 700px);
+
 	padding: 0;
-	max-height: 80vw;
+	margin: auto;
 	overflow: hidden;
-	max-width: min(90vw, 800px);
+	display: grid;
+	place-items: center;
+	max-width: var(--max-width);
+	max-height: var(--max-height);
+	z-index: 999;
+}
+
+.image-dialog:not([open]) {
+	display: none !important;
+}
+
+.image-dialog[open] {
+	position: fixed;
+	inset: 0;
+	animation: modalIn 0.2s ease-out;
 }
 
 .image-dialog img {
-	width: auto;
-	height: auto;
-	max-width: 100%;
-	max-height: 100%;
 	object-fit: contain;
 	object-position: center;
+	max-width: 100%;
+	max-height: 100%;
+	width: auto;
+	height: auto;
 	background: var(--background-color);
 	border-radius: 4px;
-	display: block;
 }
 
 /* Consolidated animations */
@@ -742,10 +758,6 @@ textarea.edit-input {
 		opacity: 1;
 		transform: scale(1);
 	}
-}
-
-.modal-dialog[open] {
-	animation: modalIn 0.2s ease-out;
 }
 
 .info-row label {
