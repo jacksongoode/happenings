@@ -432,10 +432,6 @@ button:hover {
 	text-decoration: underline;
 }
 
-#forceClearBtn {
-	opacity: 0.6;
-}
-
 #linkForm {
 	position: relative;
 	display: flex;

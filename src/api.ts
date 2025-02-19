@@ -64,9 +64,14 @@ export function createApiRouter(env: Env): Router {
 	router.add('GET', '/api/links', async () => {
 		try {
 			const entries = await links.getLinks();
-			return jsonResponse(entries);
+			return jsonResponse({ success: true, entries });
 		} catch (error) {
-			return jsonResponse({ error: 'Failed to fetch links' }, 500);
+			console.error('Fetch links error:', error);
+			return jsonResponse({
+				success: false,
+				error: 'Failed to fetch links',
+				details: error instanceof Error ? error.message : 'Unknown error'
+			}, 500);
 		}
 	});
 

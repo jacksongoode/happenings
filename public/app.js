@@ -706,24 +706,6 @@ async function handleClearAll() {
 	}
 }
 
-// Add new handler function
-async function handleForceClear() {
-	if (!confirm('WARNING: This will completely reset the database!\nAre you absolutely sure?')) return;
-	const btn = document.getElementById('forceClearBtn');
-
-	try {
-		UI.toggleLoading(btn, true);
-		UI.showStatusMessage('Nuclear option engaged...');
-		await API.forceClear();
-		UI.showStatusMessage('Database obliterated');
-		UI.updateList([]);
-	} catch (error) {
-		UI.showError(error.message);
-	} finally {
-		UI.toggleLoading(btn, false);
-	}
-}
-
 async function handlePaste() {
 	const input = document.getElementById('linkInput');
 
@@ -778,7 +760,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 	Theme.init();
 	document.getElementById('linkForm').onsubmit = handleSubmit;
 	document.getElementById('clearAllBtn').onclick = handleClearAll;
-	document.getElementById('forceClearBtn').onclick = handleForceClear;
 	document.getElementById('pasteButton').onclick = handlePaste;
 
 	// Add touch event listener for mobile
