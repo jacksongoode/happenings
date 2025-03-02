@@ -11,6 +11,7 @@ export interface LinkEntry {
     description: string;
     price: string;
     image?: string;
+    accessibility_caption?: string;
   };
 }
 
