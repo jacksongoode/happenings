@@ -3,6 +3,7 @@ import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
 import { normalizeEventUrl } from './utils/url-utils';
 import { KVNamespace } from '@cloudflare/workers-types';
+import { decode } from 'html-entities';
 
 // Define the expected request body types
 interface UrlRequest {
@@ -19,6 +20,8 @@ interface UpdateRequest {
 		description?: string;
 		price?: string;
 		organizer?: string;
+		accessibility_caption?: string;
+		image?: string;
 	};
 }
 
@@ -67,11 +70,14 @@ export function createApiRouter(env: Env): Router {
 			return jsonResponse({ success: true, entries });
 		} catch (error) {
 			console.error('Fetch links error:', error);
-			return jsonResponse({
-				success: false,
-				error: 'Failed to fetch links',
-				details: error instanceof Error ? error.message : 'Unknown error'
-			}, 500);
+			return jsonResponse(
+				{
+					success: false,
+					error: 'Failed to fetch links',
+					details: error instanceof Error ? error.message : 'Unknown error',
+				},
+				500,
+			);
 		}
 	});
 
@@ -215,6 +221,39 @@ export function createApiRouter(env: Env): Router {
 		}
 	});
 
+	// POST /api/test/decode - Test Unicode decoding
+	router.add('POST', '/api/test/decode', async (request) => {
+		try {
+			const body = await request.json() as { text?: string };
+
+			if (!body.text) {
+				return jsonResponse({
+					success: false,
+					error: 'Missing text field'
+				}, 400);
+			}
+
+			const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
+			const decoded = ai.testDecodeText(body.text);
+
+			return jsonResponse({
+				success: true,
+				original: body.text,
+				decoded: decoded,
+			});
+		} catch (error) {
+			console.error('Decode test error:', error);
+			return jsonResponse(
+				{
+					success: false,
+					error: 'Failed to decode text',
+					details: error instanceof Error ? error.message : 'Unknown error',
+				},
+				500
+			);
+		}
+	});
+
 	// Add PATCH /api/links - Update link details
 	router.add('PATCH', '/api/links', async (request) => {
 		try {
@@ -247,6 +286,8 @@ export function createApiRouter(env: Env): Router {
 					description: body.updates.description || entry.details?.description || 'No description available',
 					price: body.updates.price || entry.details?.price || 'Price not specified',
 					organizer: body.updates.organizer || entry.details?.organizer || 'Organizer not specified',
+					accessibility_caption: body.updates.accessibility_caption || entry.details?.accessibility_caption || '',
+					image: body.updates.image || entry.details?.image || '',
 				};
 
 				// Update the entry using the service
@@ -265,28 +306,36 @@ export function createApiRouter(env: Env): Router {
 
 	// GET /api/proxy - Proxy route
 	router.add('GET', '/api/proxy', async (request) => {
-		const urlParam = new URL(request.url).searchParams.get('url');
-		if (!urlParam) return new Response('Missing URL', { status: 400 });
-
+		const rawUrl = new URL(request.url).searchParams.get('url');
+		if (!rawUrl) {
+			return new Response('Missing URL', { status: 400 });
+		}
+		// Decode any HTML entities
+		const urlParam = decodeHtmlEntities(rawUrl);
 		try {
 			const imageResp = await fetch(urlParam, {
 				headers: {
-					'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-					Referer: 'https://www.instagram.com/'
-				}
+					'User-Agent':
+						'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+					Referer: 'https://www.instagram.com/',
+				},
 			});
-
 			return new Response(imageResp.body, {
 				headers: {
 					...corsHeaders,
 					'Content-Type': imageResp.headers.get('Content-Type') || 'image/jpeg',
-					'Cache-Control': 'public, max-age=604800'
-				}
+					'Cache-Control': 'public, max-age=604800',
+				},
 			});
-		} catch (e) {
+		} catch (error) {
+			console.error('Proxy error:', error);
 			return new Response('Proxy error', { status: 500 });
 		}
 	});
 
 	return router;
+}
+
+function decodeHtmlEntities(text: string): string {
+	return decode(text, { level: 'all' });
 }

@@ -116,143 +116,153 @@ const UI = {
 		const faviconUrl = getFavicon(url);
 		const details = entry.details || {};
 		const isLoading = !entry.details;
-		const loadingClass = isLoading ? 'loading' : '';
-
-		// Helper function for loading states with specific widths
-		const loadingField = (content, width = '180px') =>
-			isLoading ? `<div class="loading-placeholder meta-placeholder" style="width: ${width}"></div>` : content;
-
-		const location = details.location || 'Location TBD';
-		const mapLink = location !== 'Location TBD' ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : '';
-		const locationDisplay = mapLink ? `<a href="${mapLink}" target="_blank" rel="noopener noreferrer">${location}</a>` : location;
 
 		const li = document.createElement('li');
-		li.className = `linkItem ${loadingClass}`;
+		li.className = `bg-neutral-100/20 dark:bg-neutral-800/20 border border-neutral-200/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${isLoading ? 'animate-pulse' : ''}`;
 		li.dataset.url = encodeURIComponent(url);
 
 		li.innerHTML = `
-			<div class="linkContent">
-				<div class="linkDetails">
-					<img src="${faviconUrl}" alt="" class="favicon">
-					<div>
-						<div class="title-row">
-							<h3>${isLoading ? '<div class="loading-placeholder title-placeholder"></div>' : `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`}</h3>
-						</div>
-						<div class="eventMeta">
+			<div class="flex justify-between items-center p-4 cursor-pointer">
+				<div class="flex items-center gap-4 min-w-0">
+					<img src="${faviconUrl}" alt="" class="w-6 h-6 rounded-sm object-contain shrink-0">
+					<div class="min-w-0">
+						<h3 class="text-sm truncate">
 							${
 								isLoading
-									? '<div class="metadata-placeholder"></div>'
-									: `
-								${details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : ''}
-								${details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : ''}
-								<span>${details.location?.split(',')[0] || 'Location TBD'}</span>
-							`
+									? '<div class="h-5 bg-neutral-200 dark:bg-neutral-700 rounded-sm w-48"></div>'
+									: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`
+							}
+						</h3>
+						<div class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+							${
+								isLoading
+									? '<div class="h-4 bg-neutral-200 dark:bg-neutral-700 rounded-sm w-32"></div>'
+									: `${details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : ''}
+									${details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : ''}
+									<span>${details.location?.split(',')[0] || 'Location TBD'}</span>`
 							}
 						</div>
 					</div>
 				</div>
-				<div class="buttonGroup">
-					${details.image ? `<button class="preview-btn" aria-label="Preview image">📷</button>` : ''}
-					<button class="delete-btn" aria-label="Delete event">×</button>
+				<div class="flex items-center gap-2 ml-4">
+					${
+						details.image
+							? `
+					<button
+						class="preview-btn p-1.5 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-sm transition-colors cursor-pointer"
+						style="cursor:pointer;"
+						aria-label="Preview image"
+					>
+						📷
+					</button>`
+							: ''
+					}
+					<button
+						class="delete-btn p-1.5 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-sm transition-colors cursor-pointer"
+						style="cursor:pointer;"
+						aria-label="Delete event"
+					>
+						×
+					</button>
 				</div>
 			</div>
-			<div class="expandedDetails">
+			<div class="expandedDetails hidden transform -translate-y-2 opacity-0 transition-all duration-200 ease-out border-t border-neutral-200 dark:border-neutral-700 bg-neutral-100/50 dark:bg-neutral-800/50">
 				${
 					!isLoading
 						? `
+					<div class="p-4 space-y-3">
 						${
 							details.date
 								? `
-							<div class="info-row">
-								<label>Date</label>
+							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
+								<span class="text-gray-500 dark:text-gray-400">Date</span>
 								<span class="editable" data-field="date">${details.date}</span>
 							</div>
-							`
+						`
 								: ''
 						}
 						${
 							details.time
 								? `
-							<div class="info-row">
-								<label>Time</label>
+							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
+								<span class="text-gray-500 dark:text-gray-400">Time</span>
 								<span class="editable" data-field="time">${details.time}</span>
 							</div>
-							`
+						`
 								: ''
 						}
 						${
 							details.location
 								? `
-							<div class="info-row">
-								<label>Location</label>
+							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
+								<span class="text-gray-500 dark:text-gray-400">Location</span>
 								<span class="editable" data-field="location">${details.location}</span>
 							</div>
-							`
+						`
 								: ''
 						}
 						${
 							details.price
 								? `
-							<div class="info-row">
-								<label>Price</label>
+							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
+								<span class="text-gray-500 dark:text-gray-400">Price</span>
 								<span class="editable" data-field="price">${details.price}</span>
 							</div>
-							`
+						`
 								: ''
 						}
 						${
 							details.organizer
 								? `
-							<div class="info-row">
-								<label>Organizer</label>
+							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
+								<span class="text-gray-500 dark:text-gray-400">Organizer</span>
 								<span class="editable" data-field="organizer">${details.organizer}</span>
 							</div>
-							`
+						`
 								: ''
 						}
 						${
 							details.description
 								? `
-							<div class="info-row">
-								<label>Details</label>
+							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
+								<span class="text-gray-500 dark:text-gray-400">Details</span>
 								<span class="editable" data-field="description">${details.description}</span>
 							</div>
-							`
+						`
 								: ''
 						}
-						<div class="info-row">
-							<label>Site</label>
-							<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>
+						<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
+							<span class="text-gray-500 dark:text-gray-400">Site</span>
+							<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
 						</div>
-						<div class="edit-controls">
-							<button class="edit-mode-btn">Edit</button>
+						<div class="flex justify-end mt-4">
+							<button class="edit-mode-btn text-sm px-3 py-1.5 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-sm transition-colors">
+								Edit
+							</button>
 						</div>
+					</div>
 				`
 						: `
-					<div class="loading-state">
-						<div class="loading-placeholder" style="width: 70%"></div>
-						<div class="metadata-placeholder"></div>
+					<div class="p-4 space-y-4">
+						<div class="h-4 bg-gray-200 dark:bg-gray-700 rounded-sm w-3/4 animate-pulse"></div>
+						<div class="h-4 bg-gray-200 dark:bg-gray-700 rounded-sm w-1/2 animate-pulse"></div>
 					</div>
-					`
+				`
 				}
 			</div>
-			${
-				details.image
-					? `
-			<dialog class="image-dialog modal-dialog" hidden>
-				<img src="${details.image}" alt="Event preview">
-			</dialog>`
-					: ''
-			}
 		`;
 
-		// Existing event listeners for linkContent and delete-btn
-		const linkContent = li.querySelector('.linkContent');
+		// Toggle expanded details on click
+		const linkContent = li.querySelector('div:first-child');
 		if (linkContent) {
 			linkContent.addEventListener('click', (e) => {
-				// Don't trigger if clicking delete button
-				if (!e.target.closest('.buttonGroup')) {
-					this.handleItemClick(e, encodeURIComponent(url));
+				// Avoid toggling when clicking the preview or delete buttons
+				if (!e.target.closest('.delete-btn') && !e.target.closest('.preview-btn')) {
+					const detailsEl = li.querySelector('.expandedDetails');
+					detailsEl.classList.toggle('hidden');
+					detailsEl.classList.toggle('opacity-0');
+					detailsEl.classList.toggle('-translate-y-2');
+					detailsEl.classList.toggle('border-transparent');
 				}
 			});
 		}
@@ -262,7 +272,16 @@ const UI = {
 			deleteBtn.addEventListener('click', () => handleDelete(url));
 		}
 
-		// Add edit mode handler
+		// Use the global image preview dialog via the helper function
+		const previewBtn = li.querySelector('.preview-btn');
+		if (previewBtn && details.image) {
+			previewBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				showImagePreview(details.image, details.title);
+			});
+		}
+
+		// Edit mode handler
 		const editBtn = li.querySelector('.edit-mode-btn');
 		if (editBtn) {
 			editBtn.addEventListener('click', async (e) => {
@@ -270,41 +289,45 @@ const UI = {
 				const isEditing = li.classList.toggle('editing');
 
 				if (isEditing) {
-					// Enter edit mode
 					editBtn.textContent = 'Save';
 					const edits = {};
 
+					// Convert all editable fields to textareas
 					li.querySelectorAll('.editable').forEach((field) => {
 						const original = field.textContent;
-						const isMultiline = ['description', 'location'].includes(field.dataset.field);
-						const input = isMultiline ? document.createElement('textarea') : document.createElement('input');
+						const textarea = document.createElement('textarea');
+						const styles = window.getComputedStyle(field);
 
-						input.value = original;
-						input.className = 'edit-input bulk-edit';
-						input.dataset.field = field.dataset.field;
+						textarea.value = original;
+						textarea.className = 'edit-input bg-transparent w-full resize-none border-0 p-0 focus:ring-0';
+						textarea.dataset.field = field.dataset.field;
 
-						if (isMultiline) {
-							input.style.height = `${field.offsetHeight}px`;
-							input.addEventListener('input', function () {
-								this.style.height = 'auto';
-								this.style.height = `${this.scrollHeight}px`;
-							});
-						}
+						// Match text dimensions exactly
+						textarea.style.cssText = `
+							height: ${styles.height};
+							min-height: ${styles.height};
+							line-height: ${styles.lineHeight};
+							font-size: ${styles.fontSize};
+							font-family: ${styles.fontFamily};
+							overflow-y: hidden;
+						`;
 
-						field.replaceWith(input);
+						field.replaceWith(textarea);
 						edits[field.dataset.field] = original;
 					});
 
-					// Add cancel button
+					// Minimal cancel button
 					const cancelBtn = document.createElement('button');
-					cancelBtn.className = 'edit-mode-btn';
+					cancelBtn.className = 'text-sm px-3 py-1.5 bg-neutral-100/30 dark:bg-neutral-800/30 rounded-sm ml-2';
 					cancelBtn.textContent = 'Cancel';
 					cancelBtn.addEventListener('click', (e) => {
 						e.stopPropagation();
 						li.classList.remove('editing');
 						editBtn.textContent = 'Edit';
 						cancelBtn.remove();
-						li.querySelectorAll('.bulk-edit').forEach((input) => {
+
+						// Restore original fields
+						li.querySelectorAll('.edit-input').forEach((input) => {
 							const field = document.createElement('span');
 							field.className = 'editable';
 							field.dataset.field = input.dataset.field;
@@ -316,7 +339,7 @@ const UI = {
 				} else {
 					// Save changes
 					const updates = {};
-					li.querySelectorAll('.bulk-edit').forEach((input) => {
+					li.querySelectorAll('.edit-input').forEach((input) => {
 						updates[input.dataset.field] = input.value.trim();
 					});
 
@@ -330,20 +353,9 @@ const UI = {
 					} finally {
 						editBtn.disabled = false;
 						editBtn.textContent = 'Edit';
-						li.querySelector('.edit-controls button:last-child').remove();
+						li.querySelector('.edit-mode-btn + button')?.remove();
 					}
 				}
-			});
-		}
-
-		// Add preview button handler
-		const previewBtn = li.querySelector('.preview-btn');
-		if (previewBtn) {
-			previewBtn.addEventListener('click', (e) => {
-				e.stopPropagation();
-				const dialog = li.querySelector('.image-dialog');
-				dialog.showModal();
-				dialog.addEventListener('click', handleModalClick(dialog, 'img'));
 			});
 		}
 
@@ -421,14 +433,14 @@ const UI = {
 					})
 				: title;
 
+			// New elegant date divider: lines on either side of the date text
 			section.innerHTML = `
-				<div class="day-divider" data-count="${entries.length}"${dateObj ? '' : ` data-date="${title}"`}>
-					<span class="day-label">
-						${dateLabel}
-						${dateObj ? `<span class="event-count" style="display: none;">(${entries.length})</span>` : ''}
-					</span>
+				<div class="flex items-center my-6">
+					<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
+					<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400">${dateLabel}</span>
+					<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
 				</div>
-				<ul class="events-container"></ul>
+				<ul class="events-container space-y-3"></ul>
 			`;
 
 			const container = section.querySelector('.events-container');
@@ -440,7 +452,7 @@ const UI = {
 				}
 			});
 
-			section.querySelector('.day-divider')?.addEventListener('click', this.toggleDate.bind(this));
+			section.querySelector('.flex.items-center.my-6')?.addEventListener('click', this.toggleDate.bind(this));
 			return section;
 		};
 
@@ -541,59 +553,24 @@ const UI = {
 	},
 };
 
-const Theme = {
-	mediaQuery: window.matchMedia('(prefers-color-scheme: dark)'),
+function initTheme() {
+	const themeToggle = document.getElementById('themeToggle');
+	if (!themeToggle) return;
 
-	getPreferredTheme() {
-		const saved = localStorage.getItem('theme');
-		if (saved === 'system' || !saved) {
-			return this.mediaQuery.matches ? 'dark' : 'light';
-		}
-		return saved;
-	},
+	const updateTheme = (isDark) => {
+		document.documentElement.classList.toggle('dark', isDark);
+		themeToggle.textContent = isDark ? '☀️' : '🌙';
+		localStorage.theme = isDark ? 'dark' : 'light';
+	};
 
-	setTheme(theme) {
-		const actualTheme = theme === 'system' ? (this.mediaQuery.matches ? 'dark' : 'light') : theme;
-		document.documentElement.setAttribute('data-theme', actualTheme);
-		localStorage.setItem('theme', theme);
-		this.updateToggleButton(actualTheme);
-	},
+	themeToggle.addEventListener('click', () => {
+		const isDark = !document.documentElement.classList.contains('dark');
+		updateTheme(isDark);
+	});
 
-	updateToggleButton(theme) {
-		const themeToggle = document.getElementById('themeToggle');
-		if (themeToggle) {
-			themeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
-			themeToggle.setAttribute('title', `Switch to ${theme === 'light' ? 'dark' : 'light'} mode`);
-		}
-	},
-
-	toggle() {
-		const currentTheme = localStorage.getItem('theme') || 'system';
-		const newTheme = currentTheme === 'light' ? 'dark' : 'light';
-		this.setTheme(newTheme);
-	},
-
-	handleSystemThemeChange(e) {
-		if (localStorage.getItem('theme') === 'system') {
-			this.setTheme('system');
-		}
-	},
-
-	init() {
-		// Set initial theme
-		const theme = this.getPreferredTheme();
-		this.setTheme(theme);
-
-		// Add system theme change listener
-		this.mediaQuery.addEventListener('change', (e) => this.handleSystemThemeChange(e));
-
-		// Set up toggle button
-		const themeToggle = document.getElementById('themeToggle');
-		if (themeToggle) {
-			themeToggle.onclick = () => this.toggle();
-		}
-	},
-};
+	// Set initial state
+	updateTheme(document.documentElement.classList.contains('dark'));
+}
 
 // Add new parser handling structure
 const Parsers = {
@@ -760,18 +737,83 @@ function handlePastedText(text) {
 	}
 }
 
-// Update the initialization code
-document.addEventListener('DOMContentLoaded', async () => {
-	Theme.init();
-	document.getElementById('linkForm').onsubmit = handleSubmit;
-	document.getElementById('clearAllBtn').onclick = handleClearAll;
-	document.getElementById('pasteButton').onclick = handlePaste;
+// Simple dialog setup
+function setupDialog(dialogId, triggerButtonId) {
+	const dialog = document.getElementById(dialogId);
+	const trigger = document.getElementById(triggerButtonId);
+	if (!dialog || !trigger) return;
 
-	// Add touch event listener for mobile
-	document.getElementById('pasteButton').addEventListener('touchend', (e) => {
-		e.preventDefault(); // Prevent mouse event emulation
-		handlePaste();
+	// Show dialog when trigger is clicked
+	trigger.addEventListener('click', () => {
+		dialog.showModal();
+		// The animation is handled by the CSS class in dialog[open]
+		// No need for manual animation here as it's already applied via CSS
 	});
+
+	// Close dialog when clicking backdrop
+	dialog.addEventListener('click', (e) => {
+		if (e.target === dialog) dialog.close();
+	});
+
+	// Handle escape key
+	dialog.addEventListener('cancel', (e) => {
+		e.preventDefault();
+		dialog.close();
+	});
+}
+
+function showImagePreview(imageUrl, title) {
+	const dialog = document.querySelector('.image-dialog');
+	const img = dialog?.querySelector('img');
+	if (!dialog || !img) return;
+
+	// Show dialog immediately with loading state
+	dialog.classList.add('loading');
+	dialog.showModal();
+
+	// Hide the image until loaded
+	img.style.opacity = '0';
+
+	// Set up the load event before setting the src
+	img.onload = () => {
+		// Remove loading class and show the image
+		dialog.classList.remove('loading');
+		img.style.opacity = '1';
+	};
+
+	img.onerror = () => {
+		dialog.classList.remove('loading');
+		img.alt = 'Failed to load image';
+		img.style.opacity = '1';
+	};
+
+	// Set the image properties
+	img.alt = title || 'Event preview';
+	img.src = `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
+}
+
+// Function to properly close the image dialog
+function closeImageDialog() {
+	const dialog = document.querySelector('.image-dialog');
+	const img = dialog?.querySelector('img');
+	if (!dialog) return;
+
+	dialog.close();
+
+	// Clear the image source after closing the dialog
+	// This prevents the old image from showing when reopening
+	if (img) {
+		// Slight delay to ensure dialog is closed first
+		setTimeout(() => {
+			img.src = '';
+			img.style.opacity = '0';
+		}, 50);
+	}
+}
+
+// Update initialization
+document.addEventListener('DOMContentLoaded', async () => {
+	initTheme();
 
 	// Load existing links on page load
 	try {
@@ -803,17 +845,57 @@ document.addEventListener('DOMContentLoaded', async () => {
 	linkInput.addEventListener('input', handleInputValidation);
 	handleInputValidation(); // Initial check
 
-	// Simple modal handling - add to initialization
-	const infoDialog = document.getElementById('infoDialog');
-	document.getElementById('infoButton').addEventListener('click', () => {
-		infoDialog.showModal();
-		infoDialog.addEventListener('click', handleModalClick(infoDialog, '.text-content'));
-	});
+	// Setup dialogs
+	setupDialog('infoDialog', 'infoButton');
 
-	// Close dialog when clicking outside
-	infoDialog.addEventListener('click', (e) => {
-		if (e.target === infoDialog) infoDialog.close();
-	});
+	// Setup image preview dialog
+	const imageDialog = document.querySelector('.image-dialog');
+	if (imageDialog) {
+		imageDialog.addEventListener('click', (e) => {
+			if (!e.target.closest('img')) {
+				closeImageDialog();
+			}
+		});
+
+		// Handle escape key for image dialog
+		imageDialog.addEventListener('cancel', (e) => {
+			e.preventDefault();
+			closeImageDialog();
+		});
+	}
+
+	// Add event listener for form submission
+	const linkForm = document.getElementById('linkForm');
+	if (linkForm) {
+		linkForm.addEventListener('submit', (e) => {
+			e.preventDefault();
+			handleSubmit(e);
+		});
+	}
+
+	// Add event listener for Clear All button
+	const clearAllBtn = document.getElementById('clearAllBtn');
+	if (clearAllBtn) {
+		clearAllBtn.addEventListener('click', (e) => {
+			e.preventDefault();
+			handleClearAll();
+		});
+	}
+
+	// Add event listeners for paste button
+	const pasteButton = document.getElementById('pasteButton');
+	if (pasteButton) {
+		pasteButton.addEventListener('click', (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			handlePaste();
+		});
+		pasteButton.addEventListener('touchend', (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			handlePaste();
+		});
+	}
 });
 
 // Update the renderLink function to use imported getFavicon
@@ -855,16 +937,11 @@ function renderLink(link) {
             </div>
         `
 						: ''
-				}
-    `;
+				}`;
+
+	li.querySelector('.remove-btn').addEventListener('click', () => {
+		removeLink(link.url);
+	});
 
 	return li;
-}
-
-// Shared modal handler
-function handleModalClick(dialog, contentSelector) {
-	return (e) => {
-		const content = dialog.querySelector(contentSelector);
-		if (!content.contains(e.target)) dialog.close();
-	};
 }
