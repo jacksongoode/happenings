@@ -118,7 +118,9 @@ const UI = {
 		const isLoading = !entry.details;
 
 		const li = document.createElement('li');
-		li.className = `bg-neutral-100/20 dark:bg-neutral-800/20 border border-neutral-200/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${isLoading ? 'animate-pulse' : ''}`;
+		li.className = `bg-neutral-100/20 dark:bg-neutral-800/20 border border-neutral-200/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
+			isLoading ? 'animate-pulse' : ''
+		}`;
 		li.dataset.url = encodeURIComponent(url);
 
 		li.innerHTML = `
@@ -430,7 +432,7 @@ const UI = {
 						month: 'long',
 						day: 'numeric',
 						year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
-					})
+				  })
 				: title;
 
 			// New elegant date divider: lines on either side of the date text
@@ -745,6 +747,13 @@ function setupDialog(dialogId, triggerButtonId) {
 
 	// Show dialog when trigger is clicked
 	trigger.addEventListener('click', () => {
+		// Sync dark mode state before showing dialog
+		const isDarkMode = document.documentElement.classList.contains('dark');
+		if (isDarkMode) {
+			dialog.classList.add('dark');
+		} else {
+			dialog.classList.remove('dark');
+		}
 		dialog.showModal();
 		// The animation is handled by the CSS class in dialog[open]
 		// No need for manual animation here as it's already applied via CSS
@@ -814,6 +823,13 @@ function closeImageDialog() {
 // Update initialization
 document.addEventListener('DOMContentLoaded', async () => {
 	initTheme();
+
+	// Set initial theme state for dialogs
+	const isDark = document.documentElement.classList.contains('dark');
+	const dialogs = document.querySelectorAll('dialog');
+	dialogs.forEach((dialog) => {
+		dialog.classList.toggle('dark', isDark);
+	});
 
 	// Load existing links on page load
 	try {
