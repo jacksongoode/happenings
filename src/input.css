@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+	/* Essential loading state */
+	.loading-placeholder {
+		@apply bg-current opacity-[0.08] rounded-md h-[0.9em] my-[0.2em] min-w-[100px] animate-pulse;
+	}
+
+	/* Dialog styles - consolidated common patterns */
+	.dialog-base {
+		@apply fixed inset-0 grid place-items-center bg-transparent border-0 outline-none m-0 p-0;
+		opacity: 0;
+		transition: opacity 0.2s ease-out;
+	}
+
+	.dialog-base[open] {
+		opacity: 1;
+		animation: modalIn 0.2s ease-out;
+	}
+
+	.dialog-base::backdrop {
+		@apply fixed inset-0 bg-black/50 backdrop-blur-[2px];
+	}
+
+	.dialog-base:not([open]) {
+		@apply hidden;
+	}
+
+	/* Modal centered positioning - common across modal types */
+	.dialog-centered {
+		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2;
+	}
+
+	/* Loading indicator - reusable component */
+	.loading-spinner {
+		@apply content-[''] absolute w-10 h-10 rounded-full border-4 border-neutral-200 dark:border-neutral-700 border-t-neutral-500 dark:border-t-neutral-300 animate-spin;
+		z-index: 10;
+	}
+
+	/* Standard dialog */
+	dialog {
+		@apply dialog-base;
+	}
+
+	/* Image dialog specific */
+	.image-dialog {
+		@apply dialog-centered max-w-2xl max-h-xl grid place-items-center;
+	}
+
+	.image-dialog img {
+		@apply max-w-full max-h-full object-contain rounded-lg bg-white dark:bg-neutral-800;
+		transition: opacity 0.3s ease-out;
+	}
+
+	/* Loading state for image dialog */
+	.image-dialog.loading::after {
+		@apply loading-spinner;
+	}
+
+	/* Info dialog specific */
+	#infoDialog {
+		@apply dialog-centered max-w-[90vw] w-[320px] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700;
+	}
+
+	#infoDialog h2 {
+		@apply text-xl font-medium px-6 pt-6 mb-4 text-neutral-900 dark:text-white;
+	}
+
+	#infoDialog div {
+		@apply space-y-4 text-sm px-6;
+	}
+
+	#infoDialog p {
+		@apply text-neutral-700 dark:text-neutral-300;
+	}
+
+	#infoDialog button {
+		@apply mt-6 w-full text-center px-6 pb-6;
+	}
+}
+
+@import 'tailwindcss';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Remove redundant theme and keyframes definitions as they're already in tailwind.config.js */

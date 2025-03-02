@@ -1,6 +1,7 @@
 import { parse, isValid, format } from 'date-fns';
 import { ParserRegistry } from './parsers';
 import { InstagramParser } from './parsers/instagram';
+import { decode } from 'html-entities';
 
 export interface DateInfo {
 	type: 'single' | 'range' | 'series';
@@ -32,11 +33,112 @@ export class EventParserService {
 		}
 	}
 
+	private readonly DATE_FORMATS = ['yyyy-MM-dd', 'MMM d yyyy', 'MMMM d yyyy', 'd MMM yyyy', 'd MMMM yyyy', 'MM/dd/yyyy'];
+
+	private readonly TIME_REGEX = /^(\d{1,2})(?::(\d{2}))?\s*([AP]M?)\b\s*([A-Z]{2,5})?$/i;
+
+	private invalidResult(reason: string): DateValidationResult {
+		return { isValid: false, formattedDate: null, reason };
+	}
+
+	// Simplified date parser that handles various formats and provides validation
+	private parseSingleDate(dateStr: string): DateValidationResult {
+		if (!dateStr) return this.invalidResult('No date provided');
+
+		// Clean the input
+		const cleanDate = dateStr.replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
+
+		let parsedDate: Date | null = null;
+
+		// Try parsing ISO format first (YYYY-MM-DD)
+		if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+			parsedDate = parse(cleanDate, 'yyyy-MM-dd', new Date());
+			if (isValid(parsedDate)) {
+				return this.validateDateRange(parsedDate);
+			}
+		}
+
+		// Handle dates that might be missing the year
+		const currentYear = new Date().getFullYear();
+		let dateWithYear = cleanDate;
+
+		// If no year is in the string, add current year
+		if (!cleanDate.match(/\b\d{4}\b/)) {
+			// Use current year if date is in the future, next year if it's in the past
+			const testMonth = cleanDate.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*\b/i);
+			const testDay = cleanDate.match(/\b\d{1,2}\b/);
+
+			if (testMonth && testDay) {
+				const testMonthIndex = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+					.indexOf(testMonth[0].substring(0, 3).toLowerCase());
+				const testDayNum = parseInt(testDay[0]);
+
+				const today = new Date();
+				const isDateInPast =
+					(testMonthIndex < today.getMonth()) ||
+					(testMonthIndex === today.getMonth() && testDayNum < today.getDate());
+
+				// If the date has already passed this year, assume next year
+				const yearToUse = isDateInPast ? currentYear + 1 : currentYear;
+				dateWithYear = `${cleanDate} ${yearToUse}`;
+			} else {
+				dateWithYear = `${cleanDate} ${currentYear}`;
+			}
+		}
+
+		// Try all supported formats
+		for (const format of this.DATE_FORMATS) {
+			try {
+				parsedDate = parse(dateWithYear, format, new Date());
+				if (isValid(parsedDate)) {
+					return this.validateDateRange(parsedDate);
+				}
+			} catch {
+				// Continue to the next format
+			}
+		}
+
+		return this.invalidResult('Unrecognized date format');
+	}
+
+	// Simplified validation that checks if date is within reasonable range
+	private validateDateRange(date: Date): DateValidationResult {
+		if (!isValid(date)) {
+			return this.invalidResult('Invalid date');
+		}
+
+		const now = new Date();
+		const oneYearAgo = new Date(now);
+		oneYearAgo.setFullYear(now.getFullYear() - 1);
+
+		const oneYearFromNow = new Date(now);
+		oneYearFromNow.setFullYear(now.getFullYear() + 1);
+
+		// Normalize to midnight for comparison
+		const normalizedDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+		const normalizedPast = new Date(oneYearAgo.getFullYear(), oneYearAgo.getMonth(), oneYearAgo.getDate());
+		const normalizedFuture = new Date(oneYearFromNow.getFullYear(), oneYearFromNow.getMonth(), oneYearFromNow.getDate());
+
+		if (normalizedDate < normalizedPast) {
+			return this.invalidResult(`Date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the past`);
+		}
+
+		if (normalizedDate > normalizedFuture) {
+			return this.invalidResult(`Date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the future`);
+		}
+
+		// Format as YYYY-MM-DD
+		return {
+			isValid: true,
+			formattedDate: format(date, 'yyyy-MM-dd')
+		};
+	}
+
 	private parseDate(dateInfo: DateInfo | string): string | null {
 		if (!dateInfo) return null;
 
 		try {
-			// Handle string format for backward compatibility
+			// Handle string format
 			if (typeof dateInfo === 'string') {
 				return this.parseSingleDate(dateInfo).formattedDate;
 			}
@@ -61,96 +163,6 @@ export class EventParserService {
 		}
 	}
 
-	// Unified date/time handling constants
-	private readonly DATE_FORMATS = ['yyyy-MM-dd', 'MMM d yyyy', 'MMMM d yyyy', 'd MMM yyyy', 'd MMMM yyyy', 'MM/dd/yyyy'];
-
-	private readonly TIME_REGEX = /^(\d{1,2})(?::(\d{2}))?\s*([AP]M)\b\s*([A-Z]{2,5})?$/i;
-
-	private invalidResult(reason: string): DateValidationResult {
-		return { isValid: false, formattedDate: null, reason };
-	}
-
-	// Consolidated date parser
-	private parseSingleDate(dateStr: string): DateValidationResult {
-		if (!dateStr) return this.invalidResult('No date provided');
-
-		const cleanDate = dateStr.replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
-
-		// Handle ISO dates first
-		if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
-			const date = parse(cleanDate, 'yyyy-MM-dd', new Date());
-			if (isValid(date)) return this.validateAndFormatDate(date);
-		}
-
-		// Handle dates without years
-		const [baseDate, year] = this.extractYear(cleanDate);
-
-		// Try all formats with extracted year
-		for (const fmt of this.DATE_FORMATS) {
-			try {
-				const date = parse(`${baseDate} ${year}`, fmt, new Date());
-				if (isValid(date)) return this.validateAndFormatDate(date);
-			} catch {}
-		}
-
-		return this.invalidResult('Unrecognized date format');
-	}
-
-	// Helper to handle year-less dates
-	private extractYear(input: string): [string, number] {
-		const currentYear = new Date().getFullYear();
-		const clean = input.replace(/\b\d{4}\b/, '').trim();
-
-		// If explicit year exists, use it
-		const yearMatch = input.match(/\b(\d{4})\b/);
-		if (yearMatch) return [clean, parseInt(yearMatch[1])];
-
-		// Test if date with current year is valid
-		const testDate = parse(`${clean} ${currentYear}`, 'MMM d yyyy', new Date());
-		return isValid(testDate) && testDate >= new Date() ? [clean, currentYear] : [clean, currentYear + 1];
-	}
-
-	private validateAndFormatDate(date: Date): DateValidationResult {
-		if (!isValid(date)) return { isValid: false, formattedDate: null, reason: 'Invalid date format' };
-
-		// Create local date comparison points
-		const now = new Date();
-		const localNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-		// Allow events up to 1 year in the past (local time)
-		const pastThreshold = new Date(localNow);
-		pastThreshold.setFullYear(localNow.getFullYear() - 1);
-
-		// Accept events up to 1 year in the future (local time)
-		const futureThreshold = new Date(localNow);
-		futureThreshold.setFullYear(localNow.getFullYear() + 1);
-		futureThreshold.setMonth(11, 31); // December 31st
-
-		// Normalize the event's date to local midnight
-		const localEventDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-		if (localEventDate < pastThreshold) {
-			return {
-				isValid: false,
-				formattedDate: null,
-				reason: `Event date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the past`,
-			};
-		}
-
-		if (localEventDate > futureThreshold) {
-			return {
-				isValid: false,
-				formattedDate: null,
-				reason: `Event date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the future`,
-			};
-		}
-
-		return {
-			isValid: true,
-			formattedDate: `${localEventDate.getFullYear()}-${String(localEventDate.getMonth() + 1).padStart(2, '0')}-${String(localEventDate.getDate()).padStart(2, '0')}`,
-		};
-	}
-
 	private parseTime(timeInfo: TimeInfo | string): string {
 		if (!timeInfo) return 'No specific time';
 
@@ -165,15 +177,28 @@ export class EventParserService {
 				case 'single':
 					return this.parseSingleTime(timeInfo.start);
 				case 'range':
-					if (!timeInfo.end) return this.parseSingleTime(timeInfo.start);
-					return `${this.parseSingleTime(timeInfo.start)} - ${this.parseSingleTime(timeInfo.end)}`;
+					// For a multi-day event, we want to show both day's time ranges
+					const firstDayTime = this.parseSingleTime(timeInfo.start);
+					// If there's no end time or it's the same as start, just return the start time
+					if (!timeInfo.end || timeInfo.end === timeInfo.start) {
+						return firstDayTime;
+					}
+					// If we have different times for different days, show both
+					const secondDayTime = this.parseSingleTime(timeInfo.end);
+					// If the first day's time is "No specific time", just return the second day's time
+					if (firstDayTime === 'No specific time') return secondDayTime;
+					// If the second day's time is "No specific time", just return the first day's time
+					if (secondDayTime === 'No specific time') return firstDayTime;
+					// Otherwise, return both times with a separator
+					return `Day 1: ${firstDayTime} / Day 2: ${secondDayTime}`;
 				case 'multiple':
 					const times = timeInfo.times?.map((t) => this.parseSingleTime(t)) || [];
 					return times.length ? times.join(', ') : 'No specific time';
 				default:
 					return 'No specific time';
 			}
-		} catch {
+		} catch (error) {
+			console.error('Time parsing error:', error);
 			return 'No specific time';
 		}
 	}
@@ -182,6 +207,27 @@ export class EventParserService {
 	private parseSingleTime(timeStr: string): string {
 		if (!timeStr) return 'No specific time';
 
+		// Check if we have a time range within a single field (e.g., "10am - 3pm PST")
+		const rangeMatch = timeStr.match(/(\d{1,2})(?::(\d{2}))?\s*([ap]m?)\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([ap]m?)\s*([A-Z]{2,5})?/i);
+
+		if (rangeMatch) {
+			// Process the start time
+			const startHour = rangeMatch[1].padStart(2, '0');
+			const startMinutes = (rangeMatch[2] || '00').padEnd(2, '0');
+			const startPeriod = rangeMatch[3].toUpperCase().replace('A', 'AM').replace('P', 'PM');
+
+			// Process the end time
+			const endHour = rangeMatch[4].padStart(2, '0');
+			const endMinutes = (rangeMatch[5] || '00').padEnd(2, '0');
+			const endPeriod = rangeMatch[6].toUpperCase().replace('A', 'AM').replace('P', 'PM');
+
+			// Include timezone if available
+			const timezone = rangeMatch[7] ? ` ${rangeMatch[7]}` : '';
+
+			return `${startHour}:${startMinutes} ${startPeriod} - ${endHour}:${endMinutes} ${endPeriod}${timezone}`;
+		}
+
+		// Handle single time (original logic)
 		const match = timeStr.replace(/\./g, '').match(this.TIME_REGEX);
 		if (!match) return 'No specific time';
 
@@ -267,14 +313,16 @@ export class EventParserService {
 			} else if (parser instanceof InstagramParser) {
 				const preProcessed = parser.parse(initialContent);
 				contentForAI = parser.formatForAI(initialContent);
-				image = preProcessed.image || null;
+				image = preProcessed?.image || null;
 			} else {
 				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
 				image = null;
 				image;
 			}
 
+
 			console.log('Content prepared for AI analysis:', contentForAI.length, 'characters');
+			console.log(contentForAI);
 
 			console.log('Sending request to Groq...');
 			const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -292,7 +340,7 @@ export class EventParserService {
 							content: `You are a precise event detail extractor. Extract event information and return it in this exact JSON structure:
 
 {
-  "title": string, // Clear, concise, descriptive event title
+  "title": string, // Clear, short, and comprehensive title of the event as a whole - avoid being too specific
   "date": {
     "type": "single" | "range" | "series", // Must be one of these exact values
     "start": string, // Required, format: "YYYY-MM-DD"
@@ -307,7 +355,8 @@ export class EventParserService {
     "times"?: string[] // Array of times
   },
   "location": string, // Physical venue and address
-  "description": string, // Brief event description
+  "description": string, // Brief event description, make sure it is well formatted and brief
+  "accessibility_caption": string, // For image descriptions, especially from social media posts
   "price": string, // Price information including any fees
   "organizer": string // Event host/organization
 }
@@ -326,6 +375,9 @@ Time Handling Rules:
 3. Convert all times to 12-hour format with AM/PM.
 4. Ensure that the time format is strictly followed: "HH:MM AM/PM" or "HH AM/PM".
 5. List multiple timezone variants separately.
+
+For Instagram Posts:
+1. Use description/caption AND the accessibility caption for the event details.
 `,
 						},
 						{
@@ -399,6 +451,9 @@ Time Handling Rules:
 			const data = JSON.parse(text);
 			let dateValidation: DateValidationResult = this.invalidResult('No date data');
 
+			// Process all string fields to decode escape sequences
+			this.cleanAllTextFields(data);
+
 			// Unified date validation
 			if (data.date) {
 				dateValidation = this.validateDateStructure(data.date);
@@ -436,13 +491,18 @@ Time Handling Rules:
 			const location = data.location || 'Location Unknown';
 			const mapLink = data.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}` : '';
 
+			// Ensure we keep both description and accessibility_caption as separate fields
+			const description = data.description || 'No description available';
+			const accessibilityCaption = data.accessibility_caption || '';
+
 			return {
 				title: data.title || 'Untitled Event',
 				date: dateValidation.formattedDate || 'Date TBD',
 				time: this.parseTime(data.time || ''),
 				location,
 				mapLink,
-				description: data.description || 'No description available',
+				description: description,
+				accessibility_caption: accessibilityCaption, // Explicitly include accessibility_caption
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
 				dateValidation,
@@ -461,6 +521,72 @@ Time Handling Rules:
 		}
 	}
 
+	// Recursively clean all string fields in an object
+	private cleanAllTextFields(obj: any): void {
+		if (!obj || typeof obj !== 'object') return;
+
+		// Process all properties of the object
+		for (const key in obj) {
+			if (Object.prototype.hasOwnProperty.call(obj, key)) {
+				const value = obj[key];
+
+				// Clean string values
+				if (typeof value === 'string') {
+					obj[key] = this.decodeAllEscapes(value);
+				}
+				// Recursively process objects and arrays
+				else if (typeof value === 'object' && value !== null) {
+					this.cleanAllTextFields(value);
+				}
+			}
+		}
+	}
+
+	// Robust decoder for all types of escape sequences
+	private decodeAllEscapes(text: string): string {
+		if (!text) return text;
+
+		try {
+			// Step 1: Handle JavaScript unicode escapes
+			let decoded = text.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => {
+				return String.fromCodePoint(parseInt(hex, 16));
+			});
+
+			// Step 2: Use html-entities library for comprehensive decoding
+			decoded = decode(decoded, { level: 'all' });
+
+			// Step 3: Try URI component decoding for percent-encoded characters
+			try {
+				// Only attempt decodeURIComponent if it contains URI encoded patterns
+				if (/%[0-9A-F]{2}/i.test(decoded)) {
+					decoded = decodeURIComponent(decoded);
+				}
+			} catch (e) {
+				// Ignore decodeURIComponent errors - keep the partially decoded string
+			}
+
+			// Step 4: Final cleanup - normalize whitespace
+			decoded = decoded.replace(/\s+/g, ' ').trim();
+
+			return decoded;
+		} catch (e) {
+			console.error('Error decoding text:', e);
+			return text; // Return original if decoding fails
+		}
+	}
+
+	// Original decode method, retained for backward compatibility
+	private decodeUnicodeEscapes(text: string): string {
+		return this.decodeAllEscapes(text);
+	}
+
+	/**
+	 * Public debug method for testing Unicode escape sequence handling
+	 */
+	testDecodeText(text: string): string {
+		return this.decodeAllEscapes(text);
+	}
+
 	private getFallback() {
 		return {
 			title: 'Unable to Parse Event',
@@ -471,6 +597,7 @@ Time Handling Rules:
 			price: 'Price not specified',
 			organizer: 'Organizer not specified',
 			image: null,
+			accessibility_caption: '',
 		};
 	}
 
@@ -486,6 +613,17 @@ Time Handling Rules:
 
 	// Strict time validation
 	private isValidTime(timeStr: string): boolean {
-		return timeStr === 'No specific time' || /^\d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr);
+		if (timeStr === 'No specific time') return true;
+
+		// Check for standard time format
+		if (/^\d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr)) return true;
+
+		// Check for time range format
+		if (/^\d{2}:\d{2} [AP]M - \d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr)) return true;
+
+		// Check for multiple day format
+		if (/^Day \d+: .+ \/ Day \d+: .+$/.test(timeStr)) return true;
+
+		return false;
 	}
 }
