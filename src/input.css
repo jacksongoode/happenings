@@ -8,60 +8,67 @@
 		@apply bg-current opacity-[0.08] rounded-md h-[0.9em] my-[0.2em] min-w-[100px] animate-pulse;
 	}
 
-	/* Dialog styles - consolidated common patterns */
-	.dialog-base {
+	/* Standard dialog */
+	dialog {
 		@apply fixed inset-0 grid place-items-center bg-transparent border-0 outline-none m-0 p-0;
 		opacity: 0;
 		transition: opacity 0.2s ease-out;
 	}
 
-	.dialog-base[open] {
+	dialog[open] {
 		opacity: 1;
 		animation: modalIn 0.2s ease-out;
 	}
 
-	.dialog-base::backdrop {
+	dialog::backdrop {
 		@apply fixed inset-0 bg-black/50 backdrop-blur-[2px];
 	}
 
-	.dialog-base:not([open]) {
+	dialog:not([open]) {
 		@apply hidden;
-	}
-
-	/* Modal centered positioning - common across modal types */
-	.dialog-centered {
-		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2;
-	}
-
-	/* Loading indicator - reusable component */
-	.loading-spinner {
-		@apply content-[''] absolute w-10 h-10 rounded-full border-4 border-neutral-200 dark:border-neutral-700 border-t-neutral-500 dark:border-t-neutral-300 animate-spin;
-		z-index: 10;
-	}
-
-	/* Standard dialog */
-	dialog {
-		@apply dialog-base;
 	}
 
 	/* Image dialog specific */
 	.image-dialog {
-		@apply dialog-centered max-w-2xl max-h-xl grid place-items-center;
+		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 grid place-items-center;
+		width: clamp(280px, 95vw, 900px);
+		height: clamp(280px, 95vh, 700px);
 	}
 
 	.image-dialog img {
-		@apply max-w-full max-h-full object-contain rounded-lg bg-white dark:bg-neutral-800;
+		@apply object-contain rounded-lg bg-white dark:bg-neutral-800;
+		max-width: 100%;
+		max-height: 100%;
+		width: auto;
+		height: auto;
 		transition: opacity 0.3s ease-out;
+	}
+
+	/* Responsive adjustments for different screen sizes */
+	@media (max-width: 640px) {
+		.image-dialog {
+			width: 95vw;
+			height: 80vh;
+		}
+	}
+
+	@media (min-width: 641px) and (max-width: 1024px) {
+		.image-dialog {
+			width: clamp(400px, 90vw, 800px);
+			height: clamp(400px, 85vh, 800px);
+		}
 	}
 
 	/* Loading state for image dialog */
 	.image-dialog.loading::after {
-		@apply loading-spinner;
+		content: '';
+		@apply absolute w-10 h-10 rounded-full border-4 border-neutral-200 dark:border-neutral-700 border-t-neutral-500 dark:border-t-neutral-300 animate-spin;
+		z-index: 10;
 	}
 
 	/* Info dialog specific */
 	#infoDialog {
-		@apply dialog-centered max-w-[90vw] w-[320px] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700;
+		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[90vw] w-[320px] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700;
 	}
 
 	#infoDialog h2 {
