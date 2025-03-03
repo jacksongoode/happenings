@@ -54,11 +54,12 @@ const API = {
 			throw error;
 		}
 	},
-	post: (url) =>
-		API.request('links', {
+	post: (url) => {
+		return API.request('links', {
 			method: 'POST',
 			body: JSON.stringify({ url }),
-		}),
+		});
+	},
 	delete: async (url) => {
 		const encodedUrl = encodeURIComponent(url);
 		const response = await API.request('links', {
@@ -84,8 +85,20 @@ const API = {
 		}
 		return data.entries;
 	},
-	clearAll: () => API.request('links/clear', { method: 'POST' }),
-	forceClear: () => API.request('links/force-clear', { method: 'POST' }),
+	clearAll: async () => {
+		const response = await API.request('links/clear', { method: 'POST' });
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to clear all links');
+		}
+		return response.entries;
+	},
+	forceClear: async () => {
+		const response = await API.request('links/force-clear', { method: 'POST' });
+		if (!response.success) {
+			throw new Error(response.error || 'Failed to force clear all links');
+		}
+		return response.entries || [];
+	},
 	update: async (url, updates) => {
 		const response = await API.request('links', {
 			method: 'PATCH',
@@ -468,7 +481,7 @@ const UI = {
 						month: 'long',
 						day: 'numeric',
 						year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
-				  })
+					})
 				: title;
 
 			// New elegant date divider: lines on either side of the date text
@@ -717,10 +730,10 @@ async function handleClearAll() {
 		UI.toggleLoading(btn, true);
 		UI.showStatusMessage('Clearing all links...');
 		const entries = await API.clearAll();
-		UI.updateList(entries);
+		UI.updateList(entries || []);
 		UI.showStatusMessage('All links cleared');
 	} catch (error) {
-		UI.showError(error.message);
+		UI.showError(error.message || 'Failed to clear all links');
 	} finally {
 		UI.toggleLoading(btn, false);
 	}
