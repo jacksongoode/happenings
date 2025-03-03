@@ -163,11 +163,14 @@ export class EventParserService {
 	}
 
 	private parseTime(timeInfo: TimeInfo | string): string {
+		// If there's no time info at all, return a simple message
 		if (!timeInfo) return 'No specific time';
 
 		try {
 			// Handle string format for backward compatibility
 			if (typeof timeInfo === 'string') {
+				// If the string is empty or just whitespace, return a simple message
+				if (!timeInfo.trim()) return 'No specific time';
 				return this.parseSingleTime(timeInfo);
 			}
 
@@ -177,22 +180,47 @@ export class EventParserService {
 					return this.parseSingleTime(timeInfo.start);
 				case 'range':
 					// For a multi-day event, we want to show both day's time ranges
+					// If both start and end time are missing or empty, just return a simple message
+					if ((!timeInfo.start || !timeInfo.start.trim()) && (!timeInfo.end || !timeInfo.end.trim())) {
+						return 'No specific time';
+					}
+
 					const firstDayTime = this.parseSingleTime(timeInfo.start);
 					// If there's no end time or it's the same as start, just return the start time
-					if (!timeInfo.end || timeInfo.end === timeInfo.start) {
+					if (!timeInfo.end || !timeInfo.end.trim() || timeInfo.end === timeInfo.start) {
 						return firstDayTime;
 					}
+
 					// If we have different times for different days, show both
 					const secondDayTime = this.parseSingleTime(timeInfo.end);
+
+					// If both times resolve to "No specific time", just return one instance
+					if (firstDayTime === 'No specific time' && secondDayTime === 'No specific time') {
+						return 'No specific time';
+					}
+
 					// If the first day's time is "No specific time", just return the second day's time
 					if (firstDayTime === 'No specific time') return secondDayTime;
 					// If the second day's time is "No specific time", just return the first day's time
 					if (secondDayTime === 'No specific time') return firstDayTime;
+
 					// Otherwise, return both times with a separator
 					return `Day 1: ${firstDayTime} / Day 2: ${secondDayTime}`;
 				case 'multiple':
-					const times = timeInfo.times?.map((t) => this.parseSingleTime(t)) || [];
-					return times.length ? times.join(', ') : 'No specific time';
+					// Filter out any times that are empty, just whitespace, or resolve to "No specific time"
+					const validTimes = (timeInfo.times || [])
+						.filter(t => t && t.trim())
+						.map(t => this.parseSingleTime(t))
+						.filter(t => t !== 'No specific time');
+
+					// If no valid times left, return a simple message
+					if (!validTimes.length) return 'No specific time';
+
+					// If only one time left, return it directly without array formatting
+					if (validTimes.length === 1) return validTimes[0];
+
+					// Otherwise, join the valid times
+					return validTimes.join(', ');
 				default:
 					return 'No specific time';
 			}
@@ -204,7 +232,7 @@ export class EventParserService {
 
 	// Simplified time parser
 	private parseSingleTime(timeStr: string): string {
-		if (!timeStr) return 'No specific time';
+		if (!timeStr || !timeStr.trim()) return 'No specific time';
 
 		// Check if we have a time range within a single field (e.g., "10am - 3pm PST")
 		const rangeMatch = timeStr.match(/(\d{1,2})(?::(\d{2}))?\s*([ap]m?)\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([ap]m?)\s*([A-Z]{2,5})?/i);
@@ -313,45 +341,8 @@ export class EventParserService {
 				const preProcessed = parser.parse(initialContent);
 				contentForAI = parser.formatForAI(initialContent);
 
-				// Try to get image directly from JSON content if it's available
-				let instagramData = null;
-				try {
-					// If contentForAI is JSON, parse it to extract the image URL
-					instagramData = JSON.parse(contentForAI);
-					image = instagramData.image || null;
-
-					// If image is still null but media array exists with URLs, use the first one
-					if (!image && instagramData.media && instagramData.media.length > 0) {
-						image = instagramData.media[0].url || null;
-					}
-				} catch (e) {
-					// If contentForAI is not valid JSON, use the preProcessed image
-					image = preProcessed?.image || null;
-
-					// If we still don't have an image, try a direct regex extract from the raw content
-					if (!image && typeof initialContent === 'string') {
-						try {
-							// Try parsing it if it's JSON
-							const rawData = typeof initialContent === 'string' ? JSON.parse(initialContent) : initialContent;
-							if (rawData.image) {
-								image = rawData.image;
-							} else if (rawData.media && rawData.media[0] && rawData.media[0].url) {
-								image = rawData.media[0].url;
-							}
-						} catch (jsonError) {
-							// Last resort: regex match for image URLs
-							const imageMatch = initialContent.match(/https:\/\/scontent[^"'\s]+/);
-							if (imageMatch) {
-								image = imageMatch[0];
-							}
-						}
-					}
-				}
-
-				// If we have image URL from Instagram, make sure to use a proxy if needed
-				if (image && image.startsWith('https://scontent-')) {
-					// Using Instagram CDN image
-				}
+				// Get image from the parsed Instagram data
+				image = preProcessed?.image || null;
 			} else {
 				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
 				image = null;
@@ -378,15 +369,14 @@ export class EventParserService {
 {
   "title": string, // Clear, short, and comprehensive title of the event as a whole - avoid being too specific
   "date": {
-    "type": "single" | "range" | "series", // Must be one of these exact values
-    "start": string, // Required, format: "YYYY-MM-DD"
-    "end"?: string, // Optional, format: "YYYY-MM-DD", required for range type
-    "dates"?: string[], // Optional array of "YYYY-MM-DD" strings for series type
-    }
+    "type": "single" | "range" | "series",
+    "start": string, // YYYY-MM-DD format for a specific date
+    "end"?: string, // Same format for end date
+    "dates"?: string[] // Array of multiple dates
   },
   "time": {
     "type": "single" | "range" | "multiple",
-    "start": string, // Format: "HH:MM AM/PM [TZ]" (e.g. "02:30 PM PST"), use local time (${Intl.DateTimeFormat().resolvedOptions().timeZone}) if no TZ specified
+    "start": string, // Time in format like "7:30 PM"
     "end"?: string, // Same format as start
     "times"?: string[] // Array of times
   },
@@ -399,19 +389,18 @@ export class EventParserService {
 }
 
 Important Date Rules:
-1. All dates must be in YYYY-MM-DD format
-2. If a date is provided without a year use the current year (${new Date().getFullYear()})
-3. For recurring events, at least one occurrence must be within this range
-4. Required fields should be null or missing
-
-If any required field cannot be determined with high confidence, return null for that field rather than guessing.
+1. ALWAYS use full numerical YYYY-MM-DD format for dates.
+2. For future dates without a year, use the current year (${new Date().getFullYear()}) If the date has already passed this year, assume next year.
+3. If a date is a range, use "range" type with "start" and "end" properties.
+4. If multiple specific dates, use "series" type with an array of dates.
 
 Time Handling Rules:
 1. Always preserve explicit timezone abbreviations (e.g PST, EST).
 2. If no timezone specified, assume ${Intl.DateTimeFormat().resolvedOptions().timeZone}.
 3. Convert all times to 12-hour format with AM/PM.
-4. Ensure that the time format is strictly followed: "HH:MM AM/PM" or "HH AM/PM".
-5. List multiple timezone variants separately.
+4. Only use "range" time type for a single time range (e.g. "2:00 PM - 5:00 PM").
+5. Only use "multiple" time type when there are truly multiple distinct times.
+6. If time is unknown or not specified, return null or an empty string for the time value rather than guessing.
 
 For Instagram Posts:
 1. Use description/caption AND the accessibility caption for the event details.
@@ -486,19 +475,20 @@ For Instagram Posts:
 
 	private parseResponse(text: string, image: string | null) {
 		try {
-			const data = JSON.parse(text);
-			let dateValidation: DateValidationResult = this.invalidResult('No date data');
+			const data = JSON.parse(this.decodeAllEscapes(text));
+			this.cleanAllTextFields(data); // Clean all text fields
 
-			// Process all string fields to decode escape sequences
-			this.cleanAllTextFields(data);
+			// Validate and process date
+			const dateValidation = this.validateDateStructure(data.date);
 
-			// Unified date validation
-			if (data.date) {
-				dateValidation = this.validateDateStructure(data.date);
-			}
-
-			// Validate time structure if present
-			if (data.time) {
+			// Ensure time is properly structured
+			if (typeof data.time === 'string') {
+				// If it's a simple string and it's empty or just "TBD" or similar, set to "No specific time"
+				if (!data.time.trim() || /^(tbd|tba|none|unknown|not specified)$/i.test(data.time.trim())) {
+					data.time = 'No specific time';
+				}
+			} else if (data.time && typeof data.time === 'object') {
+				// Process structured time data
 				switch (data.time.type) {
 					case 'single':
 						if (!this.isValidTime(this.parseSingleTime(data.time.start))) {
@@ -507,22 +497,41 @@ For Instagram Posts:
 						}
 						break;
 					case 'range':
-						const startValid = this.isValidTime(this.parseSingleTime(data.time.start));
-						const endValid = this.isValidTime(this.parseSingleTime(data.time.end));
-						if (!startValid || !endValid) {
-							console.error('Invalid time range:', data.time);
+						// Validate start time
+						const startTimeValid = data.time.start && this.isValidTime(this.parseSingleTime(data.time.start));
+						// Validate end time
+						const endTimeValid = data.time.end && this.isValidTime(this.parseSingleTime(data.time.end));
+
+						// If neither time is valid, set to "No specific time"
+						if (!startTimeValid && !endTimeValid) {
 							data.time = 'No specific time';
 						}
 						break;
 					case 'multiple':
-						if (!data.time.times?.every((t: string) => this.isValidTime(this.parseSingleTime(t)))) {
-							console.error('Invalid multiple times:', data.time);
+						// Check if we have any valid times in the array
+						const validTimes = (data.time.times || [])
+							.filter((t: string) => t && this.isValidTime(this.parseSingleTime(t)));
+
+						// If no valid times, set to "No specific time"
+						if (!validTimes.length) {
 							data.time = 'No specific time';
+						} else if (validTimes.length === 1) {
+							// If only one valid time, convert to single format
+							data.time = {
+								type: 'single',
+								start: validTimes[0]
+							};
+						} else {
+							// Keep only valid times
+							data.time.times = validTimes;
 						}
 						break;
 					default:
 						data.time = 'No specific time';
 				}
+			} else {
+				// If time is missing or invalid, set to "No specific time"
+				data.time = 'No specific time';
 			}
 
 			// Add google maps link to location if available

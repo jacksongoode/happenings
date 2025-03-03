@@ -506,6 +506,13 @@ export class InstagramParser {
 			// Get media info for thumbnail
 			const mediaInfo = this.getMediaInfo(mediaData);
 
+			// Get image URL using our comprehensive extraction method
+			const imageUrl = this.extractImageUrl(cleanedData) ||
+				mediaInfo[0]?.url ||
+				mediaData.display_url ||
+				mediaData.image_versions2?.candidates?.[0]?.url ||
+				'';
+
 			return {
 				...basicDetails,
 				title: caption ? caption.substring(0, 80) : accessibilityCaption ? accessibilityCaption.substring(0, 80) : basicDetails.title,
@@ -514,12 +521,84 @@ export class InstagramParser {
 				media: mediaInfo,
 				hashtags: this.extractor.extractHashtags(caption || accessibilityCaption),
 				mentions: this.extractor.extractMentions(caption || accessibilityCaption),
-				image: mediaInfo[0]?.url || mediaData.display_url || mediaData.image_versions2?.candidates?.[0]?.url || '',
+				image: imageUrl,
 				user: this.getUserInfo(mediaData),
 			};
 		} catch (e) {
 			console.error('Error parsing Instagram data:', e);
 			return basicDetails;
+		}
+	}
+
+	private extractImageUrl(data: string | Record<string, any>): string | null {
+		try {
+			// If the input is a string, try to parse it as JSON
+			if (typeof data === 'string') {
+				try {
+					// Try parsing it as JSON first
+					const parsed = JSON.parse(data);
+					return this.extractImageUrl(parsed);
+				} catch {
+					// If it's not valid JSON, try extracting from HTML
+					// First check if we can extract JSON data from HTML
+					const extracted = this.extractJsonFromHtml(data);
+					if (extracted) {
+						return this.extractImageUrl(extracted);
+					}
+
+					// Last resort: regex match for Instagram CDN URLs
+					const imageMatch = data.match(/https:\/\/scontent[^"'\s]+/);
+					if (imageMatch) {
+						return imageMatch[0];
+					}
+
+					return null;
+				}
+			}
+
+			// Direct object path checks for different Instagram data structures
+			if (data.image) {
+				return data.image;
+			}
+
+			if (data.media && data.media.length > 0 && data.media[0].url) {
+				return data.media[0].url;
+			}
+
+			if (data.display_url) {
+				return data.display_url;
+			}
+
+			if (data.image_versions2?.candidates?.length > 0) {
+				return data.image_versions2.candidates[0].url;
+			}
+
+			// Extract from media data if available
+			const mediaData = this.extractMediaData(data);
+			if (mediaData) {
+				if (mediaData.display_url) {
+					return mediaData.display_url;
+				}
+
+				if (mediaData.image_versions2?.candidates?.length > 0) {
+					return mediaData.image_versions2.candidates[0].url;
+				}
+
+				// Get media information
+				const mediaInfo = this.getMediaInfo(mediaData);
+				if (mediaInfo.length > 0 && mediaInfo[0].url) {
+					return mediaInfo[0].url;
+				}
+			}
+
+			// Check og_data for image
+			if (data.og_data?.image) {
+				return data.og_data.image;
+			}
+
+			return null;
+		} catch (e) {
+			return null;
 		}
 	}
 
@@ -548,7 +627,7 @@ export class InstagramParser {
 
 			// Get media information and ensure we extract the image URL
 			const mediaInfo = this.getMediaInfo(mediaData);
-			const imageUrl = mediaData.display_url || mediaData.image_versions2?.candidates?.[0]?.url || mediaInfo[0]?.url || '';
+			const imageUrl = this.extractImageUrl(data) || mediaData.display_url || mediaData.image_versions2?.candidates?.[0]?.url || mediaInfo[0]?.url || '';
 
 			return JSON.stringify(
 				{
