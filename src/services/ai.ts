@@ -69,14 +69,13 @@ export class EventParserService {
 			const testDay = cleanDate.match(/\b\d{1,2}\b/);
 
 			if (testMonth && testDay) {
-				const testMonthIndex = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-					.indexOf(testMonth[0].substring(0, 3).toLowerCase());
+				const testMonthIndex = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(
+					testMonth[0].substring(0, 3).toLowerCase(),
+				);
 				const testDayNum = parseInt(testDay[0]);
 
 				const today = new Date();
-				const isDateInPast =
-					(testMonthIndex < today.getMonth()) ||
-					(testMonthIndex === today.getMonth() && testDayNum < today.getDate());
+				const isDateInPast = testMonthIndex < today.getMonth() || (testMonthIndex === today.getMonth() && testDayNum < today.getDate());
 
 				// If the date has already passed this year, assume next year
 				const yearToUse = isDateInPast ? currentYear + 1 : currentYear;
@@ -130,7 +129,7 @@ export class EventParserService {
 		// Format as YYYY-MM-DD
 		return {
 			isValid: true,
-			formattedDate: format(date, 'yyyy-MM-dd')
+			formattedDate: format(date, 'yyyy-MM-dd'),
 		};
 	}
 
@@ -313,13 +312,50 @@ export class EventParserService {
 			} else if (parser instanceof InstagramParser) {
 				const preProcessed = parser.parse(initialContent);
 				contentForAI = parser.formatForAI(initialContent);
-				image = preProcessed?.image || null;
+
+				// Try to get image directly from JSON content if it's available
+				let instagramData = null;
+				try {
+					// If contentForAI is JSON, parse it to extract the image URL
+					instagramData = JSON.parse(contentForAI);
+					image = instagramData.image || null;
+
+					// If image is still null but media array exists with URLs, use the first one
+					if (!image && instagramData.media && instagramData.media.length > 0) {
+						image = instagramData.media[0].url || null;
+					}
+				} catch (e) {
+					// If contentForAI is not valid JSON, use the preProcessed image
+					image = preProcessed?.image || null;
+
+					// If we still don't have an image, try a direct regex extract from the raw content
+					if (!image && typeof initialContent === 'string') {
+						try {
+							// Try parsing it if it's JSON
+							const rawData = typeof initialContent === 'string' ? JSON.parse(initialContent) : initialContent;
+							if (rawData.image) {
+								image = rawData.image;
+							} else if (rawData.media && rawData.media[0] && rawData.media[0].url) {
+								image = rawData.media[0].url;
+							}
+						} catch (jsonError) {
+							// Last resort: regex match for image URLs
+							const imageMatch = initialContent.match(/https:\/\/scontent[^"'\s]+/);
+							if (imageMatch) {
+								image = imageMatch[0];
+							}
+						}
+					}
+				}
+
+				// If we have image URL from Instagram, make sure to use a proxy if needed
+				if (image && image.startsWith('https://scontent-')) {
+					// Using Instagram CDN image
+				}
 			} else {
 				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
 				image = null;
-				image;
 			}
-
 
 			console.log('Content prepared for AI analysis:', contentForAI.length, 'characters');
 			console.log(contentForAI);
@@ -337,7 +373,7 @@ export class EventParserService {
 					messages: [
 						{
 							role: 'system',
-							content: `You are a precise event detail extractor. Extract event information and return it in this exact JSON structure:
+							content: `You are a precise event detail extractor. Extract event information for each field, format each, and return it in this exact JSON structure:
 
 {
   "title": string, // Clear, short, and comprehensive title of the event as a whole - avoid being too specific
@@ -354,11 +390,12 @@ export class EventParserService {
     "end"?: string, // Same format as start
     "times"?: string[] // Array of times
   },
-  "location": string, // Physical venue and address
+  "location": string, // Formatted physical address, venue or digital location/link
   "description": string, // Brief event description, make sure it is well formatted and brief
   "accessibility_caption": string, // For image descriptions, especially from social media posts
   "price": string, // Price information including any fees
-  "organizer": string // Event host/organization
+  "organizer": string, // Event host/organization
+  "image": string // If a URL to an image for the event is present in the content, include it here
 }
 
 Important Date Rules:
@@ -378,6 +415,7 @@ Time Handling Rules:
 
 For Instagram Posts:
 1. Use description/caption AND the accessibility caption for the event details.
+2. If the content includes an "image" field, or a media array with image URLs, include the first image URL in the "image" field of your response.
 `,
 						},
 						{
@@ -495,6 +533,25 @@ For Instagram Posts:
 			const description = data.description || 'No description available';
 			const accessibilityCaption = data.accessibility_caption || '';
 
+			// Always use the image URL from the parser if available, otherwise try to find from original data
+			let imageUrl = image;
+
+			// If we don't have an image URL yet, try to find one from original data
+			if (!imageUrl) {
+				// Check if this might be Instagram data with a nested media object
+				const originalText = text.replace(/\\"/g, '"'); // Fix potential escaping issues
+				const mediaMatch = originalText.match(/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/);
+				if (mediaMatch && mediaMatch[1]) {
+					imageUrl = mediaMatch[1];
+				}
+
+				// Check for direct image property
+				const imageMatch = originalText.match(/"image":\s*"([^"]*)"/);
+				if (!imageUrl && imageMatch && imageMatch[1]) {
+					imageUrl = imageMatch[1];
+				}
+			}
+
 			return {
 				title: data.title || 'Untitled Event',
 				date: dateValidation.formattedDate || 'Date TBD',
@@ -502,11 +559,11 @@ For Instagram Posts:
 				location,
 				mapLink,
 				description: description,
-				accessibility_caption: accessibilityCaption, // Explicitly include accessibility_caption
+				accessibility_caption: accessibilityCaption,
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
 				dateValidation,
-				image: image || data.image || null,
+				image: imageUrl,
 			};
 		} catch {
 			return {
@@ -516,7 +573,7 @@ For Instagram Posts:
 					formattedDate: null,
 					reason: 'Failed to parse date structure',
 				},
-				image: null,
+				image: image || null, // Preserve the image URL even in error case
 			};
 		}
 	}
@@ -587,7 +644,7 @@ For Instagram Posts:
 		return this.decodeAllEscapes(text);
 	}
 
-	private getFallback() {
+	private getFallback(image: string | null = null) {
 		return {
 			title: 'Unable to Parse Event',
 			date: 'Date TBD',
@@ -596,7 +653,7 @@ For Instagram Posts:
 			description: 'No description available',
 			price: 'Price not specified',
 			organizer: 'Organizer not specified',
-			image: null,
+			image: image || null,
 			accessibility_caption: '',
 		};
 	}
