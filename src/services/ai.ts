@@ -1,7 +1,22 @@
-import { parse, isValid, format } from 'date-fns';
-import { ParserRegistry } from './parsers';
-import { InstagramParser } from './parsers/instagram';
+import { KVNamespace } from '@cloudflare/workers-types';
 import { decode } from 'html-entities';
+import { InstagramParser } from './parsers/instagram';
+import dayjs from 'dayjs';
+import customParseFormat from 'dayjs/plugin/customParseFormat';
+import localizedFormat from 'dayjs/plugin/localizedFormat';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import isToday from 'dayjs/plugin/isToday';
+import isBetween from 'dayjs/plugin/isBetween';
+import { ParserRegistry } from './parsers';
+
+// Initialize Day.js plugins
+dayjs.extend(customParseFormat);
+dayjs.extend(localizedFormat);
+dayjs.extend(utc);
+dayjs.extend(timezone);
+dayjs.extend(isToday);
+dayjs.extend(isBetween);
 
 export interface DateInfo {
 	type: 'single' | 'range' | 'series';
@@ -33,103 +48,41 @@ export class EventParserService {
 		}
 	}
 
-	private readonly DATE_FORMATS = ['yyyy-MM-dd', 'MMM d yyyy', 'MMMM d yyyy', 'd MMM yyyy', 'd MMMM yyyy', 'MM/dd/yyyy'];
-
-	private readonly TIME_REGEX = /^(\d{1,2})(?::(\d{2}))?\s*([AP]M?)\b\s*([A-Z]{2,5})?$/i;
-
 	private invalidResult(reason: string): DateValidationResult {
-		return { isValid: false, formattedDate: null, reason };
+		return {
+			isValid: false,
+			formattedDate: null,
+			reason,
+		};
 	}
 
-	// Simplified date parser that handles various formats and provides validation
-	private parseSingleDate(dateStr: string): DateValidationResult {
-		if (!dateStr) return this.invalidResult('No date provided');
-
-		// Clean the input
-		const cleanDate = dateStr.replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
-
-		let parsedDate: Date | null = null;
-
-		// Try parsing ISO format first (YYYY-MM-DD)
-		if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
-			parsedDate = parse(cleanDate, 'yyyy-MM-dd', new Date());
-			if (isValid(parsedDate)) {
-				return this.validateDateRange(parsedDate);
-			}
-		}
-
-		// Handle dates that might be missing the year
-		const currentYear = new Date().getFullYear();
-		let dateWithYear = cleanDate;
-
-		// If no year is in the string, add current year
-		if (!cleanDate.match(/\b\d{4}\b/)) {
-			// Use current year if date is in the future, next year if it's in the past
-			const testMonth = cleanDate.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*\b/i);
-			const testDay = cleanDate.match(/\b\d{1,2}\b/);
-
-			if (testMonth && testDay) {
-				const testMonthIndex = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(
-					testMonth[0].substring(0, 3).toLowerCase(),
-				);
-				const testDayNum = parseInt(testDay[0]);
-
-				const today = new Date();
-				const isDateInPast = testMonthIndex < today.getMonth() || (testMonthIndex === today.getMonth() && testDayNum < today.getDate());
-
-				// If the date has already passed this year, assume next year
-				const yearToUse = isDateInPast ? currentYear + 1 : currentYear;
-				dateWithYear = `${cleanDate} ${yearToUse}`;
-			} else {
-				dateWithYear = `${cleanDate} ${currentYear}`;
-			}
-		}
-
-		// Try all supported formats
-		for (const format of this.DATE_FORMATS) {
-			try {
-				parsedDate = parse(dateWithYear, format, new Date());
-				if (isValid(parsedDate)) {
-					return this.validateDateRange(parsedDate);
-				}
-			} catch {
-				// Continue to the next format
-			}
-		}
-
-		return this.invalidResult('Unrecognized date format');
-	}
-
-	// Simplified validation that checks if date is within reasonable range
+	// Methods begin with validateDateRange
 	private validateDateRange(date: Date): DateValidationResult {
-		if (!isValid(date)) {
-			return this.invalidResult('Invalid date');
+		// Using Day.js for date range validation
+		const dateObj = dayjs(date);
+		const today = dayjs();
+		const oneYearAhead = today.add(1, 'year');
+
+		// Check if date is between today and 1 year from now
+		if (dateObj.isBefore(today, 'day')) {
+			return {
+				isValid: false,
+				formattedDate: null,
+				reason: 'Date is in the past',
+			};
 		}
 
-		const now = new Date();
-		const oneYearAgo = new Date(now);
-		oneYearAgo.setFullYear(now.getFullYear() - 1);
-
-		const oneYearFromNow = new Date(now);
-		oneYearFromNow.setFullYear(now.getFullYear() + 1);
-
-		// Normalize to midnight for comparison
-		const normalizedDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-		const normalizedPast = new Date(oneYearAgo.getFullYear(), oneYearAgo.getMonth(), oneYearAgo.getDate());
-		const normalizedFuture = new Date(oneYearFromNow.getFullYear(), oneYearFromNow.getMonth(), oneYearFromNow.getDate());
-
-		if (normalizedDate < normalizedPast) {
-			return this.invalidResult(`Date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the past`);
+		if (dateObj.isAfter(oneYearAhead, 'day')) {
+			return {
+				isValid: false,
+				formattedDate: null,
+				reason: 'Date is too far in the future',
+			};
 		}
 
-		if (normalizedDate > normalizedFuture) {
-			return this.invalidResult(`Date (${format(date, 'MMM d, yyyy')}) is more than 1 year in the future`);
-		}
-
-		// Format as YYYY-MM-DD
 		return {
 			isValid: true,
-			formattedDate: format(date, 'yyyy-MM-dd'),
+			formattedDate: dateObj.format('YYYY-MM-DD'),
 		};
 	}
 
@@ -137,22 +90,59 @@ export class EventParserService {
 		if (!dateInfo) return null;
 
 		try {
-			// Handle string format
+			// Handle string format (backward compatibility)
 			if (typeof dateInfo === 'string') {
-				return this.parseSingleDate(dateInfo).formattedDate;
+				// Try parsing with common date formats using Day.js
+				const formats = ['YYYY-MM-DD', 'MMM D YYYY', 'MMMM D YYYY', 'D MMM YYYY', 'D MMMM YYYY', 'MM/DD/YYYY'];
+				for (const format of formats) {
+					const parsed = dayjs(dateInfo, format);
+					if (parsed.isValid()) {
+						// Validate parsed date is within acceptable range
+						const validationResult = this.validateDateRange(parsed.toDate());
+						if (validationResult.isValid) {
+							return validationResult.formattedDate;
+						}
+					}
+				}
+				return null;
 			}
 
-			// Handle structured format
+			// Handle structured date format
 			switch (dateInfo.type) {
 				case 'single':
-					return this.parseSingleDate(dateInfo.start).formattedDate;
-				case 'range':
-					return this.parseSingleDate(dateInfo.start).formattedDate;
-				case 'series':
-					if (dateInfo.dates && dateInfo.dates.length > 0) {
-						return this.parseSingleDate(dateInfo.dates[0]).formattedDate;
+					const parsed = dayjs(dateInfo.start);
+					if (parsed.isValid()) {
+						const validationResult = this.validateDateRange(parsed.toDate());
+						return validationResult.isValid ? validationResult.formattedDate : null;
 					}
-					return this.parseSingleDate(dateInfo.start).formattedDate;
+					return null;
+
+				case 'range':
+					// For a date range, we use the start date
+					if (!dateInfo.start) return null;
+
+					const startDate = dayjs(dateInfo.start);
+					if (!startDate.isValid()) return null;
+
+					const startValidation = this.validateDateRange(startDate.toDate());
+					return startValidation.isValid ? startValidation.formattedDate : null;
+
+				case 'series':
+					// For a series, use the first upcoming date
+					if (!dateInfo.dates || !dateInfo.dates.length) return null;
+
+					// Find the first valid date in the series
+					for (const dateStr of dateInfo.dates) {
+						const seriesDate = dayjs(dateStr);
+						if (seriesDate.isValid()) {
+							const validation = this.validateDateRange(seriesDate.toDate());
+							if (validation.isValid) {
+								return validation.formattedDate;
+							}
+						}
+					}
+					return null;
+
 				default:
 					return null;
 			}
@@ -162,65 +152,78 @@ export class EventParserService {
 		}
 	}
 
+	/**
+	 * Parse time information into a readable string format
+	 * Handles single times, ranges, and multiple times
+	 */
 	private parseTime(timeInfo: TimeInfo | string): string {
 		// If there's no time info at all, return a simple message
 		if (!timeInfo) return 'No specific time';
 
 		try {
-			// Handle string format for backward compatibility
+			// Handle string format (basic time, range, or comma-separated list)
 			if (typeof timeInfo === 'string') {
-				// If the string is empty or just whitespace, return a simple message
 				if (!timeInfo.trim()) return 'No specific time';
-				return this.parseSingleTime(timeInfo);
+
+				// Check if this is a comma-separated list of times
+				if (timeInfo.includes(',')) {
+					const times = timeInfo
+						.split(',')
+						.map((t) => t.trim())
+						.filter((t) => t)
+						.map((t) => this.formatTimeString(t))
+						.filter((t) => t !== 'No specific time');
+
+					return times.length ? times.join(', ') : 'No specific time';
+				}
+
+				// Not a list, so it's either a single time or a range
+				return this.formatTimeString(timeInfo);
 			}
 
 			// Handle structured time format
 			switch (timeInfo.type) {
 				case 'single':
-					return this.parseSingleTime(timeInfo.start);
+					return this.formatTimeString(timeInfo.start);
+
 				case 'range':
-					// For a multi-day event, we want to show both day's time ranges
-					// If both start and end time are missing or empty, just return a simple message
+					// If no times provided, return default message
 					if ((!timeInfo.start || !timeInfo.start.trim()) && (!timeInfo.end || !timeInfo.end.trim())) {
 						return 'No specific time';
 					}
 
-					const firstDayTime = this.parseSingleTime(timeInfo.start);
-					// If there's no end time or it's the same as start, just return the start time
+					// Format start time
+					const start = timeInfo.start ? this.formatTimeString(timeInfo.start) : null;
+
+					// If no end time or same as start, just return start time
 					if (!timeInfo.end || !timeInfo.end.trim() || timeInfo.end === timeInfo.start) {
-						return firstDayTime;
+						return start || 'No specific time';
 					}
 
-					// If we have different times for different days, show both
-					const secondDayTime = this.parseSingleTime(timeInfo.end);
+					// Format end time
+					const end = this.formatTimeString(timeInfo.end);
 
-					// If both times resolve to "No specific time", just return one instance
-					if (firstDayTime === 'No specific time' && secondDayTime === 'No specific time') {
+					// If both times invalid, return default message
+					if ((start === 'No specific time' || !start) && (end === 'No specific time' || !end)) {
 						return 'No specific time';
 					}
 
-					// If the first day's time is "No specific time", just return the second day's time
-					if (firstDayTime === 'No specific time') return secondDayTime;
-					// If the second day's time is "No specific time", just return the first day's time
-					if (secondDayTime === 'No specific time') return firstDayTime;
+					// If one time is invalid, return the valid one
+					if (start === 'No specific time' || !start) return end;
+					if (end === 'No specific time' || !end) return start;
 
-					// Otherwise, return both times with a separator
-					return `Day 1: ${firstDayTime} / Day 2: ${secondDayTime}`;
+					// Both times valid, return formatted range
+					return `${start} - ${end}`;
+
 				case 'multiple':
-					// Filter out any times that are empty, just whitespace, or resolve to "No specific time"
+					// Format and filter all valid times
 					const validTimes = (timeInfo.times || [])
-						.filter(t => t && t.trim())
-						.map(t => this.parseSingleTime(t))
-						.filter(t => t !== 'No specific time');
+						.filter((t) => t && t.trim())
+						.map((t) => this.formatTimeString(t))
+						.filter((t) => t !== 'No specific time');
 
-					// If no valid times left, return a simple message
-					if (!validTimes.length) return 'No specific time';
+					return validTimes.length ? (validTimes.length === 1 ? validTimes[0] : validTimes.join(', ')) : 'No specific time';
 
-					// If only one time left, return it directly without array formatting
-					if (validTimes.length === 1) return validTimes[0];
-
-					// Otherwise, join the valid times
-					return validTimes.join(', ');
 				default:
 					return 'No specific time';
 			}
@@ -230,39 +233,43 @@ export class EventParserService {
 		}
 	}
 
-	// Simplified time parser
-	private parseSingleTime(timeStr: string): string {
+	/**
+	 * Format a time string into a standardized format
+	 * Handles single times and time ranges
+	 */
+	private formatTimeString(timeStr: string): string {
 		if (!timeStr || !timeStr.trim()) return 'No specific time';
 
-		// Check if we have a time range within a single field (e.g., "10am - 3pm PST")
-		const rangeMatch = timeStr.match(/(\d{1,2})(?::(\d{2}))?\s*([ap]m?)\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([ap]m?)\s*([A-Z]{2,5})?/i);
-
-		if (rangeMatch) {
-			// Process the start time
-			const startHour = rangeMatch[1].padStart(2, '0');
-			const startMinutes = (rangeMatch[2] || '00').padEnd(2, '0');
-			const startPeriod = rangeMatch[3].toUpperCase().replace('A', 'AM').replace('P', 'PM');
-
-			// Process the end time
-			const endHour = rangeMatch[4].padStart(2, '0');
-			const endMinutes = (rangeMatch[5] || '00').padEnd(2, '0');
-			const endPeriod = rangeMatch[6].toUpperCase().replace('A', 'AM').replace('P', 'PM');
-
-			// Include timezone if available
-			const timezone = rangeMatch[7] ? ` ${rangeMatch[7]}` : '';
-
-			return `${startHour}:${startMinutes} ${startPeriod} - ${endHour}:${endMinutes} ${endPeriod}${timezone}`;
+		// Extract timezone if present (to reapply later)
+		let timezone = '';
+		const timezoneMatch = timeStr.match(/\b([A-Z]{2,5})\b/);
+		if (timezoneMatch) {
+			timezone = ` ${timezoneMatch[1]}`;
 		}
 
-		// Handle single time (original logic)
-		const match = timeStr.replace(/\./g, '').match(this.TIME_REGEX);
-		if (!match) return 'No specific time';
+		// Clean up the time string
+		const cleaned = timeStr.replace(/\./g, '').trim();
 
-		const [_, hour, minutes = '00', period] = match;
-		const formattedHour = hour.padStart(2, '0');
-		const formattedMinutes = minutes.padEnd(2, '0');
+		try {
+			// Remove timezone and normalize AM/PM for parsing
+			let withoutTimezone = cleaned.replace(/\b[A-Z]{2,5}\b/g, '').trim();
 
-		return `${formattedHour}:${formattedMinutes} ${period.toUpperCase()}`;
+			// Replace any occurrence of AM PM with just one (to avoid duplication)
+			withoutTimezone = withoutTimezone
+				.replace(/(\d+):?(\d+)?\s*([aApP])[mM]?\s*([aApP])[mM]?/g, '$1:$2 $3M')
+				.replace(/(\d+):?(\d+)?\s*([aApP])[mM]?/g, '$1:$2 $3M');
+
+			// Try to parse with Day.js
+			const timeParsed = dayjs(withoutTimezone, ['h:mm a', 'h:mm A', 'hh:mm a', 'hh:mm A', 'h a', 'h A', 'ha', 'hA', 'HH:mm']);
+
+			if (timeParsed.isValid()) {
+				return timeParsed.format('hh:mm A') + timezone;
+			}
+		} catch (e) {
+			// Parsing failed
+		}
+
+		return 'No specific time' + timezone;
 	}
 
 	async parseEventDetails(url: string) {
@@ -491,16 +498,16 @@ For Instagram Posts:
 				// Process structured time data
 				switch (data.time.type) {
 					case 'single':
-						if (!this.isValidTime(this.parseSingleTime(data.time.start))) {
+						if (!this.isValidTime(data.time.start)) {
 							console.error('Invalid single time:', data.time);
 							data.time = 'No specific time';
 						}
 						break;
 					case 'range':
 						// Validate start time
-						const startTimeValid = data.time.start && this.isValidTime(this.parseSingleTime(data.time.start));
+						const startTimeValid = data.time.start && this.isValidTime(data.time.start);
 						// Validate end time
-						const endTimeValid = data.time.end && this.isValidTime(this.parseSingleTime(data.time.end));
+						const endTimeValid = data.time.end && this.isValidTime(data.time.end);
 
 						// If neither time is valid, set to "No specific time"
 						if (!startTimeValid && !endTimeValid) {
@@ -509,8 +516,7 @@ For Instagram Posts:
 						break;
 					case 'multiple':
 						// Check if we have any valid times in the array
-						const validTimes = (data.time.times || [])
-							.filter((t: string) => t && this.isValidTime(this.parseSingleTime(t)));
+						const validTimes = (data.time.times || []).filter((t: string) => t && this.isValidTime(t));
 
 						// If no valid times, set to "No specific time"
 						if (!validTimes.length) {
@@ -519,7 +525,7 @@ For Instagram Posts:
 							// If only one valid time, convert to single format
 							data.time = {
 								type: 'single',
-								start: validTimes[0]
+								start: validTimes[0],
 							};
 						} else {
 							// Keep only valid times
@@ -668,28 +674,69 @@ For Instagram Posts:
 	}
 
 	private validateDateStructure(dateData: any): DateValidationResult {
-		if (!dateData) return this.invalidResult('No date data');
-
-		try {
-			return this.parseSingleDate(dateData.start);
-		} catch (e) {
-			return this.invalidResult('Date parsing error');
+		// If we have a simple string, parse it directly
+		if (typeof dateData === 'string') {
+			// Try to parse the date string with Day.js
+			const parsedDate = dayjs(dateData);
+			if (parsedDate.isValid()) {
+				return this.validateDateRange(parsedDate.toDate());
+			}
+			return this.invalidResult('Invalid date format');
 		}
+
+		// Handle structured date format
+		if (dateData && typeof dateData === 'object') {
+			// Make sure we have a start date
+			if (!dateData.start) {
+				return this.invalidResult('Missing start date');
+			}
+
+			try {
+				// Parse the start date
+				const startDate = dayjs(dateData.start);
+				if (!startDate.isValid()) {
+					return this.invalidResult('Invalid start date');
+				}
+
+				return this.validateDateRange(startDate.toDate());
+			} catch (e) {
+				return this.invalidResult('Date parsing error');
+			}
+		}
+
+		return this.invalidResult('Invalid date structure');
 	}
 
-	// Strict time validation
+	/**
+	 * Determines if a time string is valid
+	 */
 	private isValidTime(timeStr: string): boolean {
-		if (timeStr === 'No specific time') return true;
+		if (!timeStr || timeStr === 'No specific time') return false;
 
-		// Check for standard time format
-		if (/^\d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr)) return true;
+		// Try to parse the time string with Day.js
+		try {
+			// For range format
+			if (timeStr.includes('-')) {
+				const parts = timeStr.split('-').map((p) => p.trim());
+				return parts.some((part) => {
+					// Remove timezone if present
+					const withoutTimezone = part.replace(/\b[A-Z]{2,5}\b/g, '').trim();
+					return dayjs(withoutTimezone, ['h:mm A', 'hh:mm A', 'h:mm a', 'hh:mm a', 'h A', 'hh A', 'h a', 'hh a', 'HH:mm']).isValid();
+				});
+			}
 
-		// Check for time range format
-		if (/^\d{2}:\d{2} [AP]M - \d{2}:\d{2} [AP]M(?: [A-Z]{2,5})?$/.test(timeStr)) return true;
+			// For comma-separated list
+			if (timeStr.includes(',')) {
+				const parts = timeStr.split(',').map((p) => p.trim());
+				return parts.some((part) => this.isValidTime(part));
+			}
 
-		// Check for multiple day format
-		if (/^Day \d+: .+ \/ Day \d+: .+$/.test(timeStr)) return true;
-
-		return false;
+			// For simple time
+			// Remove timezone if present
+			const withoutTimezone = timeStr.replace(/\b[A-Z]{2,5}\b/g, '').trim();
+			return dayjs(withoutTimezone, ['h:mm A', 'hh:mm A', 'h:mm a', 'hh:mm a', 'h A', 'hh A', 'h a', 'hh a', 'HH:mm']).isValid();
+		} catch (e) {
+			return false;
+		}
 	}
 }
