@@ -24,7 +24,7 @@ export default {
 		const router = createApiRouter(env);
 
 		// Try to handle the request with the router
-		const response = await router.handle(request);
+		const response = await router.handle(request, env);
 		if (response) return response;
 
 		// Fall back to static assets
