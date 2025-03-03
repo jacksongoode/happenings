@@ -101,8 +101,26 @@ const API = {
 };
 
 function createLocalDate(dateStr) {
-	const [year, month, day] = dateStr.split('-').map(Number);
-	return new Date(year, month - 1, day); // Create date in local timezone
+	// Handle formatted dates like "Sat, May 17, 2025"
+	if (dateStr && dateStr.includes(',')) {
+		// Try to parse using Date constructor
+		const parsed = new Date(dateStr);
+		if (!isNaN(parsed.getTime())) {
+			return parsed;
+		}
+	}
+
+	// Handle ISO format dates like "2025-05-17"
+	if (dateStr && dateStr.includes('-') && dateStr.split('-').length === 3) {
+		const [year, month, day] = dateStr.split('-').map(Number);
+		if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
+			return new Date(year, month - 1, day);
+		}
+	}
+
+	// Return a far-future date for "Date TBD" or invalid dates
+	// This ensures they appear at the end of sorted lists
+	return new Date(9999, 11, 31);
 }
 
 const UI = {
@@ -389,8 +407,16 @@ const UI = {
 
 		// Sort dated entries by date
 		datedEntries.sort((a, b) => {
+			if (!a.details.date || a.details.date === 'Date TBD') return 1;
+			if (!b.details.date || b.details.date === 'Date TBD') return -1;
+
 			const dateA = createLocalDate(a.details.date);
 			const dateB = createLocalDate(b.details.date);
+
+			// If either date is invalid, push it to the end
+			if (isNaN(dateA.getTime())) return 1;
+			if (isNaN(dateB.getTime())) return -1;
+
 			return dateA - dateB;
 		});
 
@@ -404,7 +430,17 @@ const UI = {
 			let currentGroup = null;
 
 			entries.forEach((entry) => {
+				// Skip entries with invalid dates
+				if (!entry.details.date || entry.details.date === 'Date TBD') {
+					return;
+				}
+
 				const eventDate = createLocalDate(entry.details.date);
+				// Skip entries if date couldn't be parsed
+				if (isNaN(eventDate.getTime())) {
+					return;
+				}
+
 				const dateStr = eventDate.toDateString();
 
 				if (dateStr !== currentDate) {
