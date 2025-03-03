@@ -4,7 +4,7 @@
 	"private": true,
 	"scripts": {
 		"deploy": "wrangler deploy",
-		"dev": "bun run dev:css & wrangler dev",
+		"dev": "concurrently \"bun run dev:css\" \"wrangler dev\"",
 		"dev:css": "bunx @tailwindcss/cli -i ./src/input.css -o ./public/output.css --watch",
 		"start": "wrangler dev",
 		"test": "vitest",
@@ -14,6 +14,7 @@
 	"devDependencies": {
 		"@cloudflare/vitest-pool-workers": "^0.6.16",
 		"@cloudflare/workers-types": "^4.20250224.0",
+		"concurrently": "^9.1.2",
 		"tailwindcss": "^4.0.9",
 		"typescript": "^5.8.2",
 		"vitest": "~2.1.9",
