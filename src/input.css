@@ -1,22 +1,29 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+/* Configure dark mode to use the .dark class */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Custom animation keyframes for modal */
+@keyframes modalIn {
+	from {
+		opacity: 0;
+		transform: translateY(-10px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
 
 @layer components {
-	/* Essential loading state */
-	.loading-placeholder {
-		@apply bg-current opacity-[0.08] rounded-md h-[0.9em] my-[0.2em] min-w-[100px] animate-pulse;
-	}
-
-	/* Standard dialog */
+	/* Dialog components */
 	dialog {
 		@apply fixed inset-0 grid place-items-center bg-transparent border-0 outline-none m-0 p-0;
-		opacity: 0;
-		transition: opacity 0.2s ease-out;
+		@apply opacity-0 transition-[opacity] duration-200 ease-out;
 	}
 
 	dialog[open] {
-		opacity: 1;
+		@apply opacity-100;
 		animation: modalIn 0.2s ease-out;
 	}
 
@@ -28,51 +35,45 @@
 		@apply hidden;
 	}
 
-	/* Image dialog specific */
+	/* Image dialog */
 	.image-dialog {
 		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 grid place-items-center;
-		width: clamp(280px, 95vw, 900px);
-		height: clamp(280px, 95vh, 700px);
+		@apply w-[clamp(280px,95vw,900px)] h-[clamp(280px,95vh,700px)];
 	}
 
 	.image-dialog img {
-		@apply object-contain rounded-lg bg-white dark:bg-neutral-800;
-		max-width: 100%;
-		max-height: 100%;
-		width: auto;
-		height: auto;
-		transition: opacity 0.3s ease-out;
+		@apply object-contain bg-white dark:bg-neutral-800 rounded-lg;
+		@apply max-w-full max-h-full transition-opacity duration-300 ease-out;
 	}
 
-	/* Responsive adjustments for different screen sizes */
+	/* Responsive adjustments */
 	@media (max-width: 640px) {
 		.image-dialog {
-			width: 95vw;
-			height: 80vh;
+			@apply w-[95vw] h-[80vh];
 		}
 	}
 
 	@media (min-width: 641px) and (max-width: 1024px) {
 		.image-dialog {
-			width: clamp(400px, 90vw, 800px);
-			height: clamp(400px, 85vh, 800px);
+			@apply w-[clamp(400px,90vw,800px)] h-[clamp(400px,85vh,800px)];
 		}
 	}
 
-	/* Loading state for image dialog */
+	/* Loading states */
 	.image-dialog.loading::after {
 		content: '';
-		@apply absolute w-10 h-10 rounded-full border-4 border-neutral-200 dark:border-neutral-700 border-t-neutral-500 dark:border-t-neutral-300 animate-spin;
-		z-index: 10;
+		@apply absolute w-10 h-10 border-4 border-neutral-200 dark:border-neutral-700;
+		@apply border-t-neutral-500 dark:border-t-neutral-300 rounded-full z-10 animate-spin;
 	}
 
-	/* Info dialog specific */
+	/* Info dialog */
 	#infoDialog {
-		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[90vw] w-[320px] bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700;
+		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[90vw] w-[320px];
+		@apply bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700;
 	}
 
 	#infoDialog h2 {
-		@apply text-xl font-medium px-6 pt-6 mb-4 text-neutral-900 dark:text-white;
+		@apply px-6 pt-6 mb-4 text-xl font-medium text-neutral-900 dark:text-white;
 	}
 
 	#infoDialog div {
@@ -88,7 +89,7 @@
 	}
 }
 
-/* Status bar notifications */
+/* Status bar */
 #statusBar {
 	@apply transform translate-y-4 opacity-0 transition-all duration-200 ease-out backdrop-blur-sm;
 	@apply bg-black/90 dark:bg-white/90 text-white dark:text-black;
