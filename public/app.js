@@ -3,19 +3,18 @@ import { API } from './api.js';
 import { UI } from './ui.js';
 
 function initTheme() {
-	const themeToggle = document.getElementById('themeToggle');
-	if (!themeToggle) return;
+	const toggle = document.getElementById('themeToggle');
+	if (!toggle) return;
 
+	// Update theme and save preference
 	const updateTheme = (isDark) => {
 		document.documentElement.classList.toggle('dark', isDark);
-		themeToggle.textContent = isDark ? '☀️' : '🌙';
+		toggle.textContent = isDark ? '☀️' : '🌙';
 		localStorage.theme = isDark ? 'dark' : 'light';
 	};
 
-	themeToggle.addEventListener('click', () => {
-		const isDark = !document.documentElement.classList.contains('dark');
-		updateTheme(isDark);
-	});
+	// Toggle theme on click
+	toggle.addEventListener('click', () => updateTheme(!document.documentElement.classList.contains('dark')));
 
 	// Set initial state
 	updateTheme(document.documentElement.classList.contains('dark'));
