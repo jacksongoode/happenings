@@ -3,7 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"scripts": {
-		"deploy": "wrangler deploy",
+		"deploy": "bun run build && bun run bundle && wrangler deploy",
 		"dev": "concurrently \"bun run dev:css\" \"bun run watch:bundle\" \"wrangler dev\"",
 		"dev:css": "bunx @tailwindcss/cli -i ./src/input.css -o ./public/output.css --watch",
 		"start": "wrangler dev",

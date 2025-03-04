@@ -88,12 +88,6 @@
 	}
 }
 
-@import 'tailwindcss';
-
-@custom-variant dark (&:is(.dark *));
-
-/* Remove redundant theme and keyframes definitions as they're already in tailwind.config.js */
-
 /* Status bar notifications */
 #statusBar {
 	@apply transform translate-y-4 opacity-0 transition-all duration-200 ease-out backdrop-blur-sm;

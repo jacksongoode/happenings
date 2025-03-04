@@ -6,9 +6,15 @@
 		<title>Happenings</title>
 		<!-- Prevent flash with minimal inline script -->
 		<script>
-			if (localStorage.theme === 'dark' || (!localStorage.theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-				document.documentElement.classList.add('dark');
-			}
+			(function () {
+				// Check stored preference first
+				const storedTheme = localStorage.getItem('theme');
+				if (storedTheme === 'dark' || (!storedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+					document.documentElement.classList.add('dark');
+				} else {
+					document.documentElement.classList.remove('dark');
+				}
+			})();
 		</script>
 		<!-- Critical theme CSS -->
 		<style>
@@ -27,11 +33,11 @@
 		/>
 		<!-- Add import map to map 'normalize-url' to the CDN self-hosted version -->
 		<script type="importmap">
-		{
-		  "imports": {
-			"normalize-url": "/vendor/normalize-url/index.js"
-		  }
-		}
+			{
+				"imports": {
+					"normalize-url": "/vendor/normalize-url/index.js"
+				}
+			}
 		</script>
 	</head>
 	<body class="min-h-screen bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased">
