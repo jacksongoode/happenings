@@ -4,12 +4,14 @@
 	"private": true,
 	"scripts": {
 		"deploy": "wrangler deploy",
-		"dev": "concurrently \"bun run dev:css\" \"wrangler dev\"",
+		"dev": "concurrently \"bun run dev:css\" \"bun run watch:bundle\" \"wrangler dev\"",
 		"dev:css": "bunx @tailwindcss/cli -i ./src/input.css -o ./public/output.css --watch",
 		"start": "wrangler dev",
 		"test": "vitest",
 		"cf-typegen": "wrangler types",
-		"build": "bunx @tailwindcss/cli -i ./src/input.css -o ./public/output.css --minify"
+		"build": "bunx @tailwindcss/cli -i ./src/input.css -o ./public/output.css --minify",
+		"bundle": "bun build public/app.js --bundle --outfile=public/bundle.js --format=esm",
+		"watch:bundle": "bun build public/app.js --watch --bundle --outfile=public/bundle.js --format=esm"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-pool-workers": "^0.6.16",

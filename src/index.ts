@@ -12,6 +12,7 @@
  */
 
 import { createApiRouter } from './api';
+import normalizeUrl from 'normalize-url';
 
 export interface Env {
 	HAPPENINGS: KVNamespace;
@@ -29,5 +30,5 @@ export default {
 
 		// Fall back to static assets
 		return env.ASSETS.fetch(request);
-	}
+	},
 } satisfies ExportedHandler<Env>;

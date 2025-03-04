@@ -4,17 +4,14 @@ compatibility_date = "2024-01-01"
 
 # KV namespace binding
 kv_namespaces = [
-  { binding = "HAPPENINGS", id = "worker-HAPPENINGS" }
+  { binding = "HAPPENINGS", id = "happenings-kv" }
 ]
 
-# Assets binding
-assets = {
-  browser_TTL = 60
-}
-
-# Keep any other existing configuration...
+[site]
+bucket = "./public"
+entry-point = "workers-site"
 
 [env.development]
 kv_namespaces = [
-  { binding = "HAPPENINGS", preview_id = "worker-HAPPENINGS" }
+  { binding = "HAPPENINGS", preview_id = "happenings-kv" }
 ]

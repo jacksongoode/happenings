@@ -107,7 +107,7 @@ export class EventParserService {
 				// Otherwise format as a range
 				return {
 					isValid: true,
-					formattedDate: `${parsed.format('ddd, MMM D, YYYY')} - ${endParsed.format('ddd, MMM D, YYYY')}`
+					formattedDate: `${parsed.format('ddd, MMM D, YYYY')} - ${endParsed.format('ddd, MMM D, YYYY')}`,
 				};
 			}
 		}
@@ -207,13 +207,11 @@ export class EventParserService {
 
 			case 'multiple':
 				const times = (timeInfo.times || [])
-					.filter(t => t && t.trim())
-					.map(t => this.formatTimeString(t))
-					.filter(t => t !== 'No specific time');
+					.filter((t) => t && t.trim())
+					.map((t) => this.formatTimeString(t))
+					.filter((t) => t !== 'No specific time');
 
-				return times.length ?
-					(times.length === 1 ? times[0] : times.join(', ')) :
-					'No specific time';
+				return times.length ? (times.length === 1 ? times[0] : times.join(', ')) : 'No specific time';
 
 			default:
 				return 'No specific time';
@@ -228,10 +226,10 @@ export class EventParserService {
 
 		// If it's a range, split and format each part separately
 		if (timeStr.includes('-')) {
-			const parts = timeStr.split('-').map(part => part.trim());
+			const parts = timeStr.split('-').map((part) => part.trim());
 
 			// Format each part of the range
-			const formattedParts = parts.map(part => this.formatSingleTimeString(part));
+			const formattedParts = parts.map((part) => this.formatSingleTimeString(part));
 
 			// Always show period (AM/PM) for both start and end times
 			return formattedParts.join(' - ');
@@ -261,9 +259,11 @@ export class EventParserService {
 		let cleaned = timeStr.replace(/\./g, '').trim();
 
 		// Remove timezone abbreviations but preserve AM/PM
-		cleaned = cleaned.replace(/\b([A-Z]{2,5})\b/g, (match) => {
-			return (match === 'AM' || match === 'PM') ? match : '';
-		}).trim();
+		cleaned = cleaned
+			.replace(/\b([A-Z]{2,5})\b/g, (match) => {
+				return match === 'AM' || match === 'PM' ? match : '';
+			})
+			.trim();
 
 		// Extract the time components using regex
 		const timeRegex = /(\d{1,2})(?::(\d{2}))?(?:\s*([aApP][mM]))?/;
@@ -282,12 +282,12 @@ export class EventParserService {
 		// If no explicit AM/PM is specified, infer based on hour
 		// Most event times between 1-5 are PM, after work hours
 		if (!hasExplicitPeriod) {
-			isPM = (hours >= 1 && hours < 12);
+			isPM = hours >= 1 && hours < 12;
 		}
 
 		// Create a dayjs object with the correct hours and minutes
 		const time = dayjs()
-			.hour(isPM && hours < 12 ? hours + 12 : (hours === 12 && !isPM ? 0 : hours))
+			.hour(isPM && hours < 12 ? hours + 12 : hours === 12 && !isPM ? 0 : hours)
 			.minute(minutes)
 			.second(0);
 
@@ -296,9 +296,6 @@ export class EventParserService {
 	}
 
 	async parseEventDetails(url: string) {
-		console.log('Parsing event details for:', url);
-		console.log('API Key present:', !!this.apiKey);
-
 		if (!this.apiKey) {
 			console.error('No API key available');
 			return this.getFallback();
@@ -310,18 +307,14 @@ export class EventParserService {
 		try {
 			const cached = await this.kv.get(cacheKey);
 			if (cached) {
-				console.log('Using cached analysis');
 				const parsedCache = JSON.parse(cached);
-				console.log('Cached data:', parsedCache);
 				if (!parsedCache.title || !parsedCache.date) {
-					console.log('Invalid cached data, re-analyzing');
 					await this.kv.delete(cacheKey);
 				} else {
 					return parsedCache;
 				}
 			}
 
-			console.log('Fetching URL content...');
 			let initialContent: string | Record<string, any> = '';
 			let contentType: 'json' | 'html' = 'html';
 
@@ -378,10 +371,6 @@ export class EventParserService {
 				image = null;
 			}
 
-			console.log('Content prepared for AI analysis:', contentForAI.length, 'characters');
-			console.log(contentForAI);
-
-			console.log('Sending request to Groq...');
 			const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
 				method: 'POST',
 				headers: {
@@ -453,8 +442,8 @@ For Instagram Posts:
 				return this.getFallback();
 			}
 
-			const result = (await groqResponse.json()) as Record<string, any>;
-			console.log('Raw Groq response:', result);
+			const result = await groqResponse.json() as Record<string, any>;
+			console.log('Groq response:', result);
 
 			const text = result.choices?.[0]?.message?.content;
 			if (!text) {
@@ -462,9 +451,7 @@ For Instagram Posts:
 				return this.getFallback();
 			}
 
-			console.log('Groq text response:', text);
 			const details = this.parseResponse(text, image);
-			console.log('Parsed details:', details);
 
 			if (!details.title || !details.date) {
 				console.error('Missing required fields after parsing');
@@ -662,16 +649,18 @@ For Instagram Posts:
 
 		// For ranges, check each part
 		if (timeStr.includes('-')) {
-			return timeStr.split('-')
-				.map(part => part.trim())
-				.some(part => dayjs(part, ['h:mm A', 'hh:mm A', 'h A', 'HH:mm']).isValid());
+			return timeStr
+				.split('-')
+				.map((part) => part.trim())
+				.some((part) => dayjs(part, ['h:mm A', 'hh:mm A', 'h A', 'HH:mm']).isValid());
 		}
 
 		// For comma-separated list, check any part
 		if (timeStr.includes(',')) {
-			return timeStr.split(',')
-				.map(part => part.trim())
-				.some(part => this.isValidTime(part));
+			return timeStr
+				.split(',')
+				.map((part) => part.trim())
+				.some((part) => this.isValidTime(part));
 		}
 
 		// For single time
