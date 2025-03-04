@@ -35,40 +35,64 @@ const API = {
 	},
 
 	get: () => withRetries(async () => {
-		const response = await API.request('links');
-		if (!response.success || !Array.isArray(response.entries)) {
-			throw new Error('Invalid response format from server');
+		try {
+			const response = await API.request('links');
+			if (Array.isArray(response)) return response;
+			if (response?.entries && Array.isArray(response.entries)) return response.entries;
+			return [];
+		} catch (error) {
+			console.error('Error fetching links:', error);
+			return [];
 		}
-		return response.entries;
 	}),
 
-	post: (url) => API.request('links', {
-		method: 'POST',
-		body: JSON.stringify({ url }),
-	}),
+	post: async (url) => {
+		const response = await API.request('links', {
+			method: 'POST',
+			body: JSON.stringify({ url }),
+		});
+		return response?.entries || [];
+	},
 
-	delete: (url) => API.request('links', {
-		method: 'DELETE',
-		body: JSON.stringify({ url }),
-	}),
+	delete: async (url) => {
+		try {
+			const response = await API.request('links', {
+				method: 'DELETE',
+				body: JSON.stringify({ url }),
+			});
+			return response?.entries || [];
+		} catch (error) {
+			console.error('Error deleting link:', error);
+			return [];
+		}
+	},
 
-	analyze: (url) => API.request('analyze', {
-		method: 'POST',
-		body: JSON.stringify({ url }),
-	}),
+	analyze: async (url) => {
+		const response = await API.request('analyze', {
+			method: 'POST',
+			body: JSON.stringify({ url }),
+		});
+		return response?.entries || [];
+	},
 
-	clearAll: () => API.request('links/clear', {
-		method: 'POST'
-	}),
+	clearAll: async () => {
+		const response = await API.request('links/clear', {
+			method: 'POST'
+		});
+		return response?.entries || [];
+	},
 
 	forceClear: () => API.request('links/force-clear', {
 		method: 'POST'
 	}),
 
-	update: (url, updates) => API.request('links', {
-		method: 'PATCH',
-		body: JSON.stringify({ url, updates }),
-	}),
+	update: async (url, updates) => {
+		const response = await API.request('links', {
+			method: 'PATCH',
+			body: JSON.stringify({ url, updates }),
+		});
+		return response?.entries || [];
+	},
 };
 
 export { API };

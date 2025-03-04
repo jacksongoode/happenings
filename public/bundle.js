@@ -291,40 +291,67 @@ var API = {
     return withRetries(makeRequest);
   },
   get: () => withRetries(async () => {
-    const response = await API.request("links");
-    if (!response.success || !Array.isArray(response.entries)) {
-      throw new Error("Invalid response format from server");
+    try {
+      const response = await API.request("links");
+      if (Array.isArray(response))
+        return response;
+      if (response?.entries && Array.isArray(response.entries))
+        return response.entries;
+      return [];
+    } catch (error) {
+      console.error("Error fetching links:", error);
+      return [];
     }
-    return response.entries;
   }),
-  post: (url) => API.request("links", {
-    method: "POST",
-    body: JSON.stringify({ url })
-  }),
-  delete: (url) => API.request("links", {
-    method: "DELETE",
-    body: JSON.stringify({ url })
-  }),
-  analyze: (url) => API.request("analyze", {
-    method: "POST",
-    body: JSON.stringify({ url })
-  }),
-  clearAll: () => API.request("links/clear", {
-    method: "POST"
-  }),
+  post: async (url) => {
+    const response = await API.request("links", {
+      method: "POST",
+      body: JSON.stringify({ url })
+    });
+    return response?.entries || [];
+  },
+  delete: async (url) => {
+    try {
+      const response = await API.request("links", {
+        method: "DELETE",
+        body: JSON.stringify({ url })
+      });
+      return response?.entries || [];
+    } catch (error) {
+      console.error("Error deleting link:", error);
+      return [];
+    }
+  },
+  analyze: async (url) => {
+    const response = await API.request("analyze", {
+      method: "POST",
+      body: JSON.stringify({ url })
+    });
+    return response?.entries || [];
+  },
+  clearAll: async () => {
+    const response = await API.request("links/clear", {
+      method: "POST"
+    });
+    return response?.entries || [];
+  },
   forceClear: () => API.request("links/force-clear", {
     method: "POST"
   }),
-  update: (url, updates) => API.request("links", {
-    method: "PATCH",
-    body: JSON.stringify({ url, updates })
-  })
+  update: async (url, updates) => {
+    const response = await API.request("links", {
+      method: "PATCH",
+      body: JSON.stringify({ url, updates })
+    });
+    return response?.entries || [];
+  }
 };
 
 // public/ui.js
 function createLocalDate(dateStr) {
   if (dateStr && dateStr.includes(",")) {
-    const parsed = new Date(dateStr);
+    const firstDate = dateStr.split(" - ")[0];
+    const parsed = new Date(firstDate);
     if (!isNaN(parsed.getTime())) {
       return parsed;
     }
@@ -708,35 +735,6 @@ function initTheme() {
   });
   updateTheme(document.documentElement.classList.contains("dark"));
 }
-var Parsers = {
-  getParser(url) {
-    try {
-      const { hostname } = new URL(url);
-      return hostname.includes("instagram.com") ? "instagram" : "default";
-    } catch {
-      return "default";
-    }
-  },
-  applyParser(parserType, data) {
-    switch (parserType) {
-      case "instagram":
-        return this.instagramParser(data);
-      default:
-        return this.defaultParser(data);
-    }
-  },
-  instagramParser: (jsonData) => {
-    const caption = jsonData.caption?.text || "";
-    return {
-      title: caption.split(`
-`)[0] || "Instagram Event",
-      date: jsonData.taken_at ? new Date(jsonData.taken_at * 1000).toISOString().split("T")[0] : "Date TBD",
-      location: (caption.match(/📍([^\n]+)/) || [])[1] || "Location TBD"
-    };
-  },
-  defaultParser: (document2) => {
-  }
-};
 function handleInputValidation() {
   const input = document.getElementById("linkInput");
   const submitBtn = document.querySelector('form button[type="submit"]');
@@ -754,20 +752,15 @@ async function handleSubmit(e) {
   if (!url)
     return;
   try {
-    const entries = await API.post(url);
-    UI.updateList(entries);
+    const currentEntries = await API.get();
+    const entries = Array.isArray(currentEntries) ? currentEntries : currentEntries?.entries || [];
+    UI.updateList(sortEntries([{ url, details: null }, ...entries]));
+    UI.showStatusMessage("Adding event...");
+    const response = await API.analyze(url);
+    const newEntries = Array.isArray(response) ? response : response?.entries || [];
+    UI.updateList(sortEntries(newEntries));
     UI.clearInput();
-    UI.showStatusMessage("Analyzing event details...");
-    try {
-      const parserType = Parsers.getParser(url);
-      const parser = Parsers.applyParser(parserType, url);
-      const updatedEntries = await API.analyze(url);
-      UI.updateList(updatedEntries);
-      UI.showStatusMessage("Analysis complete");
-    } catch (error) {
-      UI.showError(error.message);
-      await UI.refreshList();
-    }
+    UI.showStatusMessage("Event added successfully");
   } catch (error) {
     UI.showError(error.message);
   }
@@ -776,13 +769,9 @@ async function handleDelete(url) {
   try {
     UI.showStatusMessage("Deleting event...");
     const response = await API.delete(url);
-    if (response.entries) {
-      UI.updateList(response.entries);
-      UI.showStatusMessage("Event deleted");
-    } else {
-      console.error("No entries returned after deletion");
-      await UI.refreshList();
-    }
+    const entries = Array.isArray(response) ? response : response?.entries || [];
+    UI.updateList(sortEntries(entries));
+    UI.showStatusMessage("Event deleted");
   } catch (error) {
     UI.showError(error.message);
     await UI.refreshList();
@@ -796,7 +785,7 @@ async function handleClearAll() {
     UI.toggleLoading(btn, true);
     UI.showStatusMessage("Clearing all links...");
     const entries = await API.clearAll();
-    UI.updateList(entries || []);
+    UI.updateList(Array.isArray(entries) ? entries : []);
     UI.showStatusMessage("All links cleared");
   } catch (error) {
     UI.showError(error.message || "Failed to clear all links");
@@ -902,8 +891,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   try {
     UI.showStatusMessage("Loading saved events...");
-    const entries = await API.get();
-    UI.updateList(entries);
+    const response = await API.get();
+    const entries = Array.isArray(response) ? response : response?.entries || [];
+    UI.updateList(sortEntries(entries));
     if (entries.length > 0) {
       UI.showStatusMessage(`Loaded ${entries.length} event${entries.length === 1 ? "" : "s"}`);
     }
@@ -964,29 +954,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 });
-document.addEventListener("DOMContentLoaded", () => {
-  initTheme();
-  const form = document.getElementById("linkForm");
-  if (form) {
-    form.addEventListener("submit", handleSubmit);
-  }
-  const input = document.getElementById("linkInput");
-  if (input) {
-    input.addEventListener("input", handleInputValidation);
-  }
-  const pasteBtn = document.getElementById("pasteButton");
-  if (pasteBtn) {
-    pasteBtn.addEventListener("click", handlePaste);
-  }
-  const infoBtn = document.getElementById("infoButton");
-  if (infoBtn) {
-    setupDialog("infoDialog", "infoButton");
-  }
-  const clearAllBtn = document.getElementById("clearAllBtn");
-  if (clearAllBtn) {
-    clearAllBtn.addEventListener("click", handleClearAll);
-  }
-});
+function sortEntries(entries) {
+  return [...entries].sort((a, b) => {
+    const dateA = a.details?.sortDateTime || "9999-12-31T23:59:59";
+    const dateB = b.details?.sortDateTime || "9999-12-31T23:59:59";
+    return dateA.localeCompare(dateB);
+  });
+}
 initTheme();
 export {
   showImagePreview,

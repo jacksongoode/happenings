@@ -28,13 +28,13 @@
    * databases, object storage, AI inference, real-time communication and more.
    * https://developers.cloudflare.com/workers/runtime-apis/bindings/
    */
-  "bindings": [
-    {
-      "name": "AI",
-      "type": "ai",
-      "direction": "in"
-    }
-  ],
+  // "bindings": [
+  //   {
+  //     "name": "AI",
+  //     "type": "ai",
+  //     "direction": "in"
+  //   }
+  // ],
 
   /**
    * Environment Variables
@@ -48,9 +48,9 @@
    * Note: Use secrets to store sensitive data.
    * https://developers.cloudflare.com/workers/configuration/secrets/
    */
-  "secrets": {
-    "GROQ_API_KEY": ""
-  },
+  // "secrets": {
+  //   "GROQ_API_KEY": ""
+  // },
 
   /**
    * Static Assets

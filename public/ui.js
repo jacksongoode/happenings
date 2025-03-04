@@ -3,10 +3,12 @@ import { handleDelete, showImagePreview } from './app.js';
 import { API } from './api.js';
 
 function createLocalDate(dateStr) {
-	// Handle formatted dates like "Sat, May 17, 2025"
+	// Handle formatted dates like "Sat, Feb 1, 2025" or "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
 	if (dateStr && dateStr.includes(',')) {
+		// If it's a range, use the first date
+		const firstDate = dateStr.split(' - ')[0];
 		// Try to parse using Date constructor
-		const parsed = new Date(dateStr);
+		const parsed = new Date(firstDate);
 		if (!isNaN(parsed.getTime())) {
 			return parsed;
 		}
