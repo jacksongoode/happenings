@@ -2,7 +2,6 @@ import { normalizeEventUrl, isValidUrl, compareUrls, getDomain, getFavicon } fro
 import { API } from './api.js';
 import { UI } from './ui.js';
 
-
 function initTheme() {
 	const themeToggle = document.getElementById('themeToggle');
 	if (!themeToggle) return;
@@ -80,14 +79,14 @@ async function handleSubmit(e) {
 	try {
 		// Get current entries
 		const currentEntries = await API.get();
-		const entries = Array.isArray(currentEntries) ? currentEntries : (currentEntries?.entries || []);
+		const entries = Array.isArray(currentEntries) ? currentEntries : currentEntries?.entries || [];
 
 		// Add loading entry to the top while preserving existing entries
 		UI.updateList(sortEntries([{ url, details: null }, ...entries]));
 		UI.showStatusMessage('Adding event...');
 
 		const response = await API.analyze(url);
-		const newEntries = Array.isArray(response) ? response : (response?.entries || []);
+		const newEntries = Array.isArray(response) ? response : response?.entries || [];
 		UI.updateList(sortEntries(newEntries));
 		UI.clearInput();
 		UI.showStatusMessage('Event added successfully');
@@ -100,7 +99,7 @@ async function handleDelete(url) {
 	try {
 		UI.showStatusMessage('Deleting event...');
 		const response = await API.delete(url);
-		const entries = Array.isArray(response) ? response : (response?.entries || []);
+		const entries = Array.isArray(response) ? response : response?.entries || [];
 		UI.updateList(sortEntries(entries));
 		UI.showStatusMessage('Event deleted');
 	} catch (error) {
@@ -262,7 +261,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 	try {
 		UI.showStatusMessage('Loading saved events...');
 		const response = await API.get();
-		const entries = Array.isArray(response) ? response : (response?.entries || []);
+		const entries = Array.isArray(response) ? response : response?.entries || [];
 		UI.updateList(sortEntries(entries));
 		if (entries.length > 0) {
 			UI.showStatusMessage(`Loaded ${entries.length} event${entries.length === 1 ? '' : 's'}`);
@@ -350,9 +349,6 @@ function sortEntries(entries) {
 		return dateA.localeCompare(dateB);
 	});
 }
-
-// At the end of the file, after all other code
-initTheme();
 
 // At the end of the file, before the DOMContentLoaded event listeners
 export { handleDelete, showImagePreview, closeImageDialog };
