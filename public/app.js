@@ -78,25 +78,19 @@ async function handleSubmit(e) {
 	if (!url) return;
 
 	try {
-		// First add the link and update UI immediately
-		const entries = await API.post(url);
-		UI.updateList(entries);
-		UI.clearInput();
-		UI.showStatusMessage('Analyzing event details...');
+		// Get current entries
+		const currentEntries = await API.get();
+		const entries = Array.isArray(currentEntries) ? currentEntries : (currentEntries?.entries || []);
 
-		// Modified analysis call
-		try {
-			const parserType = Parsers.getParser(url);
-			const parser = Parsers.applyParser(parserType, url);
-			// Update API.analyze to pass parser information
-			const updatedEntries = await API.analyze(url);
-			UI.updateList(updatedEntries);
-			UI.showStatusMessage('Analysis complete');
-		} catch (error) {
-			UI.showError(error.message);
-			// Always refresh the list when analysis fails
-			await UI.refreshList();
-		}
+		// Add loading entry to the top while preserving existing entries
+		UI.updateList(sortEntries([{ url, details: null }, ...entries]));
+		UI.showStatusMessage('Adding event...');
+
+		const response = await API.analyze(url);
+		const newEntries = Array.isArray(response) ? response : (response?.entries || []);
+		UI.updateList(sortEntries(newEntries));
+		UI.clearInput();
+		UI.showStatusMessage('Event added successfully');
 	} catch (error) {
 		UI.showError(error.message);
 	}
@@ -106,14 +100,9 @@ async function handleDelete(url) {
 	try {
 		UI.showStatusMessage('Deleting event...');
 		const response = await API.delete(url);
-
-		if (response.entries) {
-			UI.updateList(response.entries);
-			UI.showStatusMessage('Event deleted');
-		} else {
-			console.error('No entries returned after deletion');
-			await UI.refreshList();
-		}
+		const entries = Array.isArray(response) ? response : (response?.entries || []);
+		UI.updateList(sortEntries(entries));
+		UI.showStatusMessage('Event deleted');
 	} catch (error) {
 		UI.showError(error.message);
 		await UI.refreshList();
@@ -129,7 +118,7 @@ async function handleClearAll() {
 		UI.toggleLoading(btn, true);
 		UI.showStatusMessage('Clearing all links...');
 		const entries = await API.clearAll();
-		UI.updateList(entries || []);
+		UI.updateList(Array.isArray(entries) ? entries : []);
 		UI.showStatusMessage('All links cleared');
 	} catch (error) {
 		UI.showError(error.message || 'Failed to clear all links');
@@ -272,8 +261,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 	// Load existing links on page load
 	try {
 		UI.showStatusMessage('Loading saved events...');
-		const entries = await API.get();
-		UI.updateList(entries);
+		const response = await API.get();
+		const entries = Array.isArray(response) ? response : (response?.entries || []);
+		UI.updateList(sortEntries(entries));
 		if (entries.length > 0) {
 			UI.showStatusMessage(`Loaded ${entries.length} event${entries.length === 1 ? '' : 's'}`);
 		}
@@ -352,97 +342,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 	}
 });
 
-// Update the renderLink function to use imported getFavicon
-function renderLink(link) {
-	const li = document.createElement('li');
-	const faviconUrl = getFavicon(link.url);
-
-	li.innerHTML = `
-        <div class="link-header">
-            <div class="favicon-container">
-                <img src="${faviconUrl}"
-                     alt="Website icon"
-                     class="favicon"
-                     onerror="this.remove()">
-            </div>
-
-            <a href="${link.url}"
-               target="_blank"
-               rel="noopener"
-               class="link-title">
-                ${link.title || link.url}
-            </a>
-
-            <button class="remove-btn"
-                    data-url="${link.url}"
-                    aria-label="Remove link">
-                ×
-            </button>
-        </div>
-
-        ${link.description ? `<p class="link-description">${link.description}</p>` : ''}
-
-        ${
-					link.date !== 'Date TBD'
-						? `
-            <div class="metadata">
-                <span class="date-icon">📅</span>
-                ${link.date}
-            </div>
-        `
-						: ''
-				}`;
-
-	li.querySelector('.remove-btn').addEventListener('click', () => {
-		removeLink(link.url);
+// Sort entries by date before updating UI
+function sortEntries(entries) {
+	return [...entries].sort((a, b) => {
+		const dateA = a.details?.sortDateTime || '9999-12-31T23:59:59';
+		const dateB = b.details?.sortDateTime || '9999-12-31T23:59:59';
+		return dateA.localeCompare(dateB);
 	});
-
-	return li;
 }
 
-// At the end of the file, add initialization to reattach event listeners
-
-document.addEventListener('DOMContentLoaded', () => {
-	// Initialize theme
-	initTheme();
-
-	// Attach event handler for form submission
-	const form = document.getElementById('linkForm');
-	if (form) {
-		form.addEventListener('submit', handleSubmit);
-	}
-
-	// Attach input validation for URL input
-	const input = document.getElementById('linkInput');
-	if (input) {
-		input.addEventListener('input', handleInputValidation);
-	}
-
-	// Attach paste button event
-	const pasteBtn = document.getElementById('pasteButton');
-	if (pasteBtn) {
-		pasteBtn.addEventListener('click', handlePaste);
-	}
-
-	// Setup info dialog trigger
-	const infoBtn = document.getElementById('infoButton');
-	if (infoBtn) {
-		setupDialog('infoDialog', 'infoButton');
-	}
-
-	// Attach clear all button event
-	const clearAllBtn = document.getElementById('clearAllBtn');
-	if (clearAllBtn) {
-		clearAllBtn.addEventListener('click', handleClearAll);
-	}
-
-	// Optionally, you might want to trigger an initial refresh of the event list
-	// if (typeof UI !== 'undefined' && UI.refreshList) {
-	//   UI.refreshList();
-	// }
-});
-
-// At the very end of the file, after all other code
+// At the end of the file, after all other code
 initTheme();
 
 // At the end of the file, before the DOMContentLoaded event listeners

@@ -48,128 +48,6 @@ export class EventParserService {
 		}
 	}
 
-	private invalidResult(reason: string): DateValidationResult {
-		return {
-			isValid: false,
-			formattedDate: null,
-			reason,
-		};
-	}
-
-	private validateDateStructure(dateData: any): DateValidationResult {
-		// If we have a simple string, parse it directly
-		if (typeof dateData === 'string') {
-			const parsed = dayjs(dateData);
-			return parsed.isValid()
-				? { isValid: true, formattedDate: parsed.format('ddd, MMM D, YYYY') }
-				: this.invalidResult('Invalid date format');
-		}
-
-		// Handle structured date format
-		if (dateData && typeof dateData === 'object') {
-			// Handle single date
-			if (dateData.type === 'single' && dateData.start) {
-				const parsed = dayjs(dateData.start);
-				return parsed.isValid()
-					? { isValid: true, formattedDate: parsed.format('ddd, MMM D, YYYY') }
-					: this.invalidResult('Invalid start date');
-			}
-
-			// Handle series of dates
-			if (dateData.type === 'series' && Array.isArray(dateData.dates) && dateData.dates.length > 0) {
-				const parsed = dayjs(dateData.dates[0]);
-				return parsed.isValid()
-					? { isValid: true, formattedDate: parsed.format('ddd, MMM D, YYYY') }
-					: this.invalidResult('Invalid dates in series');
-			}
-
-			// Handle range
-			if (dateData.type === 'range' && dateData.start) {
-				const parsed = dayjs(dateData.start);
-				if (!parsed.isValid()) return this.invalidResult('Invalid range start date');
-
-				// If there's no end date or it's the same as start date, just return the start date
-				if (!dateData.end || dateData.end === dateData.start) {
-					return { isValid: true, formattedDate: parsed.format('ddd, MMM D, YYYY') };
-				}
-
-				// Check if dates are the same using dayjs comparison
-				const endParsed = dayjs(dateData.end);
-				if (!endParsed.isValid()) {
-					return { isValid: true, formattedDate: parsed.format('ddd, MMM D, YYYY') };
-				}
-
-				// If dates are the same day, just return the start date
-				if (parsed.isSame(endParsed, 'day')) {
-					return { isValid: true, formattedDate: parsed.format('ddd, MMM D, YYYY') };
-				}
-
-				// Otherwise format as a range
-				return {
-					isValid: true,
-					formattedDate: `${parsed.format('ddd, MMM D, YYYY')} - ${endParsed.format('ddd, MMM D, YYYY')}`,
-				};
-			}
-		}
-
-		return this.invalidResult('Invalid date structure');
-	}
-
-	/**
-	 * Parse date information into a standardized format
-	 */
-	private parseDate(dateInfo: DateInfo | string): string | null {
-		if (!dateInfo) return null;
-
-		// Handle string format directly
-		if (typeof dateInfo === 'string') {
-			const parsed = dayjs(dateInfo);
-			return parsed.isValid() ? parsed.format('ddd, MMM D, YYYY') : null;
-		}
-
-		// Handle structured date format
-		switch (dateInfo.type) {
-			case 'single':
-				const parsed = dayjs(dateInfo.start);
-				return parsed.isValid() ? parsed.format('ddd, MMM D, YYYY') : null;
-
-			case 'series':
-				if (Array.isArray(dateInfo.dates) && dateInfo.dates.length > 0) {
-					const firstDate = dayjs(dateInfo.dates[0]);
-					return firstDate.isValid() ? firstDate.format('ddd, MMM D, YYYY') : null;
-				}
-				return null;
-
-			case 'range':
-				if (!dateInfo.start) return null;
-
-				const startDate = dayjs(dateInfo.start);
-				if (!startDate.isValid()) return null;
-
-				// If there's no end date or the end date is the same as the start date,
-				// just return the start date without the range format
-				if (!dateInfo.end || dateInfo.end === dateInfo.start) {
-					return startDate.format('ddd, MMM D, YYYY');
-				}
-
-				// Otherwise format as a range
-				const endDate = dayjs(dateInfo.end);
-				if (!endDate.isValid()) {
-					return startDate.format('ddd, MMM D, YYYY');
-				}
-
-				// Check if dates are the same
-				if (startDate.isSame(endDate, 'day')) {
-					return startDate.format('ddd, MMM D, YYYY');
-				}
-
-				return `${startDate.format('ddd, MMM D, YYYY')} - ${endDate.format('ddd, MMM D, YYYY')}`;
-
-			default:
-				return null;
-		}
-	}
-
 	/**
 	 * Parse time information into a standardized format
 	 */
@@ -442,8 +320,7 @@ For Instagram Posts:
 				return this.getFallback();
 			}
 
-			const result = await groqResponse.json() as Record<string, any>;
-			console.log('Groq response:', result);
+			const result = (await groqResponse.json()) as Record<string, any>;
 
 			const text = result.choices?.[0]?.message?.content;
 			if (!text) {
@@ -457,6 +334,8 @@ For Instagram Posts:
 				console.error('Missing required fields after parsing');
 				return this.getFallback();
 			}
+
+			console.log('Details:', details);
 
 			await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
 			return details;
@@ -493,67 +372,72 @@ For Instagram Posts:
 	private parseResponse(text: string, image: string | null) {
 		try {
 			const data = JSON.parse(this.decodeAllEscapes(text));
-			this.cleanAllTextFields(data); // Clean all text fields
+			this.cleanAllTextFields(data);
 
-			// Validate and process date
-			const dateValidation = this.validateDateStructure(data.date);
+			// Get the start date for sorting/display
+			let displayDate = 'Date TBD';
+			let sortDateTime = '9999-12-31T23:59:59';
+
+			if (data.date?.start) {
+				const startDate = dayjs(data.date.start);
+				if (data.date.end) {
+					const endDate = dayjs(data.date.end);
+					displayDate = `${startDate.format('ddd, MMM D, YYYY')}${startDate.isSame(endDate, 'day') ? '' : ` - ${endDate.format('ddd, MMM D, YYYY')}`}`;
+				} else {
+					displayDate = startDate.format('ddd, MMM D, YYYY');
+				}
+				// Set sort date using the start date
+				sortDateTime = startDate.format('YYYY-MM-DD');
+			} else if (data.date?.dates?.[0]) {
+				displayDate = dayjs(data.date.dates[0]).format('ddd, MMM D, YYYY');
+				sortDateTime = dayjs(data.date.dates[0]).format('YYYY-MM-DD');
+			}
+
+			// Add time to sortDateTime if available
+			const timeStr = data.time?.start || (Array.isArray(data.time?.times) && data.time.times[0]) || data.time;
+			if (timeStr && timeStr !== 'No specific time') {
+				const timeFormat = timeStr.includes('M') ? 'hh:mm A' : 'HH:mm';
+				const time = dayjs(timeStr, timeFormat);
+				if (time.isValid()) {
+					sortDateTime += `T${time.format('HH:mm:ss')}`;
+				} else {
+					sortDateTime += 'T00:00:00';
+				}
+			} else {
+				sortDateTime += 'T00:00:00';
+			}
 
 			// Process time with our simplified approach
-			let timeValue = data.time || 'No specific time';
-
-			// Handle time no matter what format it's in (string or object)
-			// Our parseTime method can handle all cases
-			const formattedTime = this.parseTime(timeValue);
+			const formattedTime = this.parseTime(data.time || 'No specific time');
 
 			// Add google maps link to location if available
 			const location = data.location || 'Location Unknown';
 			const mapLink = data.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}` : '';
 
-			// Ensure we keep both description and accessibility_caption as separate fields
-			const description = data.description || 'No description available';
-			const accessibilityCaption = data.accessibility_caption || '';
-
-			// Always use the image URL from the parser if available, otherwise try to find from original data
-			let imageUrl = image;
-
-			// If we don't have an image URL yet, try to find one from original data
-			if (!imageUrl) {
-				// Check if this might be Instagram data with a nested media object
-				const originalText = text.replace(/\\"/g, '"'); // Fix potential escaping issues
-				const mediaMatch = originalText.match(/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/);
-				if (mediaMatch && mediaMatch[1]) {
-					imageUrl = mediaMatch[1];
-				}
-
-				// Check for direct image property
-				const imageMatch = originalText.match(/"image":\s*"([^"]*)"/);
-				if (!imageUrl && imageMatch && imageMatch[1]) {
-					imageUrl = imageMatch[1];
-				}
-			}
-
 			return {
 				title: data.title || 'Untitled Event',
-				date: dateValidation.formattedDate || 'Date TBD',
+				date: displayDate,
+				sortDateTime,
 				time: formattedTime,
 				location,
 				mapLink,
-				description: description,
-				accessibility_caption: accessibilityCaption,
+				description: data.description || 'No description available',
+				accessibility_caption: data.accessibility_caption || '',
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
-				dateValidation,
-				image: imageUrl,
+				image: image || this.extractImageUrl(text),
 			};
 		} catch {
 			return {
 				...this.getFallback(),
-				dateValidation: {
-					isValid: false,
-					formattedDate: null,
-					reason: 'Failed to parse date structure',
-				},
-				image: image || null, // Preserve the image URL even in error case
+				sortDateTime: '9999-12-31T23:59:59',
+				date: 'Date TBD',
+				time: 'No specific time',
+				location: 'Location Unknown',
+				description: 'No description available',
+				price: 'Price not specified',
+				organizer: 'Organizer not specified',
+				image: image || null,
 			};
 		}
 	}
@@ -665,5 +549,22 @@ For Instagram Posts:
 
 		// For single time
 		return dayjs(withoutTimezone, ['h:mm A', 'hh:mm A', 'h A', 'HH:mm']).isValid();
+	}
+
+	private extractImageUrl(text: string): string | null {
+		// Check for direct image property
+		const imageMatch = text.match(/"image":\s*"([^"]*)"/);
+		if (imageMatch && imageMatch[1]) {
+			return imageMatch[1];
+		}
+
+		// Check if this might be Instagram data with a nested media object
+		const originalText = text.replace(/\\"/g, '"'); // Fix potential escaping issues
+		const mediaMatch = originalText.match(/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/);
+		if (mediaMatch && mediaMatch[1]) {
+			return mediaMatch[1];
+		}
+
+		return null;
 	}
 }
