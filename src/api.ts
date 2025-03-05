@@ -3,7 +3,7 @@ import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
 import { normalizeEventUrl } from '../public/helpers';
 import { KVNamespace } from '@cloudflare/workers-types';
-import { decode } from 'html-entities';
+import { decodeHTML } from 'entities';
 import { isValidUrl } from '../public/helpers';
 
 // Define the expected request body types
@@ -293,5 +293,5 @@ export function createApiRouter(env: Env): Router {
 }
 
 function decodeHtmlEntities(text: string): string {
-	return decode(text, { level: 'all' });
+	return decodeHTML(text);
 }

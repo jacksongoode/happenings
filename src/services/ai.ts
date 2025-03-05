@@ -1,5 +1,5 @@
 import { KVNamespace } from '@cloudflare/workers-types';
-import { decode } from 'html-entities';
+import { decodeHTML } from 'entities';
 import { InstagramParser } from './parsers/instagram';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
@@ -473,8 +473,8 @@ For Instagram Posts:
 				return String.fromCodePoint(parseInt(hex, 16));
 			});
 
-			// Step 2: Use html-entities library for comprehensive decoding
-			decoded = decode(decoded, { level: 'all' });
+			// Step 2: Use entities package for comprehensive decoding
+			decoded = decodeHTML(decoded);
 
 			// Step 3: Try URI component decoding for percent-encoded characters
 			try {
