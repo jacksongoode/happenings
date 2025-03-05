@@ -172,6 +172,5 @@ dist
 .wrangler/
 
 # Custom
-examples/
 public/output.css
 public/bundle.js
