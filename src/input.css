@@ -70,14 +70,15 @@
 	#infoDialog {
 		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[90vw] w-[320px];
 		@apply bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700;
+		@apply p-6;
 	}
 
 	#infoDialog h2 {
-		@apply px-6 pt-6 mb-4 text-xl font-medium text-neutral-900 dark:text-white;
+		@apply mb-4 text-xl font-medium text-neutral-900 dark:text-white;
 	}
 
 	#infoDialog div {
-		@apply space-y-4 text-sm px-6;
+		@apply space-y-4 text-sm text-neutral-600 dark:text-neutral-400;
 	}
 
 	#infoDialog p {
@@ -85,7 +86,10 @@
 	}
 
 	#infoDialog button {
-		@apply mt-6 w-full text-center px-6 pb-6;
+		@apply mt-6 w-full text-center;
+		@apply text-sm text-neutral-900 dark:text-white;
+		@apply bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600;
+		@apply rounded-lg py-2 px-4 transition-colors;
 	}
 }
 
@@ -93,6 +97,7 @@
 #statusBar {
 	@apply transform translate-y-4 opacity-0 transition-all duration-200 ease-out backdrop-blur-sm;
 	@apply bg-black/90 dark:bg-white/90 text-white dark:text-black;
+	@apply px-4 py-2 rounded-full text-sm;
 }
 
 #statusBar.visible {
