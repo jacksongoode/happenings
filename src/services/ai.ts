@@ -32,12 +32,6 @@ export interface TimeInfo {
 	times?: string[];
 }
 
-interface DateValidationResult {
-	isValid: boolean;
-	formattedDate: string | null;
-	reason?: string;
-}
-
 export class EventParserService {
 	constructor(
 		private apiKey: string,
@@ -50,6 +44,8 @@ export class EventParserService {
 
 	/**
 	 * Parse time information into a standardized format
+	 * @param timeInfo - Time information as TimeInfo object or string
+	 * @returns Formatted time string
 	 */
 	private parseTime(timeInfo: TimeInfo | string): string {
 		// If there's no time info at all, return a simple message
@@ -97,7 +93,8 @@ export class EventParserService {
 	}
 
 	/**
-	 * Simple function to format a time string
+	 * Format a time string - handles both single times and ranges
+	 * @param timeStr - Time string to format
 	 */
 	private formatTimeString(timeStr: string): string {
 		if (!timeStr || !timeStr.trim()) return 'No specific time';
@@ -105,11 +102,7 @@ export class EventParserService {
 		// If it's a range, split and format each part separately
 		if (timeStr.includes('-')) {
 			const parts = timeStr.split('-').map((part) => part.trim());
-
-			// Format each part of the range
 			const formattedParts = parts.map((part) => this.formatSingleTimeString(part));
-
-			// Always show period (AM/PM) for both start and end times
 			return formattedParts.join(' - ');
 		}
 
@@ -119,6 +112,7 @@ export class EventParserService {
 
 	/**
 	 * Format a single time string (not a range)
+	 * @param timeStr - Individual time string to format
 	 */
 	private formatSingleTimeString(timeStr: string): string {
 		if (!timeStr || !timeStr.trim()) return 'No specific time';
@@ -126,21 +120,15 @@ export class EventParserService {
 		// Extract timezone if present (to preserve it in output)
 		let timezone = '';
 		const timezoneMatch = timeStr.match(/\b([A-Z]{2,5})\b/);
-		if (timezoneMatch) {
-			// Only treat it as a timezone if it's not AM or PM
-			if (timezoneMatch[1] !== 'AM' && timezoneMatch[1] !== 'PM') {
-				timezone = ` ${timezoneMatch[1]}`;
-			}
+		if (timezoneMatch && timezoneMatch[1] !== 'AM' && timezoneMatch[1] !== 'PM') {
+			timezone = ` ${timezoneMatch[1]}`;
 		}
 
 		// Clean the string to just focus on the time part
-		let cleaned = timeStr.replace(/\./g, '').trim();
-
-		// Remove timezone abbreviations but preserve AM/PM
-		cleaned = cleaned
-			.replace(/\b([A-Z]{2,5})\b/g, (match) => {
-				return match === 'AM' || match === 'PM' ? match : '';
-			})
+		let cleaned = timeStr
+			.replace(/\./g, '')
+			.trim()
+			.replace(/\b([A-Z]{2,5})\b/g, (match) => (match === 'AM' || match === 'PM' ? match : ''))
 			.trim();
 
 		// Extract the time components using regex
@@ -154,14 +142,8 @@ export class EventParserService {
 		const minutes = match[2] ? parseInt(match[2], 10) : 0;
 
 		// Determine if it's AM or PM
-		let isPM = /\b[pP][mM]\b/.test(cleaned);
 		const hasExplicitPeriod = /\b[aApP][mM]\b/.test(cleaned);
-
-		// If no explicit AM/PM is specified, infer based on hour
-		// Most event times between 1-5 are PM, after work hours
-		if (!hasExplicitPeriod) {
-			isPM = hours >= 1 && hours < 12;
-		}
+		const isPM = hasExplicitPeriod ? /\b[pP][mM]\b/.test(cleaned) : hours >= 1 && hours < 12;
 
 		// Create a dayjs object with the correct hours and minutes
 		const time = dayjs()
@@ -173,6 +155,52 @@ export class EventParserService {
 		return time.format('hh:mm A') + timezone;
 	}
 
+	/**
+	 * Clean HTML text for processing - removes scripts, styles, and HTML tags
+	 */
+	private cleanHtml(html: string): string {
+		return html
+			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+			.replace(/<[^>]+>/g, ' ')
+			.replace(/<!--.*?-->/gs, '')
+			.replace(/\s+/g, ' ')
+			.trim()
+			.slice(0, 30000);
+	}
+
+	/**
+	 * Extract metadata from HTML including Open Graph tags
+	 */
+	private extractMetadata(html: string): { [key: string]: string } {
+		const metadata: { [key: string]: string } = {};
+
+		// Extract Open Graph image
+		const ogImageMatch = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i);
+		if (ogImageMatch?.[1]) {
+			metadata.image = ogImageMatch[1];
+		}
+
+		// Extract Open Graph title
+		const ogTitleMatch = html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i);
+		if (ogTitleMatch?.[1]) {
+			metadata.title = ogTitleMatch[1];
+		}
+
+		// Extract Open Graph description
+		const ogDescMatch = html.match(/<meta\s+property="og:description"\s+content="([^"]*)"/i);
+		if (ogDescMatch?.[1]) {
+			metadata.description = ogDescMatch[1];
+		}
+
+		return metadata;
+	}
+
+	/**
+	 * Main method to fetch and parse event details from a URL
+	 * @param url - URL of the event to parse
+	 * @returns Parsed event details
+	 */
 	async parseEventDetails(url: string) {
 		if (!this.apiKey) {
 			console.error('No API key available');
@@ -235,11 +263,15 @@ export class EventParserService {
 			let image: string | null = null;
 
 			if (contentType === 'html') {
-				const cleaned = this.cleanHtmlForAI(initialContent as string);
-				contentForAI = cleaned.content;
-				image = cleaned.image || null;
+				// Extract metadata first
+				const metadata = this.extractMetadata(initialContent as string);
+				image = metadata.image || null;
+
+				// Clean HTML for AI processing
+				contentForAI = this.cleanHtml(initialContent as string);
 			} else if (parser instanceof InstagramParser) {
-				const preProcessed = parser.parse(initialContent);
+				const contentString = typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent);
+				const preProcessed = parser.parse(contentString);
 				contentForAI = parser.formatForAI(initialContent);
 
 				// Get image from the parsed Instagram data
@@ -273,7 +305,7 @@ export class EventParserService {
   },
   "time": {
     "type": "single" | "range" | "multiple",
-    "start": string, // Time in format like "7:30 PM"
+    "start": string, // Time in 12H format with AM/PM, like "7:30 PM"
     "end"?: string, // Same format as start
     "times"?: string[] // Array of times
   },
@@ -345,30 +377,9 @@ For Instagram Posts:
 		}
 	}
 
-	private cleanHtml(html: string): string {
-		return html
-			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-			.replace(/<[^>]+>/g, ' ')
-			.replace(/\s+/g, ' ')
-			.trim()
-			.slice(0, 30000);
-	}
-
-	private cleanHtmlForAI(html: string): { content: string; image?: string } {
-		// Extract Open Graph image
-		const ogImageMatch = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i);
-		const image = ogImageMatch?.[1] || '';
-
-		// Clean HTML content
-		const cleaned = this.cleanHtml(html)
-			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-			.replace(/<!--.*?-->/gs, '');
-
-		return { content: cleaned, image };
-	}
-
+	/**
+	 * Parse AI response and format it for display
+	 */
 	private parseResponse(text: string, image: string | null) {
 		try {
 			const data = JSON.parse(this.decodeAllEscapes(text));
@@ -376,41 +387,36 @@ For Instagram Posts:
 
 			// Get the start date for sorting/display
 			let displayDate = 'Date TBD';
-			let sortDateTime = '9999-12-31T23:59:59';
+			let sortDateTime = '9999-12-31';
 
 			if (data.date?.start) {
 				const startDate = dayjs(data.date.start);
-				if (data.date.end) {
-					const endDate = dayjs(data.date.end);
-					displayDate = `${startDate.format('ddd, MMM D, YYYY')}${startDate.isSame(endDate, 'day') ? '' : ` - ${endDate.format('ddd, MMM D, YYYY')}`}`;
-				} else {
-					displayDate = startDate.format('ddd, MMM D, YYYY');
+				const endDate = data.date.end ? dayjs(data.date.end) : null;
+
+				displayDate = startDate.format('ddd, MMM D, YYYY');
+				if (endDate && !startDate.isSame(endDate, 'day')) {
+					displayDate += ` - ${endDate.format('ddd, MMM D, YYYY')}`;
 				}
-				// Set sort date using the start date
 				sortDateTime = startDate.format('YYYY-MM-DD');
 			} else if (data.date?.dates?.[0]) {
-				displayDate = dayjs(data.date.dates[0]).format('ddd, MMM D, YYYY');
-				sortDateTime = dayjs(data.date.dates[0]).format('YYYY-MM-DD');
+				const firstDate = dayjs(data.date.dates[0]);
+				displayDate = firstDate.format('ddd, MMM D, YYYY');
+				sortDateTime = firstDate.format('YYYY-MM-DD');
 			}
 
 			// Add time to sortDateTime if available
 			const timeStr = data.time?.start || (Array.isArray(data.time?.times) && data.time.times[0]) || data.time;
-			if (timeStr && timeStr !== 'No specific time') {
-				const timeFormat = timeStr.includes('M') ? 'hh:mm A' : 'HH:mm';
-				const time = dayjs(timeStr, timeFormat);
-				if (time.isValid()) {
-					sortDateTime += `T${time.format('HH:mm:ss')}`;
-				} else {
-					sortDateTime += 'T00:00:00';
-				}
-			} else {
-				sortDateTime += 'T00:00:00';
-			}
+			sortDateTime +=
+				timeStr && timeStr !== 'No specific time'
+					? dayjs(timeStr, timeStr.includes('M') ? 'hh:mm A' : 'HH:mm').isValid()
+						? `T${dayjs(timeStr, timeStr.includes('M') ? 'hh:mm A' : 'HH:mm').format('HH:mm:ss')}`
+						: 'T00:00:00'
+					: 'T00:00:00';
 
 			// Process time with our simplified approach
 			const formattedTime = this.parseTime(data.time || 'No specific time');
 
-			// Add google maps link to location if available
+			// Generate map link if location is available
 			const location = data.location || 'Location Unknown';
 			const mapLink = data.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}` : '';
 
@@ -431,18 +437,13 @@ For Instagram Posts:
 			return {
 				...this.getFallback(),
 				sortDateTime: '9999-12-31T23:59:59',
-				date: 'Date TBD',
-				time: 'No specific time',
-				location: 'Location Unknown',
-				description: 'No description available',
-				price: 'Price not specified',
-				organizer: 'Organizer not specified',
-				image: image || null,
 			};
 		}
 	}
 
-	// Recursively clean all string fields in an object
+	/**
+	 * Recursively clean all string fields in an object
+	 */
 	private cleanAllTextFields(obj: any): void {
 		if (!obj || typeof obj !== 'object') return;
 
@@ -463,7 +464,9 @@ For Instagram Posts:
 		}
 	}
 
-	// Robust decoder for all types of escape sequences
+	/**
+	 * Decode all types of escape sequences in text
+	 */
 	private decodeAllEscapes(text: string): string {
 		if (!text) return text;
 
@@ -496,18 +499,16 @@ For Instagram Posts:
 		}
 	}
 
-	// Original decode method, retained for backward compatibility
-	private decodeUnicodeEscapes(text: string): string {
-		return this.decodeAllEscapes(text);
-	}
-
 	/**
-	 * Public debug method for testing Unicode escape sequence handling
+	 * Public method for testing text decoding functionality
 	 */
 	testDecodeText(text: string): string {
 		return this.decodeAllEscapes(text);
 	}
 
+	/**
+	 * Get default fallback values when parsing fails
+	 */
 	private getFallback(image: string | null = null) {
 		return {
 			title: 'Unable to Parse Event',
@@ -523,7 +524,7 @@ For Instagram Posts:
 	}
 
 	/**
-	 * Determines if a time string is valid
+	 * Check if a time string is valid
 	 */
 	private isValidTime(timeStr: string): boolean {
 		if (!timeStr || timeStr === 'No specific time') return false;
@@ -551,6 +552,9 @@ For Instagram Posts:
 		return dayjs(withoutTimezone, ['h:mm A', 'hh:mm A', 'h A', 'HH:mm']).isValid();
 	}
 
+	/**
+	 * Extract image URL from AI response text
+	 */
 	private extractImageUrl(text: string): string | null {
 		// Check for direct image property
 		const imageMatch = text.match(/"image":\s*"([^"]*)"/);
