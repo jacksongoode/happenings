@@ -26,40 +26,82 @@ interface UpdateRequest {
 	};
 }
 
+// Clean API Response Types
+interface ApiErrorDetails {
+	message: string;
+	details?: string;
+}
+
+interface ApiError {
+	success: false;
+	error: ApiErrorDetails;
+	status: number;
+}
+
+interface ApiSuccess<T> {
+	success: true;
+	data: T;
+}
+
+type ApiResponse<T> = ApiError | ApiSuccess<T>;
+
 const corsHeaders = {
 	'Access-Control-Allow-Origin': '*',
 	'Access-Control-Allow-Methods': 'GET,POST,DELETE,PATCH,OPTIONS',
 	'Access-Control-Allow-Headers': 'Content-Type',
 };
 
-// Helper functions to reduce code duplication
-const handleError = (error: unknown, defaultMessage: string, status = 500) => {
-	console.error(`${defaultMessage}:`, error);
+// Error handling utilities
+const createErrorResponse = (message: string, error: unknown, status = 500): ApiError => {
+	console.error(`${message}:`, error);
 	return {
 		success: false,
-		error: defaultMessage,
-		details: error instanceof Error ? error.message : 'Unknown error',
+		error: {
+			message,
+			details: error instanceof Error ? error.message : 'Unknown error',
+		},
 		status,
 	};
 };
 
-const validateUrlRequest = async (request: Request): Promise<{ url: string; error?: { message: string; status: number } }> => {
+const createSuccessResponse = <T>(data: T): ApiSuccess<T> => ({
+	success: true,
+	data,
+});
+
+const validateUrlRequest = async (request: Request): Promise<{ url: string; error?: ApiErrorDetails & { status: number } }> => {
 	try {
-		const body = await request.json() as UrlRequest;
+		const body = (await request.json()) as UrlRequest;
 		if (!body.url) {
-			return { url: '', error: { message: 'URL is required', status: 400 } };
+			return {
+				url: '',
+				error: {
+					message: 'URL is required',
+					status: 400,
+				},
+			};
 		}
 
-		// Decode the URL if it's encoded
 		const decodedUrl = decodeURIComponent(body.url);
-
 		if (!isValidUrl(decodedUrl)) {
-			return { url: '', error: { message: 'Invalid URL format', status: 400 } };
+			return {
+				url: '',
+				error: {
+					message: 'Invalid URL format',
+					status: 400,
+				},
+			};
 		}
 		return { url: decodedUrl };
 	} catch (error) {
 		console.error('URL validation error:', error);
-		return { url: '', error: { message: 'Invalid request body', status: 400 } };
+		return {
+			url: '',
+			error: {
+				message: 'Invalid request body',
+				status: 400,
+			},
+		};
 	}
 };
 
@@ -73,49 +115,41 @@ export function createApiRouter(env: Env): Router {
 	const links = new KVLinkService(env.HAPPENINGS);
 	const router = new Router();
 
-	const jsonResponse = (data: unknown, status = 200) =>
-		new Response(JSON.stringify(data), {
-			status,
+	const jsonResponse = <T>(response: ApiResponse<T>) =>
+		new Response(JSON.stringify(response), {
+			status: 'status' in response ? response.status : 200,
 			headers: {
 				...corsHeaders,
 				'Content-Type': 'application/json',
 			},
 		});
 
-	// Handle CORS preflight for all API routes
-	router.add(
-		'OPTIONS',
-		'/api/*',
-		async () =>
-			new Response(null, {
-				headers: corsHeaders,
-			}),
-	);
+	// Handle CORS preflight
+	router.add('OPTIONS', '/api/*', async () => new Response(null, { headers: corsHeaders }));
 
-	// GET /api/links - Get all links
+	// GET /api/links
 	router.add('GET', '/api/links', async () => {
 		try {
 			const entries = await links.getLinks();
-			return jsonResponse({ success: true, entries });
+			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
-			const errorResponse = handleError(error, 'Failed to fetch links');
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Failed to fetch links', error));
 		}
 	});
 
-	// POST /api/links - Add new link
+	// POST /api/links
 	router.add('POST', '/api/links', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
-			return jsonResponse({ success: false, error: validation.error.message }, validation.error.status);
+			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
 		}
 
 		try {
 			const cleanedUrl = normalizeEventUrl(validation.url);
-			return jsonResponse(await links.addLink(cleanedUrl));
+			const result = await links.addLink(cleanedUrl);
+			return jsonResponse(createSuccessResponse(result));
 		} catch (error) {
-			const errorResponse = handleError(error, 'Failed to add link', 400);
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Failed to add link', error, 400));
 		}
 	});
 
@@ -123,7 +157,7 @@ export function createApiRouter(env: Env): Router {
 	router.add('POST', '/api/analyze', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
-			return jsonResponse({ success: false, error: validation.error.message }, validation.error.status);
+			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
 		}
 
 		try {
@@ -131,25 +165,15 @@ export function createApiRouter(env: Env): Router {
 			const details = await ai.parseEventDetails(validation.url);
 
 			if (!details || !details.title || !details.date) {
-				return jsonResponse(
-					{
-						success: false,
-						error: 'Failed to parse event details',
-					},
-					400,
-				);
+				return jsonResponse(createErrorResponse('Failed to parse event details', null, 400));
 			}
 
 			await links.addLink(validation.url);
 			const entries = await links.updateLinkDetails(validation.url, details);
 
-			return jsonResponse({
-				success: true,
-				entries,
-			});
+			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
-			const errorResponse = handleError(error, 'Analysis failed');
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Analysis failed', error));
 		}
 	});
 
@@ -157,18 +181,14 @@ export function createApiRouter(env: Env): Router {
 	router.add('DELETE', '/api/links', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
-			return jsonResponse({ success: false, error: validation.error.message }, validation.error.status);
+			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
 		}
 
 		try {
 			const entries = await links.deleteLink(validation.url);
-			return jsonResponse({
-				success: true,
-				entries,
-			});
+			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
-			const errorResponse = handleError(error, 'Failed to delete link');
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Failed to delete link', error));
 		}
 	});
 
@@ -176,10 +196,9 @@ export function createApiRouter(env: Env): Router {
 	router.add('POST', '/api/links/clear', async () => {
 		try {
 			const data = await links.clearAll();
-			return jsonResponse({ success: true, entries: data });
+			return jsonResponse(createSuccessResponse(data));
 		} catch (error) {
-			const errorResponse = handleError(error, 'Failed to clear links');
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Failed to clear links', error));
 		}
 	});
 
@@ -189,38 +208,35 @@ export function createApiRouter(env: Env): Router {
 			await env.HAPPENINGS.delete('links');
 			const list = await env.HAPPENINGS.list();
 			await Promise.all(list.keys.map((key: { name: string }) => env.HAPPENINGS.delete(key.name)));
-			return jsonResponse({
-				success: true,
-				message: 'Database completely reset',
-			});
+			return jsonResponse(
+				createSuccessResponse({
+					message: 'Database completely reset',
+				}),
+			);
 		} catch (error) {
-			const errorResponse = handleError(error, 'Failed to force clear');
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Failed to force clear', error));
 		}
 	});
 
 	// POST /api/test/decode - Test Unicode decoding
 	router.add('POST', '/api/test/decode', async (request) => {
 		try {
-			const body = await request.json() as { text?: string };
+			const body = (await request.json()) as { text?: string };
 			if (!body.text) {
-				return jsonResponse({
-					success: false,
-					error: 'Missing text field'
-				}, 400);
+				return jsonResponse(createErrorResponse('Missing text field', null, 400));
 			}
 
 			const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
 			const decoded = ai.testDecodeText(body.text);
 
-			return jsonResponse({
-				success: true,
-				original: body.text,
-				decoded: decoded,
-			});
+			return jsonResponse(
+				createSuccessResponse({
+					original: body.text,
+					decoded: decoded,
+				}),
+			);
 		} catch (error) {
-			const errorResponse = handleError(error, 'Failed to decode text');
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Failed to decode text', error));
 		}
 	});
 
@@ -229,7 +245,7 @@ export function createApiRouter(env: Env): Router {
 		try {
 			const body = (await request.json()) as UpdateRequest;
 			if (!body.url || !body.updates) {
-				return jsonResponse({ success: false, error: 'Missing url or updates' }, 400);
+				return jsonResponse(createErrorResponse('Missing url or updates', null, 400));
 			}
 
 			const entries = await links.getLinks();
@@ -237,7 +253,7 @@ export function createApiRouter(env: Env): Router {
 			const entry = entries.find((e) => e.url === normalizedUrl);
 
 			if (!entry) {
-				return jsonResponse({ success: false, error: 'Event not found' }, 404);
+				return jsonResponse(createErrorResponse('Event not found', null, 404));
 			}
 
 			const updatedDetails = {
@@ -253,10 +269,9 @@ export function createApiRouter(env: Env): Router {
 			};
 
 			const updatedEntries = await links.updateLinkDetails(normalizedUrl, updatedDetails);
-			return jsonResponse({ success: true, entries: updatedEntries });
+			return jsonResponse(createSuccessResponse(updatedEntries));
 		} catch (error) {
-			const errorResponse = handleError(error, 'Failed to update event');
-			return jsonResponse(errorResponse, errorResponse.status);
+			return jsonResponse(createErrorResponse('Failed to update event', error));
 		}
 	});
 
@@ -264,7 +279,7 @@ export function createApiRouter(env: Env): Router {
 	router.add('GET', '/api/proxy', async (request) => {
 		const rawUrl = new URL(request.url).searchParams.get('url');
 		if (!rawUrl) {
-			return new Response('Missing URL', { status: 400 });
+			return jsonResponse(createErrorResponse('Missing URL', null, 400));
 		}
 
 		const urlParam = decodeHtmlEntities(rawUrl);
@@ -276,6 +291,12 @@ export function createApiRouter(env: Env): Router {
 					Referer: 'https://www.instagram.com/',
 				},
 			});
+
+			// For binary responses like images, we'll return a direct Response instead of using jsonResponse
+			if (!imageResp.ok) {
+				return jsonResponse(createErrorResponse('Failed to fetch image', null, imageResp.status));
+			}
+
 			return new Response(imageResp.body, {
 				headers: {
 					...corsHeaders,
@@ -284,8 +305,7 @@ export function createApiRouter(env: Env): Router {
 				},
 			});
 		} catch (error) {
-			console.error('Proxy error:', error);
-			return new Response('Proxy error', { status: 500 });
+			return jsonResponse(createErrorResponse('Proxy error', error, 500));
 		}
 	});
 
