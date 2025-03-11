@@ -12,10 +12,10 @@ A way to collect events with friends. This project automatically parses event de
    - [Root Files](#root-files)
    - [Public Assets](#public-assets)
    - [Source Code](#source-code)
-      - [API & Routing](#api--routing)
-      - [Services](#services)
-      - [Utilities](#utilities)
-      - [Styles](#styles)
+     - [API & Routing](#api--routing)
+     - [Services](#services)
+     - [Utilities](#utilities)
+     - [Styles](#styles)
 4. [Deployment & Configuration](#deployment--configuration)
 5. [Tech Stack](#tech-stack)
 6. [Architecture Diagram](#architecture-diagram)
@@ -98,6 +98,7 @@ Happenings is an event management and parsing application. It leverages AI-power
 - **public/app.js**: Contains client-side JavaScript that handles user interactions and communicates with the backend API.
 
 - **public/index.html**:
+
   - This is the main HTML document served to users. It includes a minimal inline script to initialize dark mode based on user preference or system setting.
   - The file includes critical inline CSS for initial color-scheme setup and links to the compiled CSS (output.css) generated from Tailwind CSS.
   - It also sets up basic UI elements like the header, form for adding event links, status bars, and dialogs for image previews and informational content.
@@ -113,18 +114,20 @@ Happenings is an event management and parsing application. It leverages AI-power
 #### API & Routing
 
 - **src/api.ts**:
+
   - Establishes API endpoints that the Cloudflare Worker uses to handle event-related operations.
-  - Imports and utilizes the `Router` class from `src/router.ts` to define endpoints for Create, Read, Update, and Delete (CRUD) operations on event links.
+  - Imports and utilizes the `Router` class from `src/router.ts` to define endpoints for Create, Read, Update, and Delete (CRUD) operations on events.
   - Endpoints include:
-    - `GET /api/links`: Retrieves all stored event links and their details.
-    - `POST /api/links`: Adds a new event link. It cleans the URL using a normalization utility before saving.
-    - `POST /api/analyze`: Uses the `EventParserService` (from services/ai.ts) to parse event details from a given URL. If parsing succeeds, it saves or updates link data.
-    - `DELETE /api/links`: Deletes a specific event link after validating the URL.
-    - Various endpoints for clearing all links (`/api/links/clear`) and forcefully resetting the database (`/api/links/force-clear`).
+    - `GET /api/events`: Retrieves all stored events and their details.
+    - `POST /api/events`: Adds a new event. It cleans the URL using a normalization utility before saving.
+    - `POST /api/events/analyze`: Uses the `EventParserService` (from services/ai.ts) to parse event details from a given URL. If parsing succeeds, it saves or updates event data.
+    - `DELETE /api/events`: Deletes a specific event after validating the URL.
+    - Various endpoints for clearing all events (`/api/events/clear`) and forcefully resetting the database (`/api/events/force-clear`).
     - A test endpoint (`POST /api/test/decode`) to demonstrate Unicode escape decoding via the AI service.
     - A proxy endpoint (`GET /api/proxy`) that fetches external resources (like images) while handling CORS and setting appropriate cache headers.
 
 - **src/index.ts**:
+
   - Serves as the entry point for the Cloudflare Worker.
   - Imports the API router created in `api.ts` and attempts to handle incoming requests through it. If no API route matches, it falls back to serving static assets.
   - Implements the Cloudflare Workers' `fetch` event, ensuring smooth deployment and routing of requests.
@@ -137,6 +140,7 @@ Happenings is an event management and parsing application. It leverages AI-power
 #### Services
 
 - **src/services/ai.ts**:
+
   - Provides the core functionality to parse and extract event details using AI and external APIs.
   - Uses Day.js for robust date/time validation and formatting. Key functionalities include:
     - `validateDateStructure`: Validates various date structures (single, range, series) and returns a formatted date or error.
@@ -148,6 +152,7 @@ Happenings is an event management and parsing application. It leverages AI-power
     - Additional helper methods for decoding escape sequences in text.
 
 - **src/services/links.ts**:
+
   - Manages operations for event links stored in Cloudflare KV.
   - Functions include adding a new link, updating details of an existing event, retrieving all links, and deleting links.
   - Acts as an interface between the API endpoints and the KV storage.
@@ -167,6 +172,7 @@ Happenings is an event management and parsing application. It leverages AI-power
 #### Styles
 
 - **src/input.css**:
+
   - This file provides the base styles for Tailwind CSS by importing the core directives (@tailwind base, components, utilities).
   - It includes custom component styles for a loading placeholder animation, dialogs (including image previews and informational dialogs), and custom responsive adjustments using media queries.
   - The file ensures a consistent look-and-feel in both light and dark modes.
@@ -176,6 +182,24 @@ Happenings is an event management and parsing application. It leverages AI-power
   - Enables dark mode with a class-based system, allowing dynamic theme switching.
   - Extends the default theme with custom colors for app background, borders, and text, ensuring design consistency across the application.
   - Defines custom animations (like pulse-loading and modal-in) along with keyframes to support dynamic visual effects.
+
+### Additional Files
+
+- **worker-configuration.d.ts**:
+
+  - This file includes TypeScript definitions for Cloudflare Worker bindings, ensuring that the environment variables and KV namespaces (e.g., HAPPENINGS, GROQ_API_KEY) adhere to a strict interface.
+  - It is regenerated whenever new bindings are added via wrangler.
+
+- **wrangler.jsonc**:
+
+  - This configuration file (with comments) is used by Wrangler to deploy the Cloudflare Worker.
+  - It defines the worker name, the entry file (src/index.ts), and compatibility options.
+  - The file includes details such as KV namespace bindings (for the HAPPENINGS KV store), secrets (like GROQ_API_KEY), asset bindings (linking to the public folder), and even AI binding configuration for integration with external AI resources.
+
+- **wrangler.toml**:
+  - This is the main configuration file for deploying the Cloudflare Worker.
+  - It specifies the worker name, entry point (src/index.ts), and compatibility date.
+  - It also defines KV namespace bindings and asset configurations, along with environment-specific settings (e.g., for development) to ensure the worker operates correctly in various environments.
 
 ### Deployment & Configuration
 
@@ -228,22 +252,6 @@ Happenings is an event management and parsing application. It leverages AI-power
    ```bash
    bun run deploy
    ```
-
-### Additional Files
-
-- **worker-configuration.d.ts**:
-  - This file includes TypeScript definitions for Cloudflare Worker bindings, ensuring that the environment variables and KV namespaces (e.g., HAPPENINGS, GROQ_API_KEY) adhere to a strict interface.
-  - It is regenerated whenever new bindings are added via wrangler.
-
-- **wrangler.jsonc**:
-  - This configuration file (with comments) is used by Wrangler to deploy the Cloudflare Worker.
-  - It defines the worker name, the entry file (src/index.ts), and compatibility options.
-  - The file includes details such as KV namespace bindings (for the HAPPENINGS KV store), secrets (like GROQ_API_KEY), asset bindings (linking to the public folder), and even AI binding configuration for integration with external AI resources.
-
-- **wrangler.toml**:
-  - This is the main configuration file for deploying the Cloudflare Worker.
-  - It specifies the worker name, entry point (src/index.ts), and compatibility date.
-  - It also defines KV namespace bindings and asset configurations, along with environment-specific settings (e.g., for development) to ensure the worker operates correctly in various environments.
 
 ---
 
