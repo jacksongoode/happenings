@@ -1,24 +1,7 @@
 import { normalizeEventUrl, isValidUrl, compareUrls, getDomain, getFavicon } from './helpers.js';
 import { API } from './api.js';
 import { UI } from './ui.js';
-
-function initTheme() {
-	const toggle = document.getElementById('themeToggle');
-	if (!toggle) return;
-
-	// Update theme and save preference
-	const updateTheme = (isDark) => {
-		document.documentElement.classList.toggle('dark', isDark);
-		toggle.textContent = isDark ? '☀️' : '🌙';
-		localStorage.theme = isDark ? 'dark' : 'light';
-	};
-
-	// Toggle theme on click
-	toggle.addEventListener('click', () => updateTheme(!document.documentElement.classList.contains('dark')));
-
-	// Set initial state
-	updateTheme(document.documentElement.classList.contains('dark'));
-}
+import { ThemeManager } from './theme.js';
 
 // Add new parser handling structure
 const Parsers = {
@@ -72,20 +55,20 @@ async function handleSubmit(e) {
 
 	let url = document.getElementById('linkInput').value.trim();
 	url = normalizeEventUrl(url);
-
 	if (!url) return;
 
 	try {
 		// Get current entries
-		const currentEntries = await API.get();
-		const entries = Array.isArray(currentEntries) ? currentEntries : currentEntries?.entries || [];
+		const response = await API.get();
+		const entries = Array.isArray(response) ? response : response?.entries || [];
 
-		// Add loading entry to the top while preserving existing entries
+		// Add loading entry to the top
 		UI.updateList(sortEntries([{ url, details: null }, ...entries]));
 		UI.showStatusMessage('Adding event...');
 
-		const response = await API.analyze(url);
-		const newEntries = Array.isArray(response) ? response : response?.entries || [];
+		const analysisResponse = await API.analyze(url);
+		const newEntries = Array.isArray(analysisResponse) ? analysisResponse : analysisResponse?.entries || [];
+
 		UI.updateList(sortEntries(newEntries));
 		UI.clearInput();
 		UI.showStatusMessage('Event added successfully');
@@ -99,6 +82,7 @@ async function handleDelete(url) {
 		UI.showStatusMessage('Deleting event...');
 		const response = await API.delete(url);
 		const entries = Array.isArray(response) ? response : response?.entries || [];
+
 		UI.updateList(sortEntries(entries));
 		UI.showStatusMessage('Event deleted');
 	} catch (error) {
@@ -125,77 +109,16 @@ async function handleClearAll() {
 	}
 }
 
-async function handlePaste() {
-	const input = document.getElementById('linkInput');
-
-	try {
-		// Modern browsers with Clipboard API support
-		if (navigator.clipboard?.readText) {
-			const text = await navigator.clipboard.readText();
-			handlePastedText(text);
-			return;
-		}
-
-		// Fallback for Firefox and older browsers
-		const pasteField = document.createElement('textarea');
-		pasteField.style.position = 'fixed';
-		pasteField.style.opacity = 0;
-		document.body.appendChild(pasteField);
-		pasteField.focus();
-
-		// Attempt programmatic paste
-		document.execCommand('paste');
-		await new Promise((resolve) => setTimeout(resolve, 50));
-
-		handlePastedText(pasteField.value);
-		document.body.removeChild(pasteField);
-	} catch (error) {
-		console.error('Paste failed:', error);
-		UI.showError('Paste failed. Use keyboard shortcut (Ctrl+V)');
-	}
-}
-
-function handlePastedText(text) {
-	const input = document.getElementById('linkInput');
-	if (!text) {
-		UI.showStatusMessage('Clipboard is empty');
-		return;
-	}
-
-	input.value = text;
-	input.focus();
-	UI.showStatusMessage('Pasted from clipboard');
-
-	// Simple URL validation
-	try {
-		new URL(text);
-	} catch {
-		UI.showStatusMessage('Pasted text is not a valid URL', true);
-	}
-}
-
-// Simple dialog setup
-function setupDialog(dialogId, triggerButtonId) {
-	const dialog = document.getElementById(dialogId);
-	const trigger = document.getElementById(triggerButtonId);
-	if (!dialog || !trigger) return;
-
-	trigger.addEventListener('click', () => {
-		const isDarkMode = document.documentElement.classList.contains('dark');
-		dialog.classList.toggle('dark', isDarkMode);
-		dialog.showModal();
-	});
-
-	dialog.addEventListener('click', (e) => {
-		if (e.target === dialog) dialog.close();
-	});
-
-	dialog.addEventListener('cancel', (e) => {
-		e.preventDefault();
-		dialog.close();
+// Sort entries by date before updating UI
+function sortEntries(entries) {
+	return [...entries].sort((a, b) => {
+		const dateA = a.details?.sortDateTime || '9999-12-31T23:59:59';
+		const dateB = b.details?.sortDateTime || '9999-12-31T23:59:59';
+		return dateA.localeCompare(dateB);
 	});
 }
 
+// Image preview handling
 function showImagePreview(imageUrl, title) {
 	const dialog = document.querySelector('.image-dialog');
 	const img = dialog?.querySelector('img');
@@ -235,7 +158,6 @@ function closeImageDialog() {
 	dialog.close();
 
 	// Clear the image source after closing the dialog
-	// This prevents the old image from showing when reopening
 	if (img) {
 		// Slight delay to ensure dialog is closed first
 		setTimeout(() => {
@@ -245,18 +167,62 @@ function closeImageDialog() {
 	}
 }
 
+// Helper function to adjust textarea height to match content
+function adjustTextareaHeight(textarea) {
+	if (!textarea) return;
+	textarea.style.height = 'auto';
+	textarea.style.height = textarea.scrollHeight + 'px';
+}
+
+// Setup dialog
+function setupDialog(dialogId, triggerButtonId) {
+	const dialog = document.getElementById(dialogId);
+	const trigger = document.getElementById(triggerButtonId);
+	if (!dialog || !trigger) return;
+
+	trigger.addEventListener('click', () => {
+		const isDarkMode = document.documentElement.classList.contains('dark');
+		dialog.classList.toggle('dark', isDarkMode);
+		dialog.showModal();
+	});
+
+	dialog.addEventListener('click', (e) => {
+		if (e.target === dialog) dialog.close();
+	});
+
+	dialog.addEventListener('cancel', (e) => {
+		e.preventDefault();
+		dialog.close();
+	});
+}
+
+// Paste handling
+async function handlePaste() {
+	try {
+		if (navigator.clipboard?.readText) {
+			const text = await navigator.clipboard.readText();
+			if (text) {
+				document.getElementById('linkInput').value = text;
+				UI.showStatusMessage('Pasted from clipboard');
+			}
+		}
+	} catch (error) {
+		console.error('Paste failed:', error);
+	}
+}
+
 // Update initialization
 document.addEventListener('DOMContentLoaded', async () => {
-	initTheme();
+	ThemeManager.init();
+	UI.initEventDelegation();
 
-	// Set initial theme state for dialogs
+	// Set initial theme for dialogs
 	const isDark = document.documentElement.classList.contains('dark');
-	const dialogs = document.querySelectorAll('dialog');
-	dialogs.forEach((dialog) => {
+	document.querySelectorAll('dialog').forEach((dialog) => {
 		dialog.classList.toggle('dark', isDark);
 	});
 
-	// Load existing links on page load
+	// Load existing links
 	try {
 		UI.showStatusMessage('Loading saved events...');
 		const response = await API.get();
@@ -266,88 +232,41 @@ document.addEventListener('DOMContentLoaded', async () => {
 			UI.showStatusMessage(`Loaded ${entries.length} event${entries.length === 1 ? '' : 's'}`);
 		}
 	} catch (error) {
-		console.error('Failed to load saved events:', error);
 		UI.showError('Failed to load saved events');
 	}
 
-	// Add hidden textarea fallback
-	const fallbackPaste = document.createElement('textarea');
-	fallbackPaste.style.position = 'fixed';
-	fallbackPaste.style.opacity = 0;
-	document.body.appendChild(fallbackPaste);
-
-	fallbackPaste.addEventListener('paste', (e) => {
-		const text = e.clipboardData.getData('text/plain');
-		document.getElementById('linkInput').value = text;
-		fallbackPaste.blur();
-	});
-
-	// Add input validation
+	// Setup input validation
 	const linkInput = document.getElementById('linkInput');
 	linkInput.addEventListener('input', handleInputValidation);
-	handleInputValidation(); // Initial check
+	handleInputValidation();
 
-	// Setup dialogs
+	// Setup dialogs and event listeners
 	setupDialog('infoDialog', 'infoButton');
 
-	// Setup image preview dialog
+	// Image dialog
 	const imageDialog = document.querySelector('.image-dialog');
 	if (imageDialog) {
 		imageDialog.addEventListener('click', (e) => {
-			if (!e.target.closest('img')) {
-				closeImageDialog();
-			}
+			if (!e.target.closest('img')) closeImageDialog();
 		});
-
-		// Handle escape key for image dialog
 		imageDialog.addEventListener('cancel', (e) => {
 			e.preventDefault();
 			closeImageDialog();
 		});
 	}
 
-	// Add event listener for form submission
-	const linkForm = document.getElementById('linkForm');
-	if (linkForm) {
-		linkForm.addEventListener('submit', (e) => {
-			e.preventDefault();
-			handleSubmit(e);
-		});
-	}
+	// Form submission
+	document.getElementById('linkForm')?.addEventListener('submit', handleSubmit);
 
-	// Add event listener for Clear All button
-	const clearAllBtn = document.getElementById('clearAllBtn');
-	if (clearAllBtn) {
-		clearAllBtn.addEventListener('click', (e) => {
-			e.preventDefault();
-			handleClearAll();
-		});
-	}
+	// Clear all button
+	document.getElementById('clearAllBtn')?.addEventListener('click', handleClearAll);
 
-	// Add event listeners for paste button
+	// Paste button
 	const pasteButton = document.getElementById('pasteButton');
 	if (pasteButton) {
-		pasteButton.addEventListener('click', (e) => {
-			e.preventDefault();
-			e.stopPropagation();
-			handlePaste();
-		});
-		pasteButton.addEventListener('touchend', (e) => {
-			e.preventDefault();
-			e.stopPropagation();
-			handlePaste();
-		});
+		pasteButton.addEventListener('click', handlePaste);
 	}
 });
 
-// Sort entries by date before updating UI
-function sortEntries(entries) {
-	return [...entries].sort((a, b) => {
-		const dateA = a.details?.sortDateTime || '9999-12-31T23:59:59';
-		const dateB = b.details?.sortDateTime || '9999-12-31T23:59:59';
-		return dateA.localeCompare(dateB);
-	});
-}
-
-// At the end of the file, before the DOMContentLoaded event listeners
-export { handleDelete, showImagePreview, closeImageDialog };
+// Export functions needed by UI.js
+export { handleDelete, showImagePreview, closeImageDialog, sortEntries };
