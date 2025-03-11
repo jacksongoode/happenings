@@ -1,5 +1,5 @@
 import { getFavicon } from './helpers.js';
-import { handleDelete, showImagePreview } from './app.js';
+import { handleDelete, showImagePreview, sortEntries } from './app.js';
 import { API } from './api.js';
 
 function createLocalDate(dateStr) {
@@ -44,6 +44,11 @@ const UI = {
 			isLoading ? 'animate-pulse' : ''
 		}`;
 		li.dataset.url = encodeURIComponent(url);
+
+		// Store image URL in data attribute for easy access by event delegation
+		if (details?.image) {
+			li.dataset.imageUrl = details.image;
+		}
 
 		li.innerHTML = `
 			<div class="flex justify-between items-center p-4 cursor-pointer">
@@ -90,7 +95,7 @@ const UI = {
 					</button>
 				</div>
 			</div>
-			<div class="expandedDetails hidden transform -translate-y-2 opacity-0 transition-all duration-200 ease-out border-t border-neutral-200 dark:border-neutral-700 bg-neutral-100/50 dark:bg-neutral-800/50">
+			<div class="expandedDetails hidden bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
 				${
 					!isLoading
 						? `
@@ -176,113 +181,7 @@ const UI = {
 			</div>
 		`;
 
-		// Toggle expanded details on click
-		const linkContent = li.querySelector('div:first-child');
-		if (linkContent) {
-			linkContent.addEventListener('click', (e) => {
-				// Avoid toggling when clicking the preview or delete buttons
-				if (!e.target.closest('.delete-btn') && !e.target.closest('.preview-btn')) {
-					const detailsEl = li.querySelector('.expandedDetails');
-					detailsEl.classList.toggle('hidden');
-					detailsEl.classList.toggle('opacity-0');
-					detailsEl.classList.toggle('-translate-y-2');
-					detailsEl.classList.toggle('border-transparent');
-				}
-			});
-		}
-
-		const deleteBtn = li.querySelector('.delete-btn');
-		if (deleteBtn) {
-			deleteBtn.addEventListener('click', () => handleDelete(url));
-		}
-
-		// Use the global image preview dialog via the helper function
-		const previewBtn = li.querySelector('.preview-btn');
-		if (previewBtn && details.image) {
-			previewBtn.addEventListener('click', (e) => {
-				e.stopPropagation();
-				showImagePreview(details.image, details.title);
-			});
-		}
-
-		// Edit mode handler
-		const editBtn = li.querySelector('.edit-mode-btn');
-		if (editBtn) {
-			editBtn.addEventListener('click', async (e) => {
-				e.stopPropagation();
-				const isEditing = li.classList.toggle('editing');
-
-				if (isEditing) {
-					editBtn.textContent = 'Save';
-					const edits = {};
-
-					// Convert all editable fields to textareas
-					li.querySelectorAll('.editable').forEach((field) => {
-						const original = field.textContent;
-						const textarea = document.createElement('textarea');
-						const styles = window.getComputedStyle(field);
-
-						textarea.value = original;
-						textarea.className = 'edit-input bg-transparent w-full resize-none border-0 p-0 focus:ring-0';
-						textarea.dataset.field = field.dataset.field;
-
-						// Match text dimensions exactly
-						textarea.style.cssText = `
-							height: ${styles.height};
-							min-height: ${styles.height};
-							line-height: ${styles.lineHeight};
-							font-size: ${styles.fontSize};
-							font-family: ${styles.fontFamily};
-							overflow-y: hidden;
-						`;
-
-						field.replaceWith(textarea);
-						edits[field.dataset.field] = original;
-					});
-
-					// Minimal cancel button
-					const cancelBtn = document.createElement('button');
-					cancelBtn.className = 'text-sm px-3 py-1.5 bg-neutral-100/30 dark:bg-neutral-800/30 rounded-sm ml-2';
-					cancelBtn.textContent = 'Cancel';
-					cancelBtn.addEventListener('click', (e) => {
-						e.stopPropagation();
-						li.classList.remove('editing');
-						editBtn.textContent = 'Edit';
-						cancelBtn.remove();
-
-						// Restore original fields
-						li.querySelectorAll('.edit-input').forEach((input) => {
-							const field = document.createElement('span');
-							field.className = 'editable';
-							field.dataset.field = input.dataset.field;
-							field.textContent = edits[input.dataset.field];
-							input.replaceWith(field);
-						});
-					});
-					editBtn.after(cancelBtn);
-				} else {
-					// Save changes
-					const updates = {};
-					li.querySelectorAll('.edit-input').forEach((input) => {
-						updates[input.dataset.field] = input.value.trim();
-					});
-
-					try {
-						editBtn.disabled = true;
-						const response = await API.update(url, updates);
-						UI.showStatusMessage('Changes saved successfully');
-						if (response.entries) UI.updateList(response.entries);
-					} catch (error) {
-						UI.showStatusMessage('Failed to save changes', true);
-					} finally {
-						editBtn.disabled = false;
-						editBtn.textContent = 'Edit';
-						li.querySelector('.edit-mode-btn + button')?.remove();
-					}
-				}
-			});
-		}
-
+		// Remove all individual event listeners - everything is handled by delegation now
 		return li;
 	},
 
@@ -372,7 +271,7 @@ const UI = {
 						month: 'long',
 						day: 'numeric',
 						year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
-				  })
+					})
 				: title;
 
 			// New elegant date divider: lines on either side of the date text
@@ -491,6 +390,173 @@ const UI = {
 			element.innerHTML = originalText;
 			element.classList.remove('editing');
 			this._activeEditor = null;
+		}
+	},
+
+	// Simplified event delegation implementation
+	initEventDelegation() {
+		// Single event listener for all list interactions
+		document.getElementById('linkList')?.addEventListener('click', (e) => {
+			const listItem = e.target.closest('li[data-url]');
+			if (!listItem) return;
+
+			const url = decodeURIComponent(listItem.dataset.url);
+
+			// Handle different actions based on click target
+			if (e.target.closest('.delete-btn')) {
+				// Call the external delete handler from app.js
+				handleDelete(url);
+				return;
+			}
+
+			if (e.target.closest('.preview-btn')) {
+				// Get image info directly from DOM attributes
+				const imgUrl = listItem.dataset.imageUrl;
+				const title = listItem.querySelector('[data-field="title"]')?.textContent;
+				if (imgUrl) showImagePreview(imgUrl, title);
+				return;
+			}
+
+			if (e.target.closest('.edit-mode-btn')) {
+				const editBtn = e.target.closest('.edit-mode-btn');
+				const isEditing = listItem.classList.contains('editing');
+
+				if (!isEditing) {
+					// Enter edit mode
+					listItem.classList.add('editing');
+					editBtn.textContent = 'Save';
+
+					// Convert editable fields to inputs
+					const fields = {};
+					listItem.querySelectorAll('.editable').forEach((field) => {
+						fields[field.dataset.field] = field.textContent;
+						const input = document.createElement('textarea');
+						input.value = field.textContent;
+						input.dataset.field = field.dataset.field;
+
+						// Get computed styles from the original element for exact matching
+						const styles = window.getComputedStyle(field);
+
+						// Apply consistent base styling with dynamic dimensions
+						input.className = 'edit-input bg-transparent w-full resize-none border-0 p-0 focus:ring-0';
+
+						// Match text dimensions exactly using computed styles
+						input.style.cssText = `
+							height: ${styles.height || '20px'};
+							overflow-y: hidden;
+						`;
+
+						// For description fields, allow scrolling
+						if (field.dataset.field === 'description') {
+							input.style.overflowY = 'auto';
+						}
+
+						// Assign specific heights based on field type for more reliable sizing
+						if (field.dataset.field === 'title') {
+							// Title fields need more space and are in h3 elements
+							input.style.height = '1rem';
+						}
+
+						// Prevent newlines in single-line fields
+						const isSingleLine = ['title', 'date', 'time', 'price'].includes(field.dataset.field);
+						if (isSingleLine) {
+							input.addEventListener('keydown', function (e) {
+								if (e.key === 'Enter') e.preventDefault();
+							});
+						}
+
+						// Replace the field with the textarea
+						field.replaceWith(input);
+					});
+
+					// Store original values for cancellation
+					listItem.dataset.originals = JSON.stringify(fields);
+
+					// Add cancel button
+					const cancel = document.createElement('button');
+					cancel.className = 'cancel-edit text-sm px-3 py-1.5 bg-neutral-100/30 dark:bg-neutral-800/30 rounded-sm ml-2';
+					cancel.textContent = 'Cancel';
+					editBtn.after(cancel);
+				} else {
+					// Save edits
+					const updates = {};
+					listItem.querySelectorAll('.edit-input').forEach((input) => {
+						updates[input.dataset.field] = input.value.trim();
+					});
+
+					editBtn.disabled = true;
+
+					// Fix linter error by using a local variable
+					const self = this;
+					// Call API to save updates
+					API.update(url, updates)
+						.then((response) => {
+							self.showStatusMessage('Changes saved');
+							// The response is already the array of entries
+							self.updateList(sortEntries(response));
+						})
+						.catch((error) => {
+							console.error('Update error:', error);
+							self.showError('Failed to save changes');
+							self.restoreFields(listItem, true);
+						})
+						.finally(() => {
+							editBtn.disabled = false;
+							editBtn.textContent = 'Edit';
+							listItem.classList.remove('editing');
+							listItem.querySelector('.cancel-edit')?.remove();
+						});
+				}
+				return;
+			}
+
+			// Handle cancel button
+			if (e.target.closest('.cancel-edit')) {
+				this.restoreFields(listItem);
+				return;
+			}
+
+			// Toggle details when clicking on the card header (except buttons)
+			if (!e.target.closest('button, input, textarea, a, .expandedDetails')) {
+				const details = listItem.querySelector('.expandedDetails');
+				if (details) {
+					details.classList.toggle('hidden');
+				}
+			}
+		});
+	},
+
+	// Simple helper to restore original fields
+	restoreFields(item, keepValues = false) {
+		try {
+			if (!keepValues && item.dataset.originals) {
+				const originals = JSON.parse(item.dataset.originals);
+				item.querySelectorAll('.edit-input').forEach((input) => {
+					const field = document.createElement('span');
+					field.className = 'editable';
+					field.dataset.field = input.dataset.field;
+					field.textContent = originals[input.dataset.field] || '';
+					input.replaceWith(field);
+				});
+			} else {
+				// Keep edited values but convert back to spans
+				item.querySelectorAll('.edit-input').forEach((input) => {
+					const field = document.createElement('span');
+					field.className = 'editable';
+					field.dataset.field = input.dataset.field;
+					field.textContent = input.value;
+					input.replaceWith(field);
+				});
+			}
+
+			// Reset UI state
+			const editBtn = item.querySelector('.edit-mode-btn');
+			if (editBtn) editBtn.textContent = 'Edit';
+			item.classList.remove('editing');
+			item.querySelector('.cancel-edit')?.remove();
+			delete item.dataset.originals;
+		} catch (e) {
+			console.error('Error restoring fields:', e);
 		}
 	},
 };

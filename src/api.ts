@@ -127,18 +127,18 @@ export function createApiRouter(env: Env): Router {
 	// Handle CORS preflight
 	router.add('OPTIONS', '/api/*', async () => new Response(null, { headers: corsHeaders }));
 
-	// GET /api/links
-	router.add('GET', '/api/links', async () => {
+	// GET /api/events
+	router.add('GET', '/api/events', async () => {
 		try {
 			const entries = await links.getLinks();
 			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
-			return jsonResponse(createErrorResponse('Failed to fetch links', error));
+			return jsonResponse(createErrorResponse('Failed to fetch events', error));
 		}
 	});
 
-	// POST /api/links
-	router.add('POST', '/api/links', async (request) => {
+	// POST /api/events
+	router.add('POST', '/api/events', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
 			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
@@ -149,12 +149,12 @@ export function createApiRouter(env: Env): Router {
 			const result = await links.addLink(cleanedUrl);
 			return jsonResponse(createSuccessResponse(result));
 		} catch (error) {
-			return jsonResponse(createErrorResponse('Failed to add link', error, 400));
+			return jsonResponse(createErrorResponse('Failed to add event', error, 400));
 		}
 	});
 
-	// POST /api/analyze - Analyze URL
-	router.add('POST', '/api/analyze', async (request) => {
+	// POST /api/events/analyze
+	router.add('POST', '/api/events/analyze', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
 			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
@@ -177,8 +177,8 @@ export function createApiRouter(env: Env): Router {
 		}
 	});
 
-	// DELETE /api/links - Delete link
-	router.add('DELETE', '/api/links', async (request) => {
+	// DELETE /api/events
+	router.add('DELETE', '/api/events', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
 			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
@@ -188,22 +188,22 @@ export function createApiRouter(env: Env): Router {
 			const entries = await links.deleteLink(validation.url);
 			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
-			return jsonResponse(createErrorResponse('Failed to delete link', error));
+			return jsonResponse(createErrorResponse('Failed to delete event', error));
 		}
 	});
 
-	// POST /api/links/clear - Clear all links
-	router.add('POST', '/api/links/clear', async () => {
+	// POST /api/events/clear
+	router.add('POST', '/api/events/clear', async () => {
 		try {
 			const data = await links.clearAll();
 			return jsonResponse(createSuccessResponse(data));
 		} catch (error) {
-			return jsonResponse(createErrorResponse('Failed to clear links', error));
+			return jsonResponse(createErrorResponse('Failed to clear events', error));
 		}
 	});
 
-	// POST /api/links/force-clear - Force clear everything
-	router.add('POST', '/api/links/force-clear', async () => {
+	// POST /api/events/force-clear
+	router.add('POST', '/api/events/force-clear', async () => {
 		try {
 			await env.HAPPENINGS.delete('links');
 			const list = await env.HAPPENINGS.list();
@@ -240,8 +240,8 @@ export function createApiRouter(env: Env): Router {
 		}
 	});
 
-	// PATCH /api/links - Update link details
-	router.add('PATCH', '/api/links', async (request) => {
+	// PATCH /api/events
+	router.add('PATCH', '/api/events', async (request) => {
 		try {
 			const body = (await request.json()) as UpdateRequest;
 			if (!body.url || !body.updates) {
