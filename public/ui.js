@@ -326,6 +326,11 @@ const UI = {
 
 		const wasVisible = detailsElement.classList.contains('visible');
 
+		// If we're collapsing the card and it's in edit mode, cancel the edits
+		if (wasVisible && listItem.classList.contains('editing')) {
+			this.restoreFields(listItem);
+		}
+
 		// Hide all other details first
 		document.querySelectorAll('.expandedDetails.visible').forEach((el) => {
 			if (el !== detailsElement) el.classList.remove('visible');
@@ -520,6 +525,10 @@ const UI = {
 			if (!e.target.closest('button, input, textarea, a, .expandedDetails')) {
 				const details = listItem.querySelector('.expandedDetails');
 				if (details) {
+					// Check if we're collapsing the card while in edit mode
+					if (!details.classList.contains('hidden') && listItem.classList.contains('editing')) {
+						this.restoreFields(listItem);
+					}
 					details.classList.toggle('hidden');
 				}
 			}
