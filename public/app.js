@@ -38,24 +38,32 @@ const Parsers = {
 	},
 };
 
-// Update input validation handler
+// Input validation handler - only disables the submit button, no error messages while typing
 function handleInputValidation() {
 	const input = document.getElementById('linkInput');
 	const submitBtn = document.querySelector('form button[type="submit"]');
 	if (!input || !submitBtn) return;
 
+	// Disable submit button for invalid URLs, but don't show any errors yet
 	submitBtn.disabled = !isValidUrl(input.value.trim());
 }
 
 // Update the analysis flow to use parsers
 async function handleSubmit(e) {
 	e.preventDefault();
-	const submitBtn = document.querySelector('form button[type="submit"]');
-	if (submitBtn.disabled) return;
-
-	let url = document.getElementById('linkInput').value.trim();
-	url = normalizeEventUrl(url);
-	if (!url) return;
+	// Get input and validate URL at submission time
+	const input = document.getElementById('linkInput');
+	const url = input.value.trim();
+	// Validate URL on submission
+	if (!isValidUrl(url)) {
+		UI.showError('Please enter a valid URL');
+		return;
+	}
+	const normalizedUrl = normalizeEventUrl(url);
+	if (!normalizedUrl) {
+		UI.showError('Could not process this URL');
+		return;
+	}
 
 	try {
 		// Get current entries
@@ -63,10 +71,10 @@ async function handleSubmit(e) {
 		const entries = Array.isArray(response) ? response : response?.entries || [];
 
 		// Add loading entry to the top
-		UI.updateList(sortEntries([{ url, details: null }, ...entries]));
+		UI.updateList(sortEntries([{ url: normalizedUrl, details: null }, ...entries]));
 		UI.showStatusMessage('Adding event...');
 
-		const analysisResponse = await API.analyze(url);
+		const analysisResponse = await API.analyze(normalizedUrl);
 		const newEntries = Array.isArray(analysisResponse) ? analysisResponse : analysisResponse?.entries || [];
 
 		UI.updateList(sortEntries(newEntries));
@@ -204,6 +212,8 @@ async function handlePaste() {
 			if (text) {
 				document.getElementById('linkInput').value = text;
 				UI.showStatusMessage('Pasted from clipboard');
+				// Trigger validation after paste to enable/disable the submit button
+				handleInputValidation();
 			}
 		}
 	} catch (error) {
