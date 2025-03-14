@@ -141,6 +141,65 @@ const API = {
 			throw error; // Re-throw to allow proper error handling in UI
 		}
 	},
+
+	/**
+	 * Registers a new user
+	 * @param {string} username - The username
+	 * @param {string} password - The emoji password
+	 * @returns {Promise<Object>} Registration result
+	 */
+	register: async (username, password) => {
+		return API.request('register', {
+			method: 'POST',
+			body: JSON.stringify({ username, password }),
+		});
+	},
+
+	/**
+	 * Logs in a user
+	 * @param {string} username - The username
+	 * @param {string} password - The emoji password
+	 * @returns {Promise<Object>} Login result
+	 */
+	login: async (username, password) => {
+		return API.request('login', {
+			method: 'POST',
+			body: JSON.stringify({ username, password }),
+		});
+	},
+
+	/**
+	 * Logs out the current user
+	 * @returns {Promise<Object>} Logout result
+	 */
+	logout: async () => {
+		return API.request('logout', {
+			method: 'POST',
+		});
+	},
+
+	/**
+	 * Gets current user info
+	 * @returns {Promise<Object>} User info
+	 */
+	getUser: async () => {
+		try {
+			return await API.request('me');
+		} catch (error) {
+			// Return anonymous user if not authenticated
+			return { username: 'anonymous', isAuthenticated: false };
+		}
+	},
+
+	/**
+	 * Deletes the current user account and all associated data
+	 * @returns {Promise<Object>} Result of account deletion
+	 */
+	deleteAccount: async () => {
+		return API.request('account', {
+			method: 'DELETE',
+		});
+	},
 };
 
 export { API };

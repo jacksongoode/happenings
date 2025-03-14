@@ -1,4 +1,5 @@
 import { normalizeEventUrl, isValidUrl, compareUrls } from '../utils/url-utils';
+import { User } from '../utils/auth';
 
 export interface LinkEntry {
 	url: string;
@@ -22,11 +23,24 @@ export interface LinkEntry {
 }
 
 export class KVLinkService {
-	constructor(private kv: KVNamespace) {}
+	private user: User;
+
+	constructor(
+		private kv: KVNamespace,
+		user?: User,
+	) {
+		// Default to anonymous user if none provided
+		this.user = user || { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
+	}
+
+	// Helper to get user-specific key
+	private getUserKey(key: string): string {
+		return `user:${this.user.id}:${key}`;
+	}
 
 	async getLinks(): Promise<LinkEntry[]> {
 		try {
-			const data = await this.kv.get('links', 'json');
+			const data = await this.kv.get(this.getUserKey('links'), 'json');
 			return Array.isArray(data) ? data : [];
 		} catch (error) {
 			console.error('Error getting links:', error);
@@ -46,7 +60,7 @@ export class KVLinkService {
 			// Check for duplicates using the compareUrls function
 			if (!entries.some((entry) => compareUrls(entry.url, normalizedUrl))) {
 				entries.push({ url: normalizedUrl });
-				await this.kv.put('links', JSON.stringify(entries));
+				await this.kv.put(this.getUserKey('links'), JSON.stringify(entries));
 			}
 			return entries;
 		} catch (error) {
@@ -77,7 +91,7 @@ export class KVLinkService {
 
 			// Update the entry with the new details
 			entry.details = details;
-			await this.kv.put('links', JSON.stringify(entries));
+			await this.kv.put(this.getUserKey('links'), JSON.stringify(entries));
 			return entries;
 		} catch (error) {
 			console.error('Error updating link details:', error);
@@ -96,9 +110,9 @@ export class KVLinkService {
 			const filtered = entries.filter((entry) => !compareUrls(entry.url, normalizedInputUrl));
 
 			if (filtered.length !== entries.length) {
-				await this.kv.put('links', JSON.stringify(filtered));
+				await this.kv.put(this.getUserKey('links'), JSON.stringify(filtered));
 				// Use the normalized URL for cache key
-				const cacheKey = `analysis:${normalizedInputUrl}`;
+				const cacheKey = this.getUserKey(`analysis:${normalizedInputUrl}`);
 				await this.kv.delete(cacheKey);
 			}
 
@@ -113,9 +127,9 @@ export class KVLinkService {
 		try {
 			const links = await this.getLinks();
 			// Delete the main links list
-			await this.kv.delete('links');
+			await this.kv.delete(this.getUserKey('links'));
 			// Delete all analysis cache entries
-			const deletePromises = links.map((link) => this.kv.delete(`analysis:${link.url}`));
+			const deletePromises = links.map((link) => this.kv.delete(this.getUserKey(`analysis:${link.url}`)));
 			await Promise.all(deletePromises);
 			return [];
 		} catch (error) {
