@@ -13,6 +13,7 @@
 
 import { createApiRouter } from './api';
 import normalizeUrl from 'normalize-url';
+import { getUserFromRequest } from './utils/auth';
 
 export interface Env {
 	HAPPENINGS: KVNamespace;
@@ -22,7 +23,11 @@ export interface Env {
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-		const router = createApiRouter(env);
+		// Extract user information from the request
+		const user = getUserFromRequest(request);
+
+		// Create router with user context
+		const router = createApiRouter(env, user);
 
 		// Try to handle the request with the router
 		const response = await router.handle(request, env);

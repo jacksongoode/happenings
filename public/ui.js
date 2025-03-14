@@ -27,6 +27,15 @@ function createLocalDate(dateStr) {
 	return new Date(9999, 11, 31);
 }
 
+// Minimal helper to check if an event date is in the past
+function isInPast(dateStr) {
+	if (!dateStr || dateStr === 'Date TBD') return false;
+	const eventDate = createLocalDate(dateStr);
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+	return !isNaN(eventDate) && eventDate < today;
+}
+
 const UI = {
 	_statusTimeout: null,
 	_activeEditor: null,
@@ -39,10 +48,13 @@ const UI = {
 		const details = entry.details || {};
 		const isLoading = !entry.details;
 
+		// Simple check using the helper function
+		const isPastEvent = !isLoading && isInPast(details.date);
+
 		const li = document.createElement('li');
-		li.className = `bg-neutral-100/20 dark:bg-neutral-800/20 border border-neutral-200/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
+		li.className = `bg-neutral-150/20 dark:bg-neutral-800/20 border border-neutral-300/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
 			isLoading ? 'animate-pulse' : ''
-		}`;
+		} ${isPastEvent ? 'past-event' : ''}`;
 		li.dataset.url = encodeURIComponent(url);
 
 		// Store image URL in data attribute for easy access by event delegation
@@ -264,6 +276,13 @@ const UI = {
 		const createSection = (title, entries, dateObj = null) => {
 			const section = document.createElement('li');
 			section.className = 'day-section';
+
+			// Simple past check using date comparison
+			if (dateObj) {
+				const today = new Date();
+				today.setHours(0, 0, 0, 0);
+				if (dateObj < today) section.classList.add('past-events-section');
+			}
 
 			const dateLabel = dateObj
 				? dateObj.toLocaleDateString(undefined, {
