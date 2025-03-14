@@ -1,109 +1,329 @@
 @import 'tailwindcss';
 
-/* Configure dark mode to use the .dark class */
+/* Configure dark mode */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Custom animation keyframes for modal */
+:root {
+	--neutral-backdrop: rgba(0, 0, 0, 0.5);
+	--neutral-backdrop-dark: rgba(0, 0, 0, 0.7);
+	--dialog-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+	--transition-standard: 200ms ease-out;
+	--btn-transition: background-color 150ms;
+}
+
+/* Past events styling */
+.past-event {
+	opacity: 0.5;
+	filter: grayscale(50%);
+	transition: all 0.3s ease;
+}
+.past-event:hover {
+	opacity: 0.8;
+	filter: grayscale(20%);
+}
+.past-events-section .mx-4 {
+	font-style: italic;
+}
+
+/* Modal animation */
 @keyframes modalIn {
 	from {
 		opacity: 0;
-		transform: translateY(-10px);
+		transform: translate(-50%, -50%) scale(0.95);
 	}
 	to {
 		opacity: 1;
-		transform: translateY(0);
+		transform: translate(-50%, -50%) scale(1);
+	}
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
 	}
 }
 
 @layer components {
-	/* Dialog components */
+	/* Base dialog styling */
 	dialog {
-		@apply fixed inset-0 grid place-items-center bg-transparent border-0 outline-none m-0 p-0;
-		@apply opacity-0 transition-[opacity] duration-200 ease-out;
+		/* Positioning */
+		position: fixed;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+
+		/* Visual appearance */
+		opacity: 0;
+		transition: opacity var(--transition-standard);
+		background: transparent;
+		border: 0;
+		outline: none;
+		padding: 0;
+		margin: 0;
+		max-width: 90vw;
+		width: 360px;
+
+		/* States */
+		&[open] {
+			opacity: 1;
+			animation: modalIn 0.2s ease-out forwards;
+		}
+
+		&:not([open]) {
+			display: none;
+		}
+
+		/* Backdrop */
+		&::backdrop {
+			position: fixed;
+			inset: 0;
+			background-color: var(--neutral-backdrop);
+			backdrop-filter: blur(2px);
+		}
 	}
 
-	dialog[open] {
-		@apply opacity-100;
-		animation: modalIn 0.2s ease-out;
+	/* Dark mode adjustments */
+	.dark dialog::backdrop {
+		background-color: var(--neutral-backdrop-dark);
 	}
 
-	dialog::backdrop {
-		@apply fixed inset-0 bg-black/50 backdrop-blur-[2px];
+	/* Standard dialog styling */
+	dialog:not(.image-dialog) {
+		background-color: white;
+		border-radius: 0.5rem;
+		padding: 1.5rem;
+		box-shadow: var(--dialog-shadow);
 	}
 
-	dialog:not([open]) {
-		@apply hidden;
+	.dark dialog:not(.image-dialog) {
+		background-color: theme('colors.neutral.800');
+		color: white;
+	}
+
+	/* Typography */
+	dialog h2 {
+		font-size: 1.25rem;
+		font-weight: 500;
+		margin-bottom: 1rem;
+		color: theme('colors.neutral.900');
+	}
+
+	.dark dialog h2 {
+		color: white;
+	}
+	dialog p {
+		color: theme('colors.neutral.700');
+	}
+	.dark dialog p {
+		color: theme('colors.neutral.300');
+	}
+
+	/* Dialog Buttons */
+	.dialog-btn {
+		padding: 0.5rem 1rem;
+		border-radius: 0.25rem;
+		transition: var(--btn-transition);
+	}
+
+	/* Button variants */
+	.dialog-btn-primary {
+		background-color: theme('colors.neutral.100');
+		color: theme('colors.neutral.900');
+
+		&:hover {
+			background-color: theme('colors.neutral.200');
+		}
+	}
+
+	.dark .dialog-btn-primary {
+		background-color: theme('colors.neutral.700');
+		color: white;
+
+		&:hover {
+			background-color: theme('colors.neutral.600');
+		}
+	}
+
+	.dialog-btn-secondary {
+		color: theme('colors.neutral.600');
+
+		&:hover {
+			color: theme('colors.neutral.800');
+		}
+	}
+
+	.dark .dialog-btn-secondary {
+		color: theme('colors.neutral.400');
+
+		&:hover {
+			color: theme('colors.neutral.200');
+		}
 	}
 
 	/* Image dialog */
 	.image-dialog {
-		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 grid place-items-center;
-		@apply w-[clamp(280px,95vw,900px)] h-[clamp(280px,95vh,700px)];
+		display: grid;
+		place-items: center;
+		width: clamp(280px, 95vw, 900px);
+		height: clamp(280px, 95vh, 700px);
+		max-width: 900px;
+
+		&[open] {
+			animation: none;
+		}
+
+		&::backdrop {
+			backdrop-filter: none;
+			background-color: rgba(0, 0, 0, 0.8);
+		}
+
+		/* Loading state */
+		&.loading::after {
+			content: '';
+			position: absolute;
+			width: 2.5rem;
+			height: 2.5rem;
+			border: 4px solid theme('colors.neutral.200');
+			border-top-color: theme('colors.neutral.500');
+			border-radius: 9999px;
+			animation: spin 1s linear infinite;
+			z-index: 10;
+		}
+
+		img {
+			object-fit: contain;
+			background-color: white;
+			border-radius: 0.5rem;
+			max-width: 100%;
+			max-height: 100%;
+			transition: opacity 300ms ease-out;
+		}
 	}
 
-	.image-dialog img {
-		@apply object-contain bg-white dark:bg-neutral-800 rounded-lg;
-		@apply max-w-full max-h-full transition-opacity duration-300 ease-out;
+	.dark .image-dialog {
+		&.loading::after {
+			border-color: theme('colors.neutral.700');
+			border-top-color: theme('colors.neutral.300');
+		}
+
+		img {
+			background-color: theme('colors.neutral.800');
+		}
 	}
 
 	/* Responsive adjustments */
 	@media (max-width: 640px) {
 		.image-dialog {
-			@apply w-[95vw] h-[80vh];
+			width: 95vw;
+			height: 80vh;
 		}
 	}
 
 	@media (min-width: 641px) and (max-width: 1024px) {
 		.image-dialog {
-			@apply w-[clamp(400px,90vw,800px)] h-[clamp(400px,85vh,800px)];
+			width: clamp(400px, 90vw, 800px);
+			height: clamp(400px, 85vh, 800px);
 		}
 	}
 
-	/* Loading states */
-	.image-dialog.loading::after {
-		content: '';
-		@apply absolute w-10 h-10 border-4 border-neutral-200 dark:border-neutral-700;
-		@apply border-t-neutral-500 dark:border-t-neutral-300 rounded-full z-10 animate-spin;
-	}
-
-	/* Info dialog */
+	/* Dialog variants */
 	#infoDialog {
-		@apply fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[90vw] w-[320px];
-		@apply bg-white dark:bg-neutral-800 rounded-lg border border-neutral-200 dark:border-neutral-700;
-		@apply p-6;
+		div {
+			margin-top: 1rem;
+			display: flex;
+			flex-direction: column;
+			gap: 1rem;
+			font-size: 0.875rem;
+			color: theme('colors.neutral.600');
+		}
+
+		button {
+			margin-top: 1.5rem;
+			width: 100%;
+			text-align: center;
+			font-size: 0.875rem;
+			padding: 0.5rem 1rem;
+			border-radius: 0.5rem;
+			background-color: theme('colors.neutral.100');
+			color: theme('colors.neutral.900');
+			transition: var(--btn-transition);
+
+			&:hover {
+				background-color: theme('colors.neutral.200');
+			}
+		}
 	}
 
-	#infoDialog h2 {
-		@apply mb-4 text-xl font-medium text-neutral-900 dark:text-white;
+	.dark #infoDialog {
+		div {
+			color: theme('colors.neutral.400');
+		}
+
+		button {
+			background-color: theme('colors.neutral.700');
+			color: white;
+
+			&:hover {
+				background-color: theme('colors.neutral.600');
+			}
+		}
 	}
 
-	#infoDialog div {
-		@apply space-y-4 text-sm text-neutral-600 dark:text-neutral-400;
+	/* Auth tabs */
+	#authTabs button {
+		transition: color 150ms;
+		padding: 0.5rem 1rem;
+		border-bottom: 2px solid transparent;
+
+		&.active-tab {
+			border-color: theme('colors.neutral.500');
+			color: theme('colors.neutral.900');
+		}
+
+		&:hover {
+			color: theme('colors.neutral.700');
+		}
 	}
 
-	#infoDialog p {
-		@apply text-neutral-700 dark:text-neutral-300;
-	}
-
-	#infoDialog button {
-		@apply mt-6 w-full text-center;
-		@apply text-sm text-neutral-900 dark:text-white;
-		@apply bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600;
-		@apply rounded-lg py-2 px-4 transition-colors;
+	.dark #authTabs button {
+		&.active-tab {
+			color: white;
+		}
+		&:hover {
+			color: theme('colors.neutral.200');
+		}
 	}
 }
 
 /* Status bar */
 #statusBar {
-	@apply transform translate-y-4 opacity-0 transition-all duration-200 ease-out backdrop-blur-sm;
-	@apply bg-black/90 dark:bg-white/90 text-white dark:text-black;
-	@apply px-4 py-2 rounded-full text-sm;
+	transform: translateY(1rem);
+	opacity: 0;
+	transition: all var(--transition-standard);
+	backdrop-filter: blur(4px);
+	background-color: rgba(0, 0, 0, 0.9);
+	color: white;
+	padding: 0.5rem 1rem;
+	border-radius: 9999px;
+	font-size: 0.875rem;
+	position: fixed;
+	bottom: 3rem;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 50;
+
+	&.visible {
+		transform: translate(-50%, 0);
+		opacity: 1;
+	}
+
+	&.error {
+		background-color: rgba(239, 68, 68, 0.9);
+		color: white;
+	}
 }
 
-#statusBar.visible {
-	@apply translate-y-0 opacity-100;
-}
-
-#statusBar.error {
-	@apply bg-red-500/90 text-white;
+.dark #statusBar {
+	background-color: rgba(255, 255, 255, 0.9);
+	color: black;
 }

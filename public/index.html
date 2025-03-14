@@ -3,7 +3,8 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Happenings</title>
+		<title>Happenings | Share Your Events</title>
+		<meta name="description" content="A simple way to share and discover events" />
 		<!-- Prevent flash with minimal inline script -->
 		<script>
 			// Dark mode initialization
@@ -23,26 +24,34 @@
 		<script type="importmap">
 			{
 				"imports": {
-					"normalize-url": "/vendor/normalize-url/index.js"
+					"normalize-url": "https://cdn.jsdelivr.net/npm/normalize-url@8.0.1/index.js"
 				}
 			}
 		</script>
+		<link rel="stylesheet" href="/style.css" />
 	</head>
 	<body class="min-h-screen bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased">
 		<main class="max-w-lg mx-auto p-6">
 			<header id="header" class="flex justify-between items-center mb-6">
 				<h1 class="text-xl font-medium">Happenings</h1>
-				<div class="flex gap-2">
+				<div class="flex gap-1">
+					<button
+						id="userButton"
+						title="User Account"
+						class="p-2 w-10 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors opacity-80 hover:opacity-100"
+					>
+						👤
+					</button>
 					<button
 						id="themeToggle"
-						class="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors opacity-80 hover:opacity-100"
+						class="p-2 w-10 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors opacity-80 hover:opacity-100"
 					>
 						🌙
 					</button>
 					<button
 						id="infoButton"
 						title="About"
-						class="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors opacity-80 hover:opacity-100"
+						class="p-2 w-10 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg transition-colors opacity-80 hover:opacity-100"
 					>
 						ℹ️
 					</button>
@@ -92,17 +101,81 @@
 			<img src="" alt="Event preview" />
 		</dialog>
 
-		<dialog id="infoDialog">
+		<dialog id="infoDialog" class="p-6">
 			<h2>What is this?</h2>
-			<div>
-				<p>Track events across platforms in one place.</p>
-				<p>Make edits and share event lists with friends.</p>
+			<div class="space-y-4 text-sm text-neutral-600 dark:text-neutral-400">
+				<p>
+					It's too easy to lose track of events, often posted randomly across chats, photos you took of fliers, and feeble attempts to
+					integrate it in a clendar.
+				</p>
+				<p>Paste those links and photos in Happening and you can quickly fetch the details whenever you want.</p>
 			</div>
-			<button onclick="this.closest('dialog').close()">
-				Got it
-			</button>
+			<button class="dialog-btn dialog-btn-primary w-full mt-6 text-center" onclick="this.closest('dialog').close()">Got it</button>
 		</dialog>
 
-		<script src="bundle.js" type="module"></script>
+		<dialog id="authDialog" class="overflow-visible p-6">
+			<h2>Sign In</h2>
+
+			<div id="authTabs" class="flex border-b border-neutral-200 dark:border-neutral-700 mb-4">
+				<button id="loginTab" class="py-2 px-4 border-b-2 border-transparent active-tab">Login</button>
+				<button id="registerTab" class="py-2 px-4 border-b-2 border-transparent">Register</button>
+			</div>
+
+			<form id="authForm" class="space-y-4">
+				<div>
+					<label for="username" class="block mb-1 text-sm">Username</label>
+					<input
+						type="text"
+						id="username"
+						class="w-full p-2 border border-neutral-200 dark:border-neutral-700 rounded"
+						placeholder="Username"
+						pattern="[a-z0-9-]{3,20}"
+						required
+					/>
+				</div>
+
+				<div>
+					<label for="password" class="block mb-1 text-sm">Password (One Emoji)</label>
+					<div class="flex relative">
+						<input
+							type="text"
+							id="password"
+							class="w-full p-2 border border-neutral-200 dark:border-neutral-700 rounded"
+							placeholder="Select one emoji"
+							readonly
+							required
+						/>
+						<button type="button" id="emojiPickerBtn" class="absolute right-2 top-2">😀</button>
+						<div id="emojiPickerContainer" class="hidden absolute z-10 top-full left-0 mt-1"></div>
+					</div>
+				</div>
+
+				<div id="authError" class="text-red-500 text-sm hidden"></div>
+
+				<div class="flex justify-end">
+					<button type="button" id="cancelAuthBtn" class="dialog-btn dialog-btn-secondary mr-2">Cancel</button>
+					<button type="submit" id="submitAuthBtn" class="dialog-btn dialog-btn-primary">Login</button>
+				</div>
+			</form>
+		</dialog>
+
+		<dialog id="userDialog" class="p-6">
+			<h2>Account</h2>
+			<div class="mb-4 mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+				<span>Signed in as </span>
+				<span id="accountUsername" class="font-medium text-neutral-800 dark:text-neutral-200"></span>
+			</div>
+			<div class="space-y-2">
+				<button id="logoutBtn" class="dialog-btn dialog-btn-secondary w-full">Sign Out</button>
+				<button
+					id="deleteAccountBtn"
+					class="dialog-btn bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-800 dark:text-red-300 w-full"
+				>
+					Delete Account
+				</button>
+			</div>
+		</dialog>
+
+		<script type="module" src="/app.js"></script>
 	</body>
 </html>
