@@ -317,106 +317,110 @@ export function createApiRouter(env: Env, user?: User): Router {
 	});
 
 	// Auth endpoints
-	
+
 	// POST /api/register - Register a new user
 	router.add('POST', '/api/register', async (request) => {
 		try {
-			const { username, password } = await request.json() as UserCredentials;
-			
+			const { username, password } = (await request.json()) as UserCredentials;
+
 			if (!username || !password) {
 				return jsonResponse(createErrorResponse('Username and password are required', null, 400));
 			}
-			
+
 			if (!isValidUsername(username)) {
-				return jsonResponse(createErrorResponse('Invalid username format. Use 3-20 lowercase alphanumeric characters or hyphens.', null, 400));
+				return jsonResponse(
+					createErrorResponse('Invalid username format. Use 3-20 lowercase alphanumeric characters or hyphens.', null, 400),
+				);
 			}
-			
+
 			if (!isValidEmojiPassword(password)) {
 				return jsonResponse(createErrorResponse('Invalid password. Use 1-5 emoji characters.', null, 400));
 			}
-			
+
 			// Check if user exists
 			const existingUser = await env.HAPPENINGS.get(`user:${username}`);
 			if (existingUser) {
 				return jsonResponse(createErrorResponse('Username already taken', null, 409));
 			}
-			
+
 			// Create new user
 			const newUser: User & { password: string } = {
 				id: username,
 				username,
 				password,
-				isAuthenticated: true
+				isAuthenticated: true,
 			};
-			
+
 			await env.HAPPENINGS.put(`user:${username}`, JSON.stringify(newUser));
-			
+
 			// Create session
 			const sessionToken = createSessionToken(newUser);
-			
+
 			const response = jsonResponse(createSuccessResponse({ username }));
 			response.headers.set('Set-Cookie', `happenings_session=${sessionToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`);
-			
+
 			return response;
 		} catch (error) {
 			return jsonResponse(createErrorResponse('Registration failed', error));
 		}
 	});
-	
+
 	// POST /api/login - Login a user
 	router.add('POST', '/api/login', async (request) => {
 		try {
-			const { username, password } = await request.json() as UserCredentials;
-			
+			const { username, password } = (await request.json()) as UserCredentials;
+
 			if (!username || !password) {
 				return jsonResponse(createErrorResponse('Username and password are required', null, 400));
 			}
-			
+
 			// Get user from KV
 			const userJson = await env.HAPPENINGS.get(`user:${username}`);
 			if (!userJson) {
 				return jsonResponse(createErrorResponse('Invalid credentials', null, 401));
 			}
-			
+
 			const storedUser = JSON.parse(userJson) as User & { password: string };
 			if (storedUser.password !== password) {
 				return jsonResponse(createErrorResponse('Invalid credentials', null, 401));
 			}
-			
+
 			// Create session
 			const sessionUser: User = {
 				id: storedUser.id,
 				username: storedUser.username,
-				isAuthenticated: true
+				isAuthenticated: true,
 			};
 			const sessionToken = createSessionToken(sessionUser);
-			
+
 			const response = jsonResponse(createSuccessResponse({ username }));
 			response.headers.set('Set-Cookie', `happenings_session=${sessionToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`);
-			
+
 			return response;
 		} catch (error) {
 			return jsonResponse(createErrorResponse('Login failed', error));
 		}
 	});
-	
+
 	// POST /api/logout - Logout a user
 	router.add('POST', '/api/logout', async () => {
 		const response = jsonResponse(createSuccessResponse({ success: true }));
 		response.headers.set('Set-Cookie', 'happenings_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
 		return response;
 	});
-	
+
 	// GET /api/me - Get current user info
 	router.add('GET', '/api/me', async () => {
 		if (!user || user.id === 'anonymous') {
 			return jsonResponse(createErrorResponse('Not authenticated', null, 401));
 		}
-		
-		return jsonResponse(createSuccessResponse({
-			username: user.username,
-			isAuthenticated: user.isAuthenticated
-		}));
+
+		return jsonResponse(
+			createSuccessResponse({
+				username: user.username,
+				isAuthenticated: user.isAuthenticated,
+			}),
+		);
 	});
 
 	// DELETE /api/account - Delete user account and all data
@@ -424,19 +428,19 @@ export function createApiRouter(env: Env, user?: User): Router {
 		if (!user || user.id === 'anonymous') {
 			return jsonResponse(createErrorResponse('Not authenticated', null, 401));
 		}
-		
+
 		try {
 			// Delete user data
 			await env.HAPPENINGS.delete(`user:${user.username}`);
-			
+
 			// Delete user's links
 			const linkService = new KVLinkService(env.HAPPENINGS, user);
 			await linkService.clearAll();
-			
+
 			// Clear session
 			const response = jsonResponse(createSuccessResponse({ success: true }));
 			response.headers.set('Set-Cookie', 'happenings_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
-			
+
 			return response;
 		} catch (error) {
 			return jsonResponse(createErrorResponse('Failed to delete account', error));

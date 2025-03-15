@@ -4,15 +4,21 @@ export interface User {
 	isAuthenticated: boolean;
 }
 
+interface SessionData {
+	id: string;
+	username: string;
+	exp?: number;
+}
+
 const COOKIE_NAME = 'happenings_session';
+// 30 days in seconds
+const DEFAULT_SESSION_EXPIRY = 30 * 24 * 60 * 60;
 
 /**
  * Extract user information from the request
- * Checks cookies for authenticated users or extracts from subdomain
+ * Checks cookies for authenticated users
  */
 export function getUserFromRequest(request: Request): User {
-	const url = new URL(request.url);
-
 	// Check for authenticated session in cookies
 	const cookies = parseCookies(request.headers.get('Cookie') || '');
 	const sessionToken = cookies[COOKIE_NAME];
@@ -20,8 +26,8 @@ export function getUserFromRequest(request: Request): User {
 	if (sessionToken) {
 		try {
 			// Attempt to parse the session token
-			const userData = JSON.parse(atob(sessionToken));
-			if (userData && userData.id && userData.username) {
+			const userData = parseSessionToken(sessionToken);
+			if (userData) {
 				return {
 					id: userData.id,
 					username: userData.username,
@@ -29,24 +35,11 @@ export function getUserFromRequest(request: Request): User {
 				};
 			}
 		} catch (e) {
-			// Invalid session token, continue with extraction from hostname
+			// Invalid or expired session token
 		}
 	}
 
-	// Extract from hostname for subdomain-based access
-	// Format: username.happening.app
-	const hostParts = url.hostname.split('.');
-	if (hostParts.length > 2) {
-		const username = hostParts[0];
-		// Return user from subdomain but mark as unauthenticated
-		return {
-			id: username, // Use username as ID for unauthenticated subdomain access
-			username,
-			isAuthenticated: false,
-		};
-	}
-
-	// Default to anonymous user on main domain
+	// Default to anonymous user
 	return {
 		id: 'anonymous',
 		username: 'anonymous',
@@ -55,12 +48,33 @@ export function getUserFromRequest(request: Request): User {
 }
 
 /**
+ * Parse and validate a session token
+ * Returns null if token is invalid or expired
+ */
+function parseSessionToken(token: string): SessionData | null {
+	try {
+		const data = JSON.parse(atob(token)) as SessionData;
+
+		// Check for required fields
+		if (!data.id || !data.username) return null;
+
+		// Check expiration if present
+		if (data.exp && Date.now() > data.exp * 1000) return null;
+
+		return data;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * Create a session token from user data
  */
-export function createSessionToken(user: User): string {
-	const userData = {
+export function createSessionToken(user: User, expiresInSeconds = DEFAULT_SESSION_EXPIRY): string {
+	const userData: SessionData = {
 		id: user.id,
 		username: user.username,
+		exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
 	};
 
 	return btoa(JSON.stringify(userData));
@@ -85,12 +99,12 @@ function parseCookies(cookieHeader: string): Record<string, string> {
 }
 
 /**
- * Validate emoji password (simple implementation)
- * Only accepts passwords consisting of 1 emoji character
+ * Validate emoji password
+ * Only accepts passwords consisting of 1-5 emoji characters
  */
 export function isValidEmojiPassword(password: string): boolean {
-	// Simple emoji regex for a single emoji
-	const emojiRegex = /^[\p{Emoji}]{1}$/u;
+	// Simple emoji regex that allows 1-5 emoji characters
+	const emojiRegex = /^[\p{Emoji}]{1,5}$/u;
 	return emojiRegex.test(password);
 }
 
