@@ -11,21 +11,7 @@
 	--btn-transition: background-color 150ms;
 }
 
-/* Past events styling */
-.past-event {
-	opacity: 0.5;
-	filter: grayscale(50%);
-	transition: all 0.3s ease;
-}
-.past-event:hover {
-	opacity: 0.8;
-	filter: grayscale(20%);
-}
-.past-events-section .mx-4 {
-	font-style: italic;
-}
-
-/* Modal animation */
+/* Define specific animations that can't be done with Tailwind */
 @keyframes modalIn {
 	from {
 		opacity: 0;
@@ -44,6 +30,111 @@
 }
 
 @layer components {
+	/* Emoji picker styles */
+	emoji-picker.emoji-picker {
+		--num-columns: 8;
+		width: 320px;
+		max-height: 300px;
+	}
+
+	#emojiPickerContainer {
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+		border-radius: 0.375rem;
+		overflow: hidden;
+		z-index: 100;
+	}
+
+	.dark emoji-picker.emoji-picker {
+		--background: #1f1f1f;
+		--border-color: #444;
+		--category-emoji-padding: 0.5rem;
+		--indicator-color: #666;
+		--input-border-color: #444;
+		--input-font-color: #eee;
+		--input-placeholder-color: #aaa;
+		--outline-color: #666;
+		--category-font-color: #eee;
+	}
+
+	/* Dialog with emoji picker needs to handle overflow properly */
+	#authDialog {
+		overflow: visible;
+	}
+
+	/* Past events styling */
+	.past-event {
+		@apply opacity-50 grayscale transition-all duration-300;
+	}
+	.past-event:hover {
+		@apply opacity-80 grayscale-[20%];
+	}
+	.past-events-section .mx-4 {
+		@apply italic;
+	}
+
+	/* Collapsible past events section */
+	.past-events-group {
+		@apply relative mb-6;
+	}
+
+	/* Apply fading only inside past events group */
+	.past-events-group .past-event {
+		@apply opacity-50 grayscale transition-all duration-300;
+	}
+
+	.past-events-group .past-event:hover {
+		@apply opacity-80 grayscale-[20%];
+	}
+
+	/* Reset opacity for past events outside group */
+	li:not(.past-events-group) .past-event {
+		@apply opacity-100 grayscale-0;
+	}
+
+	.past-events-group .events-container {
+		@apply overflow-hidden opacity-100;
+		max-height: 2000px;
+	}
+
+	.past-events-group .events-container.collapsed {
+		@apply max-h-0 opacity-0 my-0 hidden;
+	}
+
+	.past-events-group .past-events-header {
+		@apply cursor-pointer py-3 px-5 rounded-lg mb-4 transition-all duration-200
+               flex items-center justify-between text-sm border
+               bg-black/[0.02] text-black/65 border-black/[0.07]
+               dark:bg-white/[0.025] dark:text-white/65 dark:border-white/[0.07];
+	}
+
+	.past-events-group .past-events-header span:first-child {
+		@apply font-medium;
+	}
+
+	.past-events-group .past-events-header:hover {
+		@apply bg-black/[0.04] dark:bg-white/[0.04];
+	}
+
+	.past-events-indicator {
+		@apply inline-flex items-center justify-center w-5 h-5 transition-transform duration-300 text-base;
+	}
+
+	.collapsed .past-events-indicator {
+		@apply rotate-90;
+	}
+
+	.past-events-actions {
+		@apply flex items-center gap-3;
+	}
+
+	.clear-past-btn {
+		@apply text-xs opacity-70 transition-opacity duration-200 py-1 px-2 rounded;
+	}
+
+	.clear-past-btn:hover {
+		@apply opacity-100 bg-black/[0.05] dark:bg-white/[0.05];
+	}
+
 	/* Base dialog styling */
 	dialog {
 		/* Positioning */
@@ -89,81 +180,35 @@
 
 	/* Standard dialog styling */
 	dialog:not(.image-dialog) {
-		background-color: white;
-		border-radius: 0.5rem;
-		padding: 1.5rem;
-		box-shadow: var(--dialog-shadow);
-	}
-
-	.dark dialog:not(.image-dialog) {
-		background-color: theme('colors.neutral.800');
-		color: white;
+		@apply bg-white dark:bg-neutral-800 rounded-lg p-6 shadow-lg;
 	}
 
 	/* Typography */
 	dialog h2 {
-		font-size: 1.25rem;
-		font-weight: 500;
-		margin-bottom: 1rem;
-		color: theme('colors.neutral.900');
+		@apply text-xl font-medium mb-4 text-neutral-900 dark:text-white;
 	}
 
-	.dark dialog h2 {
-		color: white;
-	}
 	dialog p {
-		color: theme('colors.neutral.700');
-	}
-	.dark dialog p {
-		color: theme('colors.neutral.300');
+		@apply text-neutral-700 dark:text-neutral-300;
 	}
 
 	/* Dialog Buttons */
 	.dialog-btn {
-		padding: 0.5rem 1rem;
-		border-radius: 0.25rem;
-		transition: var(--btn-transition);
+		@apply px-4 py-2 rounded transition-colors;
 	}
 
 	/* Button variants */
 	.dialog-btn-primary {
-		background-color: theme('colors.neutral.100');
-		color: theme('colors.neutral.900');
-
-		&:hover {
-			background-color: theme('colors.neutral.200');
-		}
-	}
-
-	.dark .dialog-btn-primary {
-		background-color: theme('colors.neutral.700');
-		color: white;
-
-		&:hover {
-			background-color: theme('colors.neutral.600');
-		}
+		@apply bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600;
 	}
 
 	.dialog-btn-secondary {
-		color: theme('colors.neutral.600');
-
-		&:hover {
-			color: theme('colors.neutral.800');
-		}
-	}
-
-	.dark .dialog-btn-secondary {
-		color: theme('colors.neutral.400');
-
-		&:hover {
-			color: theme('colors.neutral.200');
-		}
+		@apply text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200;
 	}
 
 	/* Image dialog */
 	.image-dialog {
-		display: grid;
-		place-items: center;
+		@apply grid place-items-center;
 		width: clamp(280px, 95vw, 900px);
 		height: clamp(280px, 95vh, 700px);
 		max-width: 900px;
@@ -174,40 +219,26 @@
 
 		&::backdrop {
 			backdrop-filter: none;
-			background-color: rgba(0, 0, 0, 0.8);
+			@apply bg-black/80;
 		}
 
 		/* Loading state */
 		&.loading::after {
 			content: '';
-			position: absolute;
-			width: 2.5rem;
-			height: 2.5rem;
-			border: 4px solid theme('colors.neutral.200');
+			@apply absolute w-10 h-10 border-4 border-neutral-200 rounded-full animate-spin;
 			border-top-color: theme('colors.neutral.500');
-			border-radius: 9999px;
-			animation: spin 1s linear infinite;
 			z-index: 10;
 		}
 
 		img {
-			object-fit: contain;
-			background-color: white;
-			border-radius: 0.5rem;
-			max-width: 100%;
-			max-height: 100%;
-			transition: opacity 300ms ease-out;
+			@apply object-contain bg-white dark:bg-neutral-800 rounded-lg max-w-full max-h-full transition-opacity duration-300;
 		}
 	}
 
 	.dark .image-dialog {
 		&.loading::after {
-			border-color: theme('colors.neutral.700');
+			@apply border-neutral-700;
 			border-top-color: theme('colors.neutral.300');
-		}
-
-		img {
-			background-color: theme('colors.neutral.800');
 		}
 	}
 
@@ -227,103 +258,61 @@
 	}
 
 	/* Dialog variants */
-	#infoDialog {
-		div {
-			margin-top: 1rem;
-			display: flex;
-			flex-direction: column;
-			gap: 1rem;
-			font-size: 0.875rem;
-			color: theme('colors.neutral.600');
-		}
-
-		button {
-			margin-top: 1.5rem;
-			width: 100%;
-			text-align: center;
-			font-size: 0.875rem;
-			padding: 0.5rem 1rem;
-			border-radius: 0.5rem;
-			background-color: theme('colors.neutral.100');
-			color: theme('colors.neutral.900');
-			transition: var(--btn-transition);
-
-			&:hover {
-				background-color: theme('colors.neutral.200');
-			}
-		}
+	#infoDialog div {
+		@apply mt-4 flex flex-col gap-4 text-sm text-neutral-600 dark:text-neutral-400;
 	}
 
-	.dark #infoDialog {
-		div {
-			color: theme('colors.neutral.400');
-		}
-
-		button {
-			background-color: theme('colors.neutral.700');
-			color: white;
-
-			&:hover {
-				background-color: theme('colors.neutral.600');
-			}
-		}
+	#infoDialog button {
+		@apply mt-6 w-full text-center text-sm py-2 px-4 rounded-lg bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600 transition-colors;
 	}
 
 	/* Auth tabs */
 	#authTabs button {
-		transition: color 150ms;
-		padding: 0.5rem 1rem;
-		border-bottom: 2px solid transparent;
+		@apply transition-colors py-2 px-4 border-b-2 border-transparent;
 
 		&.active-tab {
-			border-color: theme('colors.neutral.500');
-			color: theme('colors.neutral.900');
+			@apply border-neutral-500 text-neutral-900 dark:text-white bg-neutral-100/50 dark:bg-neutral-800/50 font-medium;
 		}
 
-		&:hover {
-			color: theme('colors.neutral.700');
+		&:not(.active-tab):hover {
+			@apply text-neutral-700 dark:text-neutral-200 border-neutral-300 dark:border-neutral-600;
 		}
 	}
 
-	.dark #authTabs button {
-		&.active-tab {
-			color: white;
-		}
-		&:hover {
-			color: theme('colors.neutral.200');
-		}
+	/* Edit mode styling */
+	.edit-mode-btn {
+		@apply text-sm px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded-sm transition-colors;
+	}
+	.cancel-edit {
+		@apply text-sm px-3 py-1.5 bg-neutral-100/30 dark:bg-neutral-800/30 rounded-sm ml-2;
+	}
+	.edit-input {
+		@apply bg-transparent w-full resize-none border-0 p-0 focus:ring-0;
 	}
 }
 
 /* Status bar */
 #statusBar {
-	transform: translateY(1rem);
-	opacity: 0;
-	transition: all var(--transition-standard);
-	backdrop-filter: blur(4px);
-	background-color: rgba(0, 0, 0, 0.9);
-	color: white;
-	padding: 0.5rem 1rem;
-	border-radius: 9999px;
-	font-size: 0.875rem;
-	position: fixed;
-	bottom: 3rem;
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 50;
+	@apply opacity-0 transition-all fixed bottom-12 left-1/2 -translate-x-1/2 z-50
+		backdrop-blur-sm text-center pointer-events-none
+		bg-black/90 text-white dark:bg-white/90 dark:text-black
+		px-4 py-2 rounded-full text-sm max-w-[90%];
+	transition-duration: var(--transition-standard);
 
 	&.visible {
-		transform: translate(-50%, 0);
-		opacity: 1;
+		@apply opacity-100;
 	}
 
 	&.error {
-		background-color: rgba(239, 68, 68, 0.9);
-		color: white;
+		@apply bg-red-500/90 text-white;
 	}
 }
 
+/* Dark mode override for status bar */
 .dark #statusBar {
-	background-color: rgba(255, 255, 255, 0.9);
-	color: black;
+	@apply bg-white/90 text-black;
+}
+
+.dark #statusBar.error {
+	@apply bg-red-500/90 text-white;
 }

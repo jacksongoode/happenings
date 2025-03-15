@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Happenings | Share Your Events</title>
+		<title>Happenings</title>
 		<meta name="description" content="A simple way to share and discover events" />
 		<!-- Prevent flash with minimal inline script -->
 		<script>
@@ -14,7 +14,40 @@
 					document.documentElement.classList.add('dark');
 				}
 			})();
+			// Initial auth state detection - simplified check
+			(function () {
+				// Set initial unauthenticated class - JS will update once loaded
+				document.documentElement.classList.add('unauthenticated');
+
+				// Check if we have cached user data
+				try {
+					const userData = localStorage.getItem('happenings_user');
+					if (userData && JSON.parse(userData).isAuthenticated) {
+						document.documentElement.classList.remove('unauthenticated');
+						document.documentElement.classList.add('authenticated');
+					}
+				} catch (e) {
+					// Fail silently - JS will handle proper auth state soon
+				}
+			})();
 		</script>
+		<style>
+			/* Hide auth-required elements by default */
+			.unauthenticated .auth-required {
+				display: none !important;
+			}
+
+			/* Message for unauthenticated users */
+			.auth-message {
+				display: none;
+				text-align: center;
+				padding: 2rem 0;
+			}
+
+			.unauthenticated .auth-message {
+				display: block;
+			}
+		</style>
 		<link href="output.css" rel="stylesheet" />
 		<link
 			rel="icon"
@@ -28,11 +61,10 @@
 				}
 			}
 		</script>
-		<link rel="stylesheet" href="/style.css" />
 	</head>
 	<body class="min-h-screen bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased">
-		<main class="max-w-lg mx-auto p-6">
-			<header id="header" class="flex justify-between items-center mb-6">
+		<main class="flex flex-col h-screen max-w-xl mx-auto p-6">
+			<header id="header" class="flex justify-between items-center mb-6 flex-shrink-0">
 				<h1 class="text-xl font-medium">Happenings</h1>
 				<div class="flex gap-1">
 					<button
@@ -58,7 +90,10 @@
 				</div>
 			</header>
 
-			<form id="linkForm" class="flex mb-6 border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
+			<form
+				id="linkForm"
+				class="flex border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden mb-6 flex-shrink-0 auth-required"
+			>
 				<button
 					type="button"
 					id="pasteButton"
@@ -83,19 +118,36 @@
 			</form>
 
 			<div id="error" aria-hidden="true" class="hidden"></div>
-			<div id="statusBar" aria-hidden="true" class="fixed bottom-12 left-1/2 -translate-x-1/2 z-50"></div>
+			<div
+				class="auth-message flex flex-col items-center justify-center p-6 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white/50 dark:bg-neutral-800/50 backdrop-blur-sm"
+			>
+				<h2 class="text-lg font-medium text-neutral-800 dark:text-neutral-200">Welcome to Happenings</h2>
+				<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-4">Track all your events in one place</p>
+				<button
+					id="signInPromptBtn"
+					class="px-4 py-2 bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded-lg transition-colors text-sm"
+				>
+					Get Started
+				</button>
+			</div>
+			<ul id="linkList" role="list" class="space-y-3 flex-1 overflow-y-auto overflow-x-hidden mb-6 auth-required"></ul>
 
-			<ul id="linkList" role="list" class="space-y-3"></ul>
-
-			<div class="mt-8 pt-4 border-t border-neutral-200 dark:border-neutral-700 flex justify-center">
+			<div class="flex justify-center pt-4 flex-shrink-0">
 				<button
 					id="clearAllBtn"
-					class="text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 px-4 py-2 hover:underline transition-colors"
+					class="text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 px-4 py-2 hover:underline transition-colors auth-required"
 				>
 					Clear All
 				</button>
 			</div>
 		</main>
+
+		<!-- Status notification positioned at bottom of screen -->
+		<div
+			id="statusBar"
+			aria-hidden="true"
+			class="opacity-0 transition-all duration-200 backdrop-filter backdrop-blur-sm bg-black/90 dark:bg-white/90 text-white dark:text-black px-4 py-2 rounded-full text-sm max-w-[90%] pointer-events-none"
+		></div>
 
 		<dialog class="image-dialog" aria-label="Image preview">
 			<img src="" alt="Event preview" />
@@ -114,47 +166,53 @@
 		</dialog>
 
 		<dialog id="authDialog" class="overflow-visible p-6">
-			<h2>Sign In</h2>
+			<h2 id="authTitle">Sign In</h2>
 
-			<div id="authTabs" class="flex border-b border-neutral-200 dark:border-neutral-700 mb-4">
-				<button id="loginTab" class="py-2 px-4 border-b-2 border-transparent active-tab">Login</button>
-				<button id="registerTab" class="py-2 px-4 border-b-2 border-transparent">Register</button>
-			</div>
-
-			<form id="authForm" class="space-y-4">
-				<div>
-					<label for="username" class="block mb-1 text-sm">Username</label>
-					<input
-						type="text"
-						id="username"
-						class="w-full p-2 border border-neutral-200 dark:border-neutral-700 rounded"
-						placeholder="Username"
-						pattern="[a-z0-9-]{3,20}"
-						required
-					/>
-				</div>
-
-				<div>
-					<label for="password" class="block mb-1 text-sm">Password (One Emoji)</label>
-					<div class="flex relative">
+			<form id="authForm" class="space-y-4 mt-4">
+				<div class="flex items-end gap-3">
+					<div class="flex-1">
 						<input
 							type="text"
-							id="password"
-							class="w-full p-2 border border-neutral-200 dark:border-neutral-700 rounded"
-							placeholder="Select one emoji"
-							readonly
+							id="username"
+							class="w-full h-[38px] p-2 border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+							placeholder="Username"
+							pattern="[a-z0-9\-]{3,20}"
+							title="Username (3-20 lowercase letters, numbers, or hyphens)"
+							aria-label="Username"
 							required
 						/>
-						<button type="button" id="emojiPickerBtn" class="absolute right-2 top-2">😀</button>
-						<div id="emojiPickerContainer" class="hidden absolute z-10 top-full left-0 mt-1"></div>
+					</div>
+					<div class="relative">
+						<button
+							type="button"
+							id="emojiPickerBtn"
+							class="h-[38px] min-w-[38px] px-2 flex items-center justify-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+							title="Choose emoji password"
+							aria-label="Choose emoji password"
+						>
+							😀
+						</button>
+						<div id="emojiPickerContainer" class="hidden absolute z-10 top-full left-1/2 -translate-x-1/2 mt-1"></div>
+						<input type="hidden" id="password" required />
 					</div>
 				</div>
 
-				<div id="authError" class="text-red-500 text-sm hidden"></div>
+				<div id="authError" class="text-red-500 dark:text-red-400 text-sm hidden"></div>
 
-				<div class="flex justify-end">
-					<button type="button" id="cancelAuthBtn" class="dialog-btn dialog-btn-secondary mr-2">Cancel</button>
-					<button type="submit" id="submitAuthBtn" class="dialog-btn dialog-btn-primary">Login</button>
+				<div class="flex flex-col gap-4 mt-6">
+					<button type="submit" id="submitAuthBtn" class="dialog-btn dialog-btn-primary w-full">Login</button>
+
+					<div class="relative text-center">
+						<div class="absolute inset-0 flex items-center">
+							<div class="w-full border-t border-neutral-200 dark:border-neutral-700"></div>
+						</div>
+					</div>
+
+					<button type="button" id="authToggleBtn" class="text-sm text-neutral-600 dark:text-neutral-300 hover:underline">
+						New user? Create account
+					</button>
+
+					<button type="button" id="cancelAuthBtn" class="text-xs text-neutral-500 dark:text-neutral-400 hover:underline">Cancel</button>
 				</div>
 			</form>
 		</dialog>
