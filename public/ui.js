@@ -52,7 +52,7 @@ const UI = {
 		const isPastEvent = !isLoading && isInPast(details.date);
 
 		const li = document.createElement('li');
-		li.className = `bg-neutral-150/20 dark:bg-neutral-800/20 border border-neutral-300/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
+		li.className = `bg-neutral-200/20 dark:bg-neutral-800/20 border border-neutral-300/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
 			isLoading ? 'animate-pulse' : ''
 		} ${isPastEvent ? 'past-event' : ''}`;
 		li.dataset.url = encodeURIComponent(url);
@@ -176,8 +176,8 @@ const UI = {
 							<span class="text-gray-500 dark:text-gray-400">Site</span>
 							<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
 						</div>
-						<div class="flex justify-end mt-4">
-							<button class="edit-mode-btn text-sm px-3 py-1.5 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-sm transition-colors">
+						<div class="flex justify-end">
+							<button class="edit-mode-btn">
 								Edit
 							</button>
 						</div>
@@ -238,6 +238,17 @@ const UI = {
 		const list = document.getElementById('linkList');
 		list.innerHTML = ''; // Clear the list
 
+		// Separate past and future events
+		const pastEvents = [];
+		const futureEvents = [];
+		datedEntries.forEach((entry) => {
+			if (entry.details?.date && isInPast(entry.details.date)) {
+				pastEvents.push(entry);
+			} else {
+				futureEvents.push(entry);
+			}
+		});
+
 		// Group entries by date
 		const groupEntries = (entries) => {
 			const groups = [];
@@ -272,58 +283,20 @@ const UI = {
 			return groups;
 		};
 
-		// Shared section creation logic
-		const createSection = (title, entries, dateObj = null) => {
-			const section = document.createElement('li');
-			section.className = 'day-section';
-
-			// Simple past check using date comparison
-			if (dateObj) {
-				const today = new Date();
-				today.setHours(0, 0, 0, 0);
-				if (dateObj < today) section.classList.add('past-events-section');
-			}
-
-			const dateLabel = dateObj
-				? dateObj.toLocaleDateString(undefined, {
-						weekday: 'long',
-						month: 'long',
-						day: 'numeric',
-						year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
-					})
-				: title;
-
-			// New elegant date divider: lines on either side of the date text
-			section.innerHTML = `
-				<div class="flex items-center my-6">
-					<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
-					<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400">${dateLabel}</span>
-					<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
-				</div>
-				<ul class="events-container space-y-3"></ul>
-			`;
-
-			const container = section.querySelector('.events-container');
-			entries.forEach((entry) => {
-				const card = this.renderEventCard(entry);
-				container.appendChild(card);
-				if (expandedUrls.has(entry.url)) {
-					card.querySelector('.expandedDetails')?.classList.add('visible');
-				}
-			});
-
-			section.querySelector('.flex.items-center.my-6')?.addEventListener('click', this.toggleDate.bind(this));
-			return section;
-		};
+		// Create past events section if needed
+		if (pastEvents.length > 0) {
+			list.appendChild(this.createPastEventsSection(pastEvents, expandedUrls));
+		}
 
 		// Updated rendering flow
 		if (undatedEntries.length > 0) {
-			list.appendChild(createSection('Fetching details', undatedEntries));
+			list.appendChild(this.createSection('Fetching details', undatedEntries, null, expandedUrls));
 		}
 
-		const datedGroups = groupEntries(datedEntries);
-		datedGroups.forEach((group) => {
-			list.appendChild(createSection('', group.entries, group.date));
+		// Only group future events by date
+		const futureGroups = groupEntries(futureEvents);
+		futureGroups.forEach((group) => {
+			list.appendChild(this.createSection('', group.entries, group.date, expandedUrls));
 		});
 
 		// Update clear all button visibility
@@ -331,6 +304,108 @@ const UI = {
 		if (clearAllBtn) {
 			clearAllBtn.style.display = entries.length ? 'block' : 'none';
 		}
+	},
+
+	/**
+	 * Creates a collapsible section for past events
+	 * @param {Array} pastEvents - Array of past event entries
+	 * @param {Set} expandedUrls - Set of URLs for expanded event cards
+	 * @returns {HTMLElement} The past events section element
+	 */
+	createPastEventsSection(pastEvents, expandedUrls) {
+		// Create section container
+		const section = document.createElement('li');
+		section.className = 'past-events-group';
+
+		// Create header with count and actions
+		const header = document.createElement('div');
+		header.className = 'past-events-header';
+		header.innerHTML = `
+			<span>Past Events (${pastEvents.length})</span>
+			<div class="past-events-actions">
+				<button class="clear-past-btn">Clear All</button>
+				<span class="past-events-indicator">→</span>
+			</div>
+		`;
+
+		// Create container for the past events
+		const container = document.createElement('ul');
+		container.className = 'events-container space-y-3 collapsed';
+
+		// Add past events to container
+		pastEvents.forEach((entry) => {
+			const card = this.renderEventCard(entry);
+			container.appendChild(card);
+			if (expandedUrls.has(entry.url)) {
+				card.querySelector('.expandedDetails')?.classList.add('visible');
+			}
+		});
+
+		// Set up event handlers
+		this.setupPastEventsSectionHandlers(header, container, pastEvents);
+
+		// Assemble the section
+		section.appendChild(header);
+		section.appendChild(container);
+
+		return section;
+	},
+
+	/**
+	 * Sets up event handlers for the past events section
+	 * @param {HTMLElement} header - The section header element
+	 * @param {HTMLElement} container - The container element for past events
+	 * @param {Array} pastEvents - Array of past event entries
+	 */
+	setupPastEventsSectionHandlers(header, container, pastEvents) {
+		const toggleSection = () => {
+			container.classList.toggle('collapsed');
+			const indicator = header.querySelector('.past-events-indicator');
+			indicator.textContent = container.classList.contains('collapsed') ? '→' : '↓';
+		};
+
+		// Add event listener to toggle indicator
+		header.querySelector('.past-events-indicator').addEventListener('click', (e) => {
+			e.stopPropagation();
+			toggleSection();
+		});
+
+		// Add click handler for the header (excluding buttons)
+		header.addEventListener('click', (e) => {
+			if (!e.target.closest('.clear-past-btn') && !e.target.closest('.past-events-indicator')) {
+				toggleSection();
+			}
+		});
+
+		// Add clear all functionality
+		header.querySelector('.clear-past-btn').addEventListener('click', (e) => {
+			e.stopPropagation();
+
+			// Get all past event URLs
+			const pastUrls = pastEvents
+				.map((entry) => {
+					return typeof entry.url === 'string' ? entry.url : entry.url?.url;
+				})
+				.filter(Boolean);
+
+			// If no past events, do nothing
+			if (pastUrls.length === 0) return;
+
+			// Confirm before deleting
+			if (confirm(`Delete all ${pastUrls.length} past events?`)) {
+				// Delete each past event
+				Promise.all(pastUrls.map((url) => API.delete(url)))
+					.then(() => {
+						this.showStatusMessage(`Deleted ${pastUrls.length} past events`);
+						this.refreshList();
+					})
+					.catch((error) => {
+						console.error('Error deleting past events:', error);
+						this.showError('Failed to delete some past events');
+						this.refreshList();
+					});
+			}
+		});
 	},
 
 	handleItemClick(event, url) {
@@ -462,7 +537,7 @@ const UI = {
 						const styles = window.getComputedStyle(field);
 
 						// Apply consistent base styling with dynamic dimensions
-						input.className = 'edit-input bg-transparent w-full resize-none border-0 p-0 focus:ring-0';
+						input.className = 'edit-input';
 
 						// Match text dimensions exactly using computed styles
 						input.style.cssText = `
@@ -498,7 +573,7 @@ const UI = {
 
 					// Add cancel button
 					const cancel = document.createElement('button');
-					cancel.className = 'cancel-edit text-sm px-3 py-1.5 bg-neutral-100/30 dark:bg-neutral-800/30 rounded-sm ml-2';
+					cancel.className = 'cancel-edit';
 					cancel.textContent = 'Cancel';
 					editBtn.after(cancel);
 				} else {
@@ -586,6 +661,57 @@ const UI = {
 		} catch (e) {
 			console.error('Error restoring fields:', e);
 		}
+	},
+
+	/**
+	 * Creates a section for events grouped by date
+	 * @param {string} title - The title for the section
+	 * @param {Array} entries - Array of event entries
+	 * @param {Date|null} dateObj - Date object for the section
+	 * @param {Set} expandedUrls - Set of URLs for expanded event cards
+	 * @returns {HTMLElement} The section element
+	 */
+	createSection(title, entries, dateObj = null, expandedUrls) {
+		const section = document.createElement('li');
+		section.className = 'day-section';
+
+		// Simple past check using date comparison
+		if (dateObj) {
+			const today = new Date();
+			today.setHours(0, 0, 0, 0);
+			if (dateObj < today) section.classList.add('past-events-section');
+		}
+
+		const dateLabel = dateObj
+			? dateObj.toLocaleDateString(undefined, {
+					weekday: 'long',
+					month: 'long',
+					day: 'numeric',
+					year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
+				})
+			: title;
+
+		// New elegant date divider: lines on either side of the date text
+		section.innerHTML = `
+			<div class="flex items-center my-6">
+				<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
+				<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400">${dateLabel}</span>
+				<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
+			</div>
+			<ul class="events-container space-y-3"></ul>
+		`;
+
+		const container = section.querySelector('.events-container');
+		entries.forEach((entry) => {
+			const card = this.renderEventCard(entry);
+			container.appendChild(card);
+			if (expandedUrls && expandedUrls.has(entry.url)) {
+				card.querySelector('.expandedDetails')?.classList.add('visible');
+			}
+		});
+
+		section.querySelector('.flex.items-center.my-6')?.addEventListener('click', this.toggleDate.bind(this));
+		return section;
 	},
 };
 

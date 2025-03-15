@@ -10,6 +10,9 @@ const defaultOptions = {
 	},
 };
 
+// Cache for user authentication data
+let userCache = null;
+
 /**
  * Handles API responses and extracts the data or throws an error
  * @param {Response} response - The fetch Response object
@@ -45,6 +48,12 @@ const API = {
 			}
 			return handleApiResponse(res);
 		};
+
+		// Skip retries for auth-related endpoints
+		const authEndpoints = ['me', 'login', 'logout', 'register'];
+		if (authEndpoints.includes(endpoint)) {
+			return makeRequest();
+		}
 
 		return withRetries(makeRequest);
 	},
@@ -143,62 +152,122 @@ const API = {
 	},
 
 	/**
+	 * Gets current user info
+	 * @returns {Promise<Object>} User info
+	 */
+	getUser: async () => {
+		// Return cached user if available
+		if (userCache) return userCache;
+
+		// Check localStorage first
+		const savedUser = localStorage.getItem('happenings_user');
+		if (savedUser) {
+			try {
+				userCache = JSON.parse(savedUser);
+				return userCache;
+			} catch {
+				localStorage.removeItem('happenings_user');
+			}
+		}
+
+		// Try server once (no retries)
+		try {
+			const userData = await API.request('me');
+			if (userData?.username && userData.username !== 'anonymous') {
+				userCache = { ...userData, isAuthenticated: true };
+				localStorage.setItem('happenings_user', JSON.stringify(userCache));
+				return userCache;
+			}
+		} catch (error) {
+			// Expected after logout - silently fail
+		}
+
+		// Default to anonymous
+		return { username: 'anonymous', isAuthenticated: false };
+	},
+
+	/**
+	 * Updates user state after authentication changes
+	 * @param {Object|null} userData - User data from server or null to clear
+	 * @private
+	 */
+	_updateUserState: (userData) => {
+		// Clear cache
+		userCache = null;
+
+		if (userData?.username) {
+			// Store authenticated user
+			userCache = { ...userData, isAuthenticated: true };
+			localStorage.setItem('happenings_user', JSON.stringify(userCache));
+		} else {
+			// Clear localStorage on logout/deletion
+			localStorage.removeItem('happenings_user');
+		}
+	},
+
+	/**
+	 * Login with username and password
+	 * @param {string} username - The username
+	 * @param {string} password - The emoji password
+	 * @returns {Promise<Object>} Login result
+	 */
+	login: async (username, password) => {
+		const result = await API.request('login', {
+			method: 'POST',
+			body: JSON.stringify({ username, password }),
+		});
+
+		API._updateUserState(result);
+		return result;
+	},
+
+	/**
+	 * Logout current user
+	 * @returns {Promise<Object>} Logout result
+	 */
+	logout: async () => {
+		const result = await API.request('logout', {
+			method: 'POST',
+		});
+
+		API._updateUserState(null);
+		return result;
+	},
+
+	/**
 	 * Registers a new user
 	 * @param {string} username - The username
 	 * @param {string} password - The emoji password
 	 * @returns {Promise<Object>} Registration result
 	 */
 	register: async (username, password) => {
-		return API.request('register', {
+		const result = await API.request('register', {
 			method: 'POST',
 			body: JSON.stringify({ username, password }),
 		});
+
+		API._updateUserState(result);
+		return result;
 	},
 
 	/**
-	 * Logs in a user
-	 * @param {string} username - The username
-	 * @param {string} password - The emoji password
-	 * @returns {Promise<Object>} Login result
-	 */
-	login: async (username, password) => {
-		return API.request('login', {
-			method: 'POST',
-			body: JSON.stringify({ username, password }),
-		});
-	},
-
-	/**
-	 * Logs out the current user
-	 * @returns {Promise<Object>} Logout result
-	 */
-	logout: async () => {
-		return API.request('logout', {
-			method: 'POST',
-		});
-	},
-
-	/**
-	 * Gets current user info
-	 * @returns {Promise<Object>} User info
-	 */
-	getUser: async () => {
-		try {
-			return await API.request('me');
-		} catch (error) {
-			// Return anonymous user if not authenticated
-			return { username: 'anonymous', isAuthenticated: false };
-		}
-	},
-
-	/**
-	 * Deletes the current user account and all associated data
+	 * Deletes the current user account
 	 * @returns {Promise<Object>} Result of account deletion
 	 */
 	deleteAccount: async () => {
-		return API.request('account', {
+		const result = await API.request('account', {
 			method: 'DELETE',
 		});
+
+		API._updateUserState(null);
+		return result;
+	},
+
+	/**
+	 * Explicitly clear the user cache
+	 */
+	clearUserCache: () => {
+		userCache = null;
 	},
 };
 

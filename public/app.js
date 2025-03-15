@@ -229,8 +229,12 @@ async function initializeAuth() {
 	try {
 		currentUser = await API.getUser();
 		updateUserInterface();
+		return currentUser;
 	} catch (error) {
 		console.error('Error getting user info:', error);
+		currentUser = { username: 'anonymous', isAuthenticated: false };
+		updateUserInterface();
+		return currentUser;
 	}
 }
 
@@ -238,152 +242,157 @@ function updateUserInterface() {
 	const userButton = document.getElementById('userButton');
 	if (!userButton) return;
 
-	if (currentUser.isAuthenticated) {
-		userButton.textContent = currentUser.username.charAt(0).toUpperCase();
-		userButton.title = `Signed in as ${currentUser.username}`;
-	} else {
-		userButton.textContent = '👤';
-		userButton.title = 'Sign In';
-	}
+	// Update button based on auth state
+	userButton.textContent = currentUser.isAuthenticated ? currentUser.username.charAt(0).toUpperCase() : '👤';
+	userButton.title = currentUser.isAuthenticated ? `Signed in as ${currentUser.username}` : 'Sign In';
+	userButton.classList.toggle('authenticated-user', currentUser.isAuthenticated);
+
+	// Set authentication state class on root element
+	document.documentElement.classList.remove('authenticated', 'unauthenticated');
+	document.documentElement.classList.add(currentUser.isAuthenticated ? 'authenticated' : 'unauthenticated');
 }
 
-// Setup auth dialog
+// Handle auth dialog interactions
 function setupAuthDialog() {
 	const authDialog = document.getElementById('authDialog');
 	const userButton = document.getElementById('userButton');
-	const loginTab = document.getElementById('loginTab');
-	const registerTab = document.getElementById('registerTab');
 	const authForm = document.getElementById('authForm');
+	const authTitle = document.getElementById('authTitle');
+	const authToggleBtn = document.getElementById('authToggleBtn');
 	const submitAuthBtn = document.getElementById('submitAuthBtn');
 	const cancelAuthBtn = document.getElementById('cancelAuthBtn');
-	const authError = document.getElementById('authError');
 	const emojiPickerBtn = document.getElementById('emojiPickerBtn');
 	const emojiPickerContainer = document.getElementById('emojiPickerContainer');
 	const passwordField = document.getElementById('password');
-
+	const authError = document.getElementById('authError');
+	
 	if (!authDialog || !userButton) return;
 
-	// Initialize emoji picker
-	let picker;
-	let pickerLoaded = false;
+	// Initialize form mode
+	authForm.dataset.mode = 'login';
 
 	// Show dialog on user button click
 	userButton.addEventListener('click', () => {
-		if (currentUser.isAuthenticated) {
-			console.log('User authenticated, showing user dialog');
-			console.log('Current user:', currentUser);
-			showUserDialog();
-		} else {
-			console.log('User not authenticated, showing auth dialog');
-			authDialog.showModal();
+		currentUser.isAuthenticated ? showUserDialog() : authDialog.showModal();
+	});
+	
+	// Close dialog when clicking outside
+	authDialog.addEventListener('click', (e) => {
+		if (e.target === authDialog) {
+			authDialog.close();
+			resetAuthForm();
 		}
 	});
+	
+	// Handle ESC key for cancel
+	authDialog.addEventListener('cancel', (e) => {
+		e.preventDefault();
+		authDialog.close();
+		resetAuthForm();
+	});
 
-	// Tab switching
-	if (loginTab && registerTab) {
-		loginTab.addEventListener('click', () => {
-			loginTab.classList.add('active-tab');
-			registerTab.classList.remove('active-tab');
-			submitAuthBtn.textContent = 'Login';
-			authForm.dataset.mode = 'login';
-		});
-
-		registerTab.addEventListener('click', () => {
-			registerTab.classList.add('active-tab');
-			loginTab.classList.remove('active-tab');
-			submitAuthBtn.textContent = 'Register';
-			authForm.dataset.mode = 'register';
-		});
-	}
-
-	// Cancel button
-	if (cancelAuthBtn) {
-		cancelAuthBtn.addEventListener('click', () => {
-			authDialog.close();
-			authForm.reset();
-			hideAuthError();
-			if (emojiPickerContainer) {
-				emojiPickerContainer.classList.add('hidden');
+	// Setup mode toggle
+	if (authToggleBtn && submitAuthBtn && authTitle) {
+		// Toggle between login and register modes
+		authToggleBtn.addEventListener('click', () => {
+			const isLogin = authForm.dataset.mode === 'login';
+			authForm.dataset.mode = isLogin ? 'register' : 'login';
+			
+			// Update UI elements
+			if (isLogin) {
+				authTitle.textContent = 'Create Account';
+				submitAuthBtn.textContent = 'Register';
+				authToggleBtn.textContent = 'Already have an account? Sign in';
+			} else {
+				authTitle.textContent = 'Sign In';
+				submitAuthBtn.textContent = 'Login';
+				authToggleBtn.textContent = 'New user? Create account';
 			}
+			
+			hideAuthError();
 		});
 	}
 
-	// Form submission
-	if (authForm) {
-		authForm.dataset.mode = 'login'; // Default mode
+	// Reset auth form to initial state
+	function resetAuthForm() {
+		authForm.reset();
+		authTitle.textContent = 'Sign In';
+		submitAuthBtn.textContent = 'Login';
+		authToggleBtn.textContent = 'New user? Create account';
+		authForm.dataset.mode = 'login';
+		emojiPickerBtn.textContent = '😀';
+		emojiPickerContainer.classList.add('hidden');
+		hideAuthError();
+	}
 
+	// Handle form submission
+	if (authForm && submitAuthBtn) {
 		authForm.addEventListener('submit', async (e) => {
 			e.preventDefault();
 			hideAuthError();
 
-			const username = document.getElementById('username').value;
-			const password = document.getElementById('password').value;
+			const username = document.getElementById('username')?.value;
+			const password = passwordField?.value;
 
 			if (!username || !password) {
-				showAuthError('Username and password are required');
-				return;
+				return showAuthError('Username and password are required');
 			}
 
 			try {
-				if (authForm.dataset.mode === 'register') {
-					await API.register(username, password);
-				} else {
-					await API.login(username, password);
-				}
+				submitAuthBtn.disabled = true;
+				submitAuthBtn.textContent = authForm.dataset.mode === 'register' ? 'Creating...' : 'Signing in...';
+
+				// Call the appropriate auth method
+				const authMethod = authForm.dataset.mode === 'register' ? API.register : API.login;
+				const response = await authMethod(username, password);
+
+				// Update UI and state
+				authDialog.close();
+				resetAuthForm();
 
 				// Update user state
-				currentUser = await API.getUser();
+				currentUser = {
+					username: response.username,
+					isAuthenticated: true,
+				};
+
 				updateUserInterface();
-
-				// Close dialog
-				authDialog.close();
-				authForm.reset();
-
-				// Refresh content to show user's data
-				await fetchAndDisplayLinks();
+				UI.showStatusMessage(`Welcome, ${currentUser.username}!`);
+				fetchAndDisplayLinks();
 			} catch (error) {
 				showAuthError(error.message || 'Authentication failed');
+			} finally {
+				submitAuthBtn.disabled = false;
+				submitAuthBtn.textContent = authForm.dataset.mode === 'register' ? 'Register' : 'Login';
 			}
 		});
 	}
 
-	// Emoji picker button
+	// Emoji picker setup
 	if (emojiPickerBtn && emojiPickerContainer) {
-		// Set up click handler to load the picker on demand
-		emojiPickerBtn.addEventListener('click', () => {
-			// If picker isn't loaded yet, load it now
-			if (!pickerLoaded) {
-				// Show loading indicator
-				emojiPickerContainer.innerHTML = '<div class="p-4 text-center">Loading...</div>';
-				emojiPickerContainer.classList.remove('hidden');
+		let pickerLoaded = false;
 
-				// Import the emoji picker element when needed
+		emojiPickerBtn.addEventListener('click', () => {
+			// Lazy-load emoji picker
+			if (!pickerLoaded) {
 				import('https://cdn.jsdelivr.net/npm/emoji-picker-element@1.26.1/index.js')
 					.then(() => {
-						// Clear loading indicator
-						emojiPickerContainer.innerHTML = '';
-
-						// Create the picker element
-						picker = document.createElement('emoji-picker');
-						picker.classList.add('emoji-picker');
+						const picker = document.createElement('emoji-picker');
 						emojiPickerContainer.appendChild(picker);
 
-						// Set up event listeners
 						picker.addEventListener('emoji-click', (event) => {
-							if (passwordField) {
-								passwordField.value = event.detail.unicode;
-								emojiPickerContainer.classList.add('hidden');
-							}
+							passwordField.value = event.detail.unicode;
+							emojiPickerBtn.textContent = event.detail.unicode;
+							emojiPickerContainer.classList.add('hidden');
 						});
 
 						pickerLoaded = true;
+						emojiPickerContainer.classList.remove('hidden');
 					})
-					.catch((err) => {
-						console.error('Error loading emoji picker:', err);
-						emojiPickerContainer.innerHTML = '<div class="p-4 text-center text-red-500">Failed to load</div>';
+					.catch(() => {
+						UI.showError('Failed to load emoji picker');
 					});
 			} else {
-				// Just toggle visibility if already loaded
 				emojiPickerContainer.classList.toggle('hidden');
 			}
 		});
@@ -391,18 +400,11 @@ function setupAuthDialog() {
 		// Hide picker when clicking outside
 		document.addEventListener('click', (e) => {
 			if (
-				emojiPickerContainer &&
+				pickerLoaded &&
 				!emojiPickerContainer.classList.contains('hidden') &&
 				!emojiPickerBtn.contains(e.target) &&
 				!emojiPickerContainer.contains(e.target)
 			) {
-				emojiPickerContainer.classList.add('hidden');
-			}
-		});
-
-		// Hide picker when dialog closes
-		authDialog.addEventListener('close', () => {
-			if (emojiPickerContainer) {
 				emojiPickerContainer.classList.add('hidden');
 			}
 		});
@@ -425,52 +427,37 @@ function hideAuthError() {
 }
 
 function handleLogout() {
-	// Show feedback immediately
-	console.log('handleLogout called');
 	UI.showStatusMessage('Logging out...');
 
-	// Update UI immediately before waiting for the API call
+	// Update UI immediately
 	currentUser = { username: 'anonymous', isAuthenticated: false };
 	updateUserInterface();
 
-	// Return the promise chain instead of awaiting
-	return API.logout()
-		.then(() => {
-			UI.showStatusMessage('Logged out successfully');
-
-			// Load data in a separate tick to avoid blocking
-			setTimeout(() => {
-				fetchAndDisplayLinks();
-			}, 10);
-		})
+	// Send logout request to server
+	API.logout()
+		.then(() => UI.showStatusMessage('Logged out successfully'))
 		.catch((error) => {
 			console.error('Logout failed:', error);
-			UI.showError('Logout failed');
+			UI.showError('Logout failed, but local session cleared');
 		});
 }
 
 function fetchAndDisplayLinks() {
 	UI.showStatusMessage('Loading events...');
 
-	// Return a promise chain instead of using await
 	return API.get()
 		.then((entries) => {
-			// Process data in a separate tick to avoid UI blocking
-			setTimeout(() => {
-				UI.updateList(sortEntries(entries));
+			UI.updateList(sortEntries(entries));
 
-				if (entries.length > 0) {
-					UI.showStatusMessage(`Loaded ${entries.length} event${entries.length === 1 ? '' : 's'}`);
-				} else {
-					UI.showStatusMessage('No events found');
-				}
-			}, 0);
+			const message = entries.length > 0 ? `Loaded ${entries.length} event${entries.length === 1 ? '' : 's'}` : 'No events found';
+			UI.showStatusMessage(message);
 
 			return entries;
 		})
 		.catch((error) => {
-			console.error('Error fetching links:', error);
+			console.error('Error loading events:', error);
 			UI.showError('Failed to load events');
+			return [];
 		});
 }
 
@@ -544,18 +531,15 @@ function showUserDialog() {
 async function handleDeleteAccount() {
 	try {
 		UI.showStatusMessage('Deleting account...');
-
-		// Update UI immediately for better feedback
-		currentUser = { username: 'anonymous', isAuthenticated: false };
-		updateUserInterface();
-
 		await API.deleteAccount();
 		UI.showStatusMessage('Account deleted successfully');
 
-		// Refresh the links list
-		setTimeout(() => {
-			fetchAndDisplayLinks();
-		}, 10);
+		// Update UI state
+		currentUser = { username: 'anonymous', isAuthenticated: false };
+		updateUserInterface();
+
+		// Reload page after a brief delay
+		setTimeout(() => window.location.reload(), 300);
 	} catch (error) {
 		console.error('Account deletion failed:', error);
 		UI.showError('Failed to delete account');
@@ -597,7 +581,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 	// Set up authentication dialog
 	setupAuthDialog();
-	console.log('Auth dialog setup complete');
 
 	// Set up info dialog
 	setupDialog('infoDialog', 'infoButton');
@@ -607,24 +590,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
 	// Set up user dialog
 	setupUserDialog();
-	console.log('User dialog setup complete');
+	
+	// Set up sign in prompt button
+	const signInPromptBtn = document.getElementById('signInPromptBtn');
+	if (signInPromptBtn) {
+		signInPromptBtn.addEventListener('click', () => {
+			const authDialog = document.getElementById('authDialog');
+			if (authDialog) authDialog.showModal();
+		});
+	}
 
-	// Defer data loading operations to the next tick
-	// This ensures the UI is responsive before loading data
-	setTimeout(() => {
-		// Initialize authentication state, then load events
-		initializeAuth()
-			.then(() => {
-				// After auth is initialized, fetch and display links without blocking
-				fetchAndDisplayLinks().catch((error) => {
-					console.error('Error loading events:', error);
-					UI.showError('Failed to load events');
-				});
-			})
-			.catch((error) => {
-				console.error('Error initializing auth:', error);
-			});
-	}, 100);
+	// Check authentication state and load data
+	initializeAuth()
+		.then((user) => {
+			if (user.isAuthenticated) {
+				fetchAndDisplayLinks();
+			}
+		})
+		.catch((error) => {
+			console.error('Authentication check failed:', error);
+			document.documentElement.classList.remove('authenticated');
+			document.documentElement.classList.add('unauthenticated');
+		});
 });
 
 // Export functions needed by UI.js
