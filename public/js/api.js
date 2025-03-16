@@ -2,7 +2,7 @@
  * This module encapsulates all API functions for interacting with the backend
  */
 
-import { sleep, withRetries } from './helpers.js';
+import { sleep, withRetries } from './utils.js';
 
 const defaultOptions = {
 	headers: {
@@ -12,6 +12,16 @@ const defaultOptions = {
 
 // Cache for user authentication data
 let userCache = null;
+
+/**
+ * Gets a cookie value by name
+ * @param {string} name - Cookie name
+ * @returns {string|null} Cookie value or null if not found
+ */
+const getCookie = (name) => {
+	const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
+	return match ? match[3] : null;
+};
 
 /**
  * Handles API responses and extracts the data or throws an error
@@ -40,13 +50,23 @@ const API = {
 	async request(endpoint, options = {}) {
 		const mergedOptions = { ...defaultOptions, ...options };
 		const makeRequest = async () => {
-			const res = await fetch(`/api/${endpoint}`, mergedOptions);
-			if (res.status === 429) {
-				const retryAfter = parseInt(res.headers.get('Retry-After') || '1', 10);
-				await sleep(retryAfter * 1000);
-				throw new Error('Rate limited');
+			try {
+				const res = await fetch(`/api/${endpoint}`, mergedOptions);
+
+				if (res.status === 429) {
+					const retryAfter = parseInt(res.headers.get('Retry-After') || '1', 10);
+					await sleep(retryAfter * 1000);
+					throw new Error('Rate limited');
+				}
+
+				return handleApiResponse(res);
+			} catch (error) {
+				// Add endpoint info to the error for better debugging
+				if (error.message) {
+					error.message = `API request to ${endpoint} failed: ${error.message}`;
+				}
+				throw error;
 			}
-			return handleApiResponse(res);
 		};
 
 		// Skip retries for auth-related endpoints
@@ -170,16 +190,21 @@ const API = {
 			}
 		}
 
-		// Try server once (no retries)
-		try {
-			const userData = await API.request('me');
-			if (userData?.username && userData.username !== 'anonymous') {
-				userCache = { ...userData, isAuthenticated: true };
-				localStorage.setItem('happenings_user', JSON.stringify(userCache));
-				return userCache;
+		// Check for valid session cookie before making API call
+		const sessionToken = getCookie('happenings_session');
+		if (sessionToken && sessionToken.length > 10) {
+			// Only call the API if there's a seemingly valid session token
+			try {
+				const userData = await API.request('me');
+				if (userData?.username) {
+					userCache = { ...userData, isAuthenticated: true };
+					localStorage.setItem('happenings_user', JSON.stringify(userCache));
+					return userCache;
+				}
+			} catch (error) {
+				// Clear potentially invalid data
+				localStorage.removeItem('happenings_user');
 			}
-		} catch (error) {
-			// Expected after logout - silently fail
 		}
 
 		// Default to anonymous
@@ -192,12 +217,15 @@ const API = {
 	 * @private
 	 */
 	_updateUserState: (userData) => {
-		// Clear cache
+		// Always clear existing cache first
 		userCache = null;
 
 		if (userData?.username) {
-			// Store authenticated user
-			userCache = { ...userData, isAuthenticated: true };
+			// Store authenticated user with consistent structure
+			userCache = {
+				username: userData.username,
+				isAuthenticated: true,
+			};
 			localStorage.setItem('happenings_user', JSON.stringify(userCache));
 		} else {
 			// Clear localStorage on logout/deletion
