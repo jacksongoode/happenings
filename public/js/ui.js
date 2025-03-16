@@ -1,4 +1,4 @@
-import { getFavicon } from './helpers.js';
+import { getFavicon } from './utils.js';
 import { handleDelete, showImagePreview, sortEntries } from './app.js';
 import { API } from './api.js';
 

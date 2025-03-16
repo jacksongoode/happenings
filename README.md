@@ -51,7 +51,7 @@ Happenings is an event management and parsing application. It leverages AI-power
 ├── src                        // Server-side source code
 │   ├── api.ts                // API endpoints for event processing and CRUD operations
 │   ├── index.ts              // Entry point for the Cloudflare Worker
-│   ├── input.css             // Tailwind CSS input file with component customization
+│   ├── styles.css             // Tailwind CSS input file with component customization
 │   ├── router.ts             // Lightweight router for handling HTTP requests
 │   ├── services             // Contains business logic and external integrations
 │   │   ├── ai.ts             // AI-powered event detail parser with methods for date/time formatting, HTML cleaning, and fallback handling
@@ -105,7 +105,7 @@ Happenings is an event management and parsing application. It leverages AI-power
 
 - **public/manifest.json**: Provides PWA metadata such as app icons, display settings, and startup configurations.
 
-- **public/output.css**: The compiled CSS generated from the Tailwind input (src/input.css) file.
+- **public/output.css**: The compiled CSS generated from the Tailwind input (src/styles.css) file.
 
 - **public/url-utils.js**: Contains client-side utilities for URL manipulation, e.g., parsing query parameters.
 
@@ -171,7 +171,7 @@ Happenings is an event management and parsing application. It leverages AI-power
 
 #### Styles
 
-- **src/input.css**:
+- **src/styles.css**:
 
   - This file provides the base styles for Tailwind CSS by importing the core directives (@tailwind base, components, utilities).
   - It includes custom component styles for a loading placeholder animation, dialogs (including image previews and informational dialogs), and custom responsive adjustments using media queries.

@@ -1,7 +1,8 @@
-import { normalizeEventUrl, isValidUrl, compareUrls, getDomain, getFavicon } from './helpers.js';
+import { normalizeEventUrl, isValidUrl, compareUrls, getDomain, getFavicon } from './utils.js';
 import { API } from './api.js';
 import { UI } from './ui.js';
 import { ThemeManager } from './theme.js';
+// Note: normalize-url is loaded via importmap in the HTML
 
 // Add new parser handling structure
 const Parsers = {
@@ -265,7 +266,7 @@ function setupAuthDialog() {
 	const emojiPickerContainer = document.getElementById('emojiPickerContainer');
 	const passwordField = document.getElementById('password');
 	const authError = document.getElementById('authError');
-	
+
 	if (!authDialog || !userButton) return;
 
 	// Initialize form mode
@@ -275,7 +276,7 @@ function setupAuthDialog() {
 	userButton.addEventListener('click', () => {
 		currentUser.isAuthenticated ? showUserDialog() : authDialog.showModal();
 	});
-	
+
 	// Close dialog when clicking outside
 	authDialog.addEventListener('click', (e) => {
 		if (e.target === authDialog) {
@@ -283,7 +284,7 @@ function setupAuthDialog() {
 			resetAuthForm();
 		}
 	});
-	
+
 	// Handle ESC key for cancel
 	authDialog.addEventListener('cancel', (e) => {
 		e.preventDefault();
@@ -297,7 +298,7 @@ function setupAuthDialog() {
 		authToggleBtn.addEventListener('click', () => {
 			const isLogin = authForm.dataset.mode === 'login';
 			authForm.dataset.mode = isLogin ? 'register' : 'login';
-			
+
 			// Update UI elements
 			if (isLogin) {
 				authTitle.textContent = 'Create Account';
@@ -308,7 +309,7 @@ function setupAuthDialog() {
 				submitAuthBtn.textContent = 'Login';
 				authToggleBtn.textContent = 'New user? Create account';
 			}
-			
+
 			hideAuthError();
 		});
 	}
@@ -370,42 +371,86 @@ function setupAuthDialog() {
 
 	// Emoji picker setup
 	if (emojiPickerBtn && emojiPickerContainer) {
-		let pickerLoaded = false;
+		// Only create the picker once when needed
+		let picker;
+		let pickerVisible = false;
+
+		// Function to update picker theme based on app theme
+		const updatePickerTheme = () => {
+			if (!picker) return;
+
+			const isDark = document.documentElement.classList.contains('dark');
+			picker.classList.toggle('dark', isDark);
+			picker.classList.toggle('light', !isDark);
+		};
+
+		// Function to adjust picker width to match dialog
+		const adjustPickerWidth = () => {
+			if (!picker) return;
+
+			// Get the auth dialog width and adjust picker accordingly
+			const authDialog = document.getElementById('authDialog');
+			if (authDialog) {
+				const dialogWidth = authDialog.offsetWidth;
+				// Set container width to match dialog content area (accounting for padding)
+				if (dialogWidth > 0) {
+					emojiPickerContainer.style.width = `${dialogWidth - 48}px`; // 48px for padding (24px on each side)
+				}
+			}
+		};
 
 		emojiPickerBtn.addEventListener('click', () => {
-			// Lazy-load emoji picker
-			if (!pickerLoaded) {
-				import('https://cdn.jsdelivr.net/npm/emoji-picker-element@1.26.1/index.js')
-					.then(() => {
-						const picker = document.createElement('emoji-picker');
-						emojiPickerContainer.appendChild(picker);
+			// Create picker if it doesn't exist yet
+			if (!picker) {
+				picker = document.createElement('emoji-picker');
+				// Set initial theme based on current app theme
+				updatePickerTheme();
 
-						picker.addEventListener('emoji-click', (event) => {
-							passwordField.value = event.detail.unicode;
-							emojiPickerBtn.textContent = event.detail.unicode;
-							emojiPickerContainer.classList.add('hidden');
-						});
+				// Set up the event listener once
+				picker.addEventListener('emoji-click', (event) => {
+					passwordField.value = event.detail.unicode;
+					emojiPickerBtn.textContent = event.detail.unicode;
+					emojiPickerContainer.classList.add('hidden');
+					pickerVisible = false;
+				});
 
-						pickerLoaded = true;
-						emojiPickerContainer.classList.remove('hidden');
-					})
-					.catch(() => {
-						UI.showError('Failed to load emoji picker');
-					});
-			} else {
-				emojiPickerContainer.classList.toggle('hidden');
+				// Add to container
+				emojiPickerContainer.appendChild(picker);
 			}
+
+			// Toggle visibility
+			pickerVisible = true;
+			emojiPickerContainer.classList.remove('hidden');
+
+			// Adjust width each time the picker is shown
+			adjustPickerWidth();
 		});
+
+		// Listen for theme changes from ThemeManager
+		document.addEventListener('themechange', updatePickerTheme);
+
+		// Add theme change observer as fallback
+		const themeObserver = new MutationObserver((mutations) => {
+			mutations.forEach((mutation) => {
+				if (mutation.attributeName === 'class') {
+					updatePickerTheme();
+				}
+			});
+		});
+
+		// Start observing theme changes on the html element
+		themeObserver.observe(document.documentElement, { attributes: true });
 
 		// Hide picker when clicking outside
 		document.addEventListener('click', (e) => {
 			if (
-				pickerLoaded &&
+				pickerVisible &&
 				!emojiPickerContainer.classList.contains('hidden') &&
 				!emojiPickerBtn.contains(e.target) &&
 				!emojiPickerContainer.contains(e.target)
 			) {
 				emojiPickerContainer.classList.add('hidden');
+				pickerVisible = false;
 			}
 		});
 	}
@@ -590,7 +635,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 	// Set up user dialog
 	setupUserDialog();
-	
+
 	// Set up sign in prompt button
 	const signInPromptBtn = document.getElementById('signInPromptBtn');
 	if (signInPromptBtn) {

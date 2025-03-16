@@ -31,29 +31,21 @@
 
 @layer components {
 	/* Emoji picker styles */
-	emoji-picker.emoji-picker {
-		--num-columns: 8;
-		width: 320px;
+	emoji-picker {
+		--category-emoji-size: 1rem;
+		--num-columns: 6;
+		width: 100%;
 		max-height: 300px;
 	}
 
-	#emojiPickerContainer {
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-		border-radius: 0.375rem;
+	/* Hidden emoji picker for preloading */
+	#preloaded-emoji-picker {
+		position: absolute;
+		visibility: hidden;
+		opacity: 0;
+		height: 0;
+		width: 0;
 		overflow: hidden;
-		z-index: 100;
-	}
-
-	.dark emoji-picker.emoji-picker {
-		--background: #1f1f1f;
-		--border-color: #444;
-		--category-emoji-padding: 0.5rem;
-		--indicator-color: #666;
-		--input-border-color: #444;
-		--input-font-color: #eee;
-		--input-placeholder-color: #aaa;
-		--outline-color: #666;
-		--category-font-color: #eee;
 	}
 
 	/* Dialog with emoji picker needs to handle overflow properly */
