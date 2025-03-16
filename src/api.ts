@@ -1,10 +1,10 @@
 import { Router } from './router';
 import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
-import { normalizeEventUrl } from '../public/helpers';
+import { normalizeEventUrl } from '../public/js/utils';
 import { KVNamespace } from '@cloudflare/workers-types';
 import { decodeHTML } from 'entities';
-import { isValidUrl } from '../public/helpers';
+import { isValidUrl } from '../public/js/utils';
 import { User, createSessionToken, isValidEmojiPassword, isValidUsername } from './utils/auth';
 import { v4 as uuidv4 } from 'uuid';
 

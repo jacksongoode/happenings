@@ -1,17 +1,13 @@
 name = "happenings"
 main = "src/index.ts"
-compatibility_date = "2024-01-01"
+compatibility_date = "2023-09-04"
 
 # KV namespace binding
-kv_namespaces = [
-  { binding = "HAPPENINGS", id = "happenings-kv" }
-]
+kv_namespaces = [{ binding = "HAPPENINGS", id = "happenings-kv" }]
 
+# Simple static assets configuration
 [site]
 bucket = "./public"
-entry-point = "workers-site"
 
 [env.development]
-kv_namespaces = [
-  { binding = "HAPPENINGS", preview_id = "happenings-kv" }
-]
+kv_namespaces = [{ binding = "HAPPENINGS", preview_id = "happenings-kv" }]
