@@ -1,13 +1,20 @@
 name = "happenings"
 main = "src/index.ts"
-compatibility_date = "2023-09-04"
+compatibility_date = "2025-02-04"
 
 # KV namespace binding
-kv_namespaces = [{ binding = "HAPPENINGS", id = "happenings-kv" }]
+kv_namespaces = [{ binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4" }]
 
-# Simple static assets configuration
-[site]
-bucket = "./public"
+# Assets configuration
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[observability]
+enabled = true
+
+[ai]
+binding = "AI"
 
 [env.development]
 kv_namespaces = [{ binding = "HAPPENINGS", preview_id = "happenings-kv" }]
