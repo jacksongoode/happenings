@@ -2,7 +2,7 @@
  * This module encapsulates all API functions for interacting with the backend
  */
 
-import { sleep, withRetries } from './utils.js';
+import { sleep, withRetries } from './utils';
 
 const defaultOptions = {
 	headers: {
