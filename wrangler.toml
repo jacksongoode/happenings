@@ -1,14 +1,11 @@
 name = "happenings"
-main = "src/index.ts"
+main = "dist/worker.js"
 compatibility_date = "2025-02-04"
 
 # KV namespace binding
-kv_namespaces = [{ binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4" }]
-
-# Assets configuration
-[assets]
-directory = "./public"
-binding = "ASSETS"
+kv_namespaces = [
+  { binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4" },
+]
 
 [observability]
 enabled = true
@@ -18,3 +15,9 @@ binding = "AI"
 
 [env.development]
 kv_namespaces = [{ binding = "HAPPENINGS", preview_id = "happenings-kv" }]
+
+# Configure Workers Static Assets (replaces [site])
+[assets]
+directory = "./dist/client"                    # Directory containing your built client assets (index.html, bundle.js, etc.)
+binding = "ASSETS"                             # The binding name used in the worker code (env.ASSETS)
+not_found_handling = "single-page-application" # Serve index.html for unmatched routes (good for SPAs)

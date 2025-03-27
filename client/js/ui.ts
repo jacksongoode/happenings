@@ -1,6 +1,6 @@
-import { getFavicon } from './utils.js';
-import { handleDelete, showImagePreview, sortEntries } from './app.js';
-import { API } from './api.js';
+import { getFavicon, sortEntries } from './utils';
+import { handleDelete, showImagePreview  } from './app';
+import { API } from './api';
 
 function createLocalDate(dateStr) {
 	// Handle formatted dates like "Sat, Feb 1, 2025" or "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
@@ -53,8 +53,8 @@ const UI = {
 
 		const li = document.createElement('li');
 		li.className = `bg-neutral-200/20 dark:bg-neutral-800/20 border border-neutral-300/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
-			isLoading ? 'animate-pulse' : ''
-		} ${isPastEvent ? 'past-event' : ''}`;
+			isPastEvent ? 'past-event' : ''
+		}`;
 		li.dataset.url = encodeURIComponent(url);
 
 		// Store image URL in data attribute for easy access by event delegation
@@ -62,22 +62,29 @@ const UI = {
 			li.dataset.imageUrl = details.image;
 		}
 
+		// Define placeholder class for consistency
+		const placeholderClass = 'bg-neutral-200 dark:bg-neutral-700 rounded-sm animate-pulse';
+
 		li.innerHTML = `
 			<div class="flex justify-between items-center p-4 cursor-pointer">
 				<div class="flex items-center gap-4 min-w-0">
-					<img src="${faviconUrl}" alt="" class="w-6 h-6 rounded-sm object-contain shrink-0">
+					${
+						isLoading
+							? `<div class="w-6 h-6 ${placeholderClass} shrink-0"></div>`
+							: `<img src="${faviconUrl}" alt="" class="w-6 h-6 rounded-sm object-contain shrink-0">`
+					}
 					<div class="min-w-0">
 						<h3 class="text-sm truncate">
 							${
 								isLoading
-									? '<div class="h-5 bg-neutral-200 dark:bg-neutral-700 rounded-sm w-48"></div>'
+									? `<div class="h-5 w-48 ${placeholderClass}"></div>`
 									: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`
 							}
 						</h3>
 						<div class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
 							${
 								isLoading
-									? '<div class="h-4 bg-neutral-200 dark:bg-neutral-700 rounded-sm w-32"></div>'
+									? `<div class="h-4 w-32 ${placeholderClass}"></div>`
 									: `${details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : ''}
 									${details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : ''}
 									<span>${details.location?.split(',')[0] || 'Location TBD'}</span>`
@@ -87,7 +94,7 @@ const UI = {
 				</div>
 				<div class="flex items-center gap-2 ml-4">
 					${
-						details.image
+						details.image && !isLoading
 							? `
 					<button
 						class="preview-btn p-1.5 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-sm transition-colors cursor-pointer"
@@ -98,13 +105,18 @@ const UI = {
 					</button>`
 							: ''
 					}
+					${
+						!isLoading
+							? `
 					<button
 						class="delete-btn p-1.5 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-sm transition-colors cursor-pointer"
 						style="cursor:pointer;"
 						aria-label="Delete event"
 					>
 						×
-					</button>
+					</button>`
+							: ''
+					}
 				</div>
 			</div>
 			<div class="expandedDetails hidden bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
@@ -185,8 +197,8 @@ const UI = {
 				`
 						: `
 					<div class="p-4 space-y-4">
-						<div class="h-4 bg-gray-200 dark:bg-gray-700 rounded-sm w-3/4 animate-pulse"></div>
-						<div class="h-4 bg-gray-200 dark:bg-gray-700 rounded-sm w-1/2 animate-pulse"></div>
+						<div class="h-4 w-3/4 ${placeholderClass}"></div>
+						<div class="h-4 w-1/2 ${placeholderClass}"></div>
 					</div>
 				`
 				}
