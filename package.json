@@ -3,14 +3,17 @@
 	"version": "0.0.0",
 	"private": true,
 	"scripts": {
-		"dev": "concurrently \"bun run dev:css\" \"bun run watch:bundle\" \"wrangler dev\"",
-		"dev:css": "bunx @tailwindcss/cli -i ./src/styles/main.css -o ./public/styles.css --watch",
-		"watch:bundle": "bun build public/js/app.js --watch --bundle --outfile=./public/bundle.js --format=esm",
+		"dev": "concurrently \"bun run dev:css\" \"bun run watch:bundle\" \"bun run watch:worker\" \"wrangler dev\"",
+		"dev:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --watch",
+		"watch:bundle": "bun build client/js/app.ts --watch --bundle --outfile=./dist/client/bundle.js --format=esm",
+		"watch:worker": "bun build src/index.ts --watch --outfile=dist/worker.js --target=node",
 		"start": "wrangler dev",
-		"build": "bun run clean && bun run build:css && bun run build:js",
-		"build:css": "bunx @tailwindcss/cli -i ./src/styles/main.css -o ./public/styles.css --minify",
-		"build:js": "bun build public/js/app.js --bundle --outfile=public/bundle.js --format=esm",
-		"clean": "rm -rf public/styles.css public/bundle.js",
+		"build": "bun run clean && bun run build:worker && bun run build:css && bun run build:js && bun run copy:client",
+		"build:worker": "bun build src/index.ts --outfile=dist/worker.js --target=node",
+		"build:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --minify",
+		"build:js": "bun build client/js/app.ts --bundle --outfile=dist/client/bundle.js --format=esm",
+		"copy:client": "mkdir -p dist/client && cp client/index.html dist/client/index.html && cp client/manifest.json dist/client/manifest.json",
+		"clean": "rm -rf dist",
 		"deploy": "bun run build && wrangler deploy",
 		"preview": "bun run build && wrangler preview",
 		"lint": "eslint . --ext .ts,.js",
@@ -22,7 +25,7 @@
 		"clear-kv:local": "wrangler kv key list --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 --preview > kv-keys-to-delete.json && wrangler kv bulk delete kv-keys-to-delete.json --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 --preview --force && rm kv-keys-to-delete.json",
 		"clear-kv:remote": "wrangler kv key list --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 > kv-keys-to-delete.json && wrangler kv bulk delete kv-keys-to-delete.json --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 --force && rm kv-keys-to-delete.json",
 		"clear-kv:all": "bun run clear-kv:local && bun run clear-kv:remote",
-		"analyze": "bun build public/js/app.js --bundle --outfile=public/bundle.js --format=esm --analyze"
+		"analyze": "bun build client/js/app.ts --bundle --outfile=dist/client/bundle.js --format=esm --analyze"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-pool-workers": "^0.6.16",
