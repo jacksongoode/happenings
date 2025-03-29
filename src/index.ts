@@ -12,7 +12,9 @@
  */
 
 import { createApiRouter } from './api';
-import { getUserFromRequest } from './utils/auth';
+// Import the new verification function and ServerUser type
+import { verifySessionValue, type ServerUser } from './utils/auth-utils';
+// Remove the old import: import { getUserFromRequest } from './utils/auth';
 // Import your specific error type if you have one for router misses
 // import { NotFoundError } from './utils/errors';
 
@@ -31,7 +33,30 @@ export default {
 		// Add a log to see if the worker is even called for '/'
 		console.log(`[Worker] Fetch handler called for: ${url.pathname}`);
 
-		const user = getUserFromRequest(request);
+		// --- User Authentication ---
+		let user: ServerUser; // Use ServerUser type
+
+		// 1. Get cookie header
+		const cookieHeader = request.headers.get('Cookie');
+		// 2. Parse cookies
+		const cookies = cookieHeader ? Object.fromEntries(cookieHeader.split(';').map(c => c.trim().split('='))) : {};
+		// 3. Get specific session cookie value
+		const sessionValue = cookies['happenings_session'];
+		// 4. Verify the simple session value
+		const verifiedUser = verifySessionValue(sessionValue); // This is synchronous
+
+		if (verifiedUser) {
+			// Basic verification passed, treat as logged in
+			// Note: As discussed, you could add an async check here to see if
+			// verifiedUser.username actually exists in KV for added validity,
+			// but we'll stick to the simplest approach for now.
+			user = verifiedUser as ServerUser; // Assert type if needed, verifySessionValue returns CommonUser
+		} else {
+			// If verification fails or no cookie, set anonymous user
+			user = { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
+		}
+		// --- End User Authentication ---
+
 		const apiRouter = createApiRouter(env, user);
 
 		// --- API Route Handling ---
