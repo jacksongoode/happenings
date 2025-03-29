@@ -1,4 +1,4 @@
-import { normalizeEventUrl, isValidUrl, compareUrls, getDomain, getFavicon, sortEntries } from './utils';
+import { normalizeEventUrl, isValidUrl, sortEntries, type Entry } from './utils';
 import { API } from './api';
 import { UI } from './ui';
 import ThemeManager from './theme';
@@ -75,8 +75,6 @@ async function handleSubmit(e: Event) {
 		// Get current entries
 		const response = await API.get();
 		// Assuming API.get() returns Entry[] | { entries: Entry[] } | null
-		// Define an Entry type if you don't have one
-		type Entry = { url: string; details: any | null }; // Replace 'any' with a proper details type
 		const entries: Entry[] = Array.isArray(response) ? response : response?.entries || [];
 
 		// Add loading entry to the top
@@ -101,7 +99,6 @@ async function handleDelete(url: string) {
 		UI.showStatusMessage('Deleting event...');
 		const response = await API.delete(url);
 		// Assuming API.delete() returns Entry[] | { entries: Entry[] } | null
-		type Entry = { url: string; details: any | null }; // Define Entry type
 		const entries: Entry[] = Array.isArray(response) ? response : response?.entries || [];
 
 		UI.updateList(sortEntries(entries));
@@ -126,7 +123,6 @@ async function handleClearAll() {
 		UI.showStatusMessage('Clearing all links...');
 		const entriesResponse = await API.clearAll();
 		// Assuming API.clearAll() returns Entry[] | null
-		type Entry = { url: string; details: any | null }; // Define Entry type
 		const entries: Entry[] = Array.isArray(entriesResponse) ? entriesResponse : [];
 		UI.updateList(entries);
 		UI.showStatusMessage('All links cleared');
@@ -737,6 +733,4 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // Export functions needed by UI.js
-// Define Entry type if not already defined
-// type Entry = { url: string; details: any | null };
 export { handleDelete, showImagePreview, closeImageDialog };

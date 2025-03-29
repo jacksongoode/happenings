@@ -1,7 +1,7 @@
 import normalizeUrl from 'normalize-url';
 
-// Common URL normalization options - kept in sync with client-side
-const URL_NORMALIZATION_OPTIONS = {
+// Common URL normalization options
+export const URL_NORMALIZATION_OPTIONS = {
 	stripHash: true,
 	stripWWW: true,
 	removeQueryParameters: [/^utm_/i, 'fbclid', 'gclid', 'dclid', 'gbraid', 'mc_cid', 'mc_eid', '_ga', 'ref', 'source', 'campaign', 'medium'],
@@ -13,7 +13,7 @@ const URL_NORMALIZATION_OPTIONS = {
 };
 
 // Safe wrapper for URL operations that might throw
-const safeUrlOperation = <T>(operation: () => T, fallback: T): T => {
+export const safeUrlOperation = <T>(operation: () => T, fallback: T): T => {
 	try {
 		return operation();
 	} catch {
@@ -28,9 +28,8 @@ export const normalizeInstagramUrl = (url: string): string =>
 	safeUrlOperation(() => {
 		const urlObj = new URL(url);
 		if (!urlObj.hostname.includes('instagram.com')) return url;
-
 		const match = urlObj.pathname.match(/\/p\/([^\/]+)/);
-		return match ? `https://instagram.com/p/${match[1]}` : url;
+		return match ? `https://instagram.com/p/${match[1]}/` : url; // Ensure trailing slash for consistency if needed
 	}, url);
 
 /**
@@ -45,7 +44,8 @@ export const normalizeEventUrl = (url: string): string =>
 export const isValidUrl = (url: string): boolean =>
 	safeUrlOperation(() => {
 		new URL(url);
-		return true;
+		// Add a check for http/https protocols if desired
+		return url.startsWith('http://') || url.startsWith('https://');
 	}, false);
 
 /**
@@ -57,13 +57,11 @@ export const compareUrls = (url1: string, url2: string): boolean =>
 /**
  * Extract domain from URL
  */
-export const getDomain = (url: string): string => safeUrlOperation(() => new URL(normalizeEventUrl(url)).hostname, '');
+export const getDomain = (url: string): string =>
+	safeUrlOperation(() => new URL(normalizeEventUrl(url)).hostname.replace(/^www\./, ''), ''); // Also strip www. here
 
 /**
  * Check if URL is an Instagram URL
  */
 export const isInstagramUrl = (url: string): boolean =>
-	safeUrlOperation(() => {
-		const { hostname } = new URL(url);
-		return hostname.replace('www.', '') === 'instagram.com';
-	}, false);
+	safeUrlOperation(() => getDomain(url) === 'instagram.com', false); 

@@ -1,10 +1,11 @@
 import { Router } from './router';
 import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
-import { normalizeEventUrl, isValidUrl } from './utils/url-utils';
+import { normalizeEventUrl, isValidUrl } from '../common/utils/url-utils';
+import type { Entry, EntryDetails, User as CommonUser } from '../common/types';
 import { KVNamespace } from '@cloudflare/workers-types';
 import { decodeHTML } from 'entities';
-import { User, createSessionToken, isValidEmojiPassword, isValidUsername } from './utils/auth';
+import { createSessionValue, isValidEmojiPassword, isValidUsername, type User as ServerUser } from './utils/auth-utils';
 import { v4 as uuidv4 } from 'uuid';
 
 // Define the expected request body types
@@ -14,17 +15,7 @@ interface UrlRequest {
 
 interface UpdateRequest {
 	url: string;
-	updates: {
-		title?: string;
-		date?: string;
-		time?: string;
-		location?: string;
-		description?: string;
-		price?: string;
-		organizer?: string;
-		accessibility_caption?: string;
-		image?: string;
-	};
+	updates: Partial<EntryDetails>;
 }
 
 // Clean API Response Types
@@ -117,7 +108,7 @@ export interface Env {
 	ASSETS?: { fetch: typeof fetch };
 }
 
-export function createApiRouter(env: Env, user?: User): Router {
+export function createApiRouter(env: Env, user?: ServerUser): Router {
 	const links = new KVLinkService(env.HAPPENINGS, user);
 	const router = new Router();
 
@@ -136,7 +127,7 @@ export function createApiRouter(env: Env, user?: User): Router {
 	// GET /api/events
 	router.add('GET', '/api/events', async () => {
 		try {
-			const entries = await links.getLinks();
+			const entries: Entry[] = await links.getLinks();
 			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
 			return jsonResponse(createErrorResponse('Failed to fetch events', error));
@@ -168,7 +159,7 @@ export function createApiRouter(env: Env, user?: User): Router {
 
 		try {
 			const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
-			const details = await ai.parseEventDetails(validation.url);
+			const details: EntryDetails | null = await ai.parseEventDetails(validation.url);
 
 			if (!details || !details.title || !details.date) {
 				return jsonResponse(createErrorResponse('Failed to parse event details', null, 400));
@@ -254,7 +245,7 @@ export function createApiRouter(env: Env, user?: User): Router {
 				return jsonResponse(createErrorResponse('Missing url or updates', null, 400));
 			}
 
-			const entries = await links.getLinks();
+			const entries: Entry[] = await links.getLinks();
 			const normalizedUrl = normalizeEventUrl(body.url);
 			const entry = entries.find((e) => e.url === normalizedUrl);
 
@@ -262,16 +253,9 @@ export function createApiRouter(env: Env, user?: User): Router {
 				return jsonResponse(createErrorResponse('Event not found', null, 404));
 			}
 
-			const updatedDetails = {
-				title: body.updates.title || entry.details?.title || 'Untitled Event',
-				date: body.updates.date || entry.details?.date || 'Date TBD',
-				time: body.updates.time || entry.details?.time || 'No specific time',
-				location: body.updates.location || entry.details?.location || 'Location TBD',
-				description: body.updates.description || entry.details?.description || 'No description available',
-				price: body.updates.price || entry.details?.price || 'Price not specified',
-				organizer: body.updates.organizer || entry.details?.organizer || 'Organizer not specified',
-				accessibility_caption: body.updates.accessibility_caption || entry.details?.accessibility_caption || '',
-				image: body.updates.image || entry.details?.image || '',
+			const updatedDetails: EntryDetails = {
+				...(entry.details || {}),
+				...body.updates,
 			};
 
 			const updatedEntries = await links.updateLinkDetails(normalizedUrl, updatedDetails);
@@ -343,7 +327,7 @@ export function createApiRouter(env: Env, user?: User): Router {
 			}
 
 			// Create new user
-			const newUser: User & { password: string } = {
+			const newUser: ServerUser & { password: string } = {
 				id: username,
 				username,
 				password,
@@ -352,11 +336,11 @@ export function createApiRouter(env: Env, user?: User): Router {
 
 			await env.HAPPENINGS.put(`user:${username}`, JSON.stringify(newUser));
 
-			// Create session
-			const sessionToken = createSessionToken(newUser);
+			// Create simple session value
+			const sessionValue = createSessionValue(newUser);
 
-			const response = jsonResponse(createSuccessResponse({ username }));
-			response.headers.set('Set-Cookie', `happenings_session=${sessionToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`);
+			const response = jsonResponse(createSuccessResponse({ username: newUser.username }));
+			response.headers.set('Set-Cookie', `happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`);
 
 			return response;
 		} catch (error) {
@@ -379,21 +363,23 @@ export function createApiRouter(env: Env, user?: User): Router {
 				return jsonResponse(createErrorResponse('Invalid credentials', null, 401));
 			}
 
-			const storedUser = JSON.parse(userJson) as User & { password: string };
+			const storedUser = JSON.parse(userJson) as ServerUser & { password: string };
 			if (storedUser.password !== password) {
 				return jsonResponse(createErrorResponse('Invalid credentials', null, 401));
 			}
 
-			// Create session
-			const sessionUser: User = {
+			// Create session user object (needed for createSessionValue)
+			const sessionUser: ServerUser = {
 				id: storedUser.id,
 				username: storedUser.username,
 				isAuthenticated: true,
 			};
-			const sessionToken = createSessionToken(sessionUser);
 
-			const response = jsonResponse(createSuccessResponse({ username }));
-			response.headers.set('Set-Cookie', `happenings_session=${sessionToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`);
+			// Create simple session value
+			const sessionValue = createSessionValue(sessionUser);
+
+			const response = jsonResponse(createSuccessResponse({ username: sessionUser.username }));
+			response.headers.set('Set-Cookie', `happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`);
 
 			return response;
 		} catch (error) {
@@ -414,12 +400,12 @@ export function createApiRouter(env: Env, user?: User): Router {
 			return jsonResponse(createErrorResponse('Not authenticated', null, 401));
 		}
 
-		return jsonResponse(
-			createSuccessResponse({
-				username: user.username,
-				isAuthenticated: user.isAuthenticated,
-			}),
-		);
+		const clientUser: CommonUser = {
+			username: user.username,
+			isAuthenticated: user.isAuthenticated,
+			id: user.id,
+		};
+		return jsonResponse(createSuccessResponse(clientUser));
 	});
 
 	// DELETE /api/account - Delete user account and all data

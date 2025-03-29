@@ -1,158 +1,95 @@
-import { normalizeEventUrl, isValidUrl, compareUrls } from '../utils/url-utils';
-import { User } from '../utils/auth';
+import { normalizeEventUrl, isValidUrl, compareUrls } from '../../common/utils/url-utils';
+// Import the shared Entry/EntryDetails types
+import type { Entry, EntryDetails } from '../../common/types';
+// Import the ServerUser type alias from the correct file
+import type { ServerUser } from '../utils/auth-utils';
+import { KVNamespace } from '@cloudflare/workers-types';
 
-export interface LinkEntry {
-	url: string;
-	details?: {
-		title: string;
-		date: string;
-		time: string;
-		location: string;
-		organizer: string;
-		description: string;
-		price: string;
-		image?: string;
-		accessibility_caption?: string;
-		// Additional properties for Instagram parser
-		error?: string;
-		hashtags?: string[];
-		mentions?: string[];
-		media?: Record<string, any>[];
-		user?: Record<string, any>;
-	};
-}
+// Define LinkEntry based on the shared Entry type if needed locally,
+// or preferably use Entry directly throughout the service.
+// If keeping LinkEntry, ensure its structure matches Entry.
+// export interface LinkEntry extends Entry {} // Example alias
+
+const LINKS_KEY_PREFIX = 'links:';
+const USER_LINKS_KEY = (userId: string) => `${LINKS_KEY_PREFIX}${userId}`;
+const ANONYMOUS_LINKS_KEY = `${LINKS_KEY_PREFIX}anonymous`;
 
 export class KVLinkService {
-	private userId: string;
+	private kv: KVNamespace;
+	// Use ServerUser type for the user property
+	private user: ServerUser;
+	private linksKey: string;
 
-	constructor(
-		private kv: KVNamespace,
-		user?: User,
-	) {
-		// Default to anonymous user if none provided
-		this.userId = user?.id || 'anonymous';
+	constructor(kv: KVNamespace, user?: ServerUser) {
+		this.kv = kv;
+		// Default to anonymous user if none provided, matching index.ts logic
+		this.user = user || { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
+		this.linksKey = this.user.id === 'anonymous' ? ANONYMOUS_LINKS_KEY : USER_LINKS_KEY(this.user.id);
 	}
 
-	// Helper to get user-specific key
-	private getUserKey(key: string): string {
-		return `user:${this.userId}:${key}`;
+	// Ensure methods consistently return the shared Entry type
+	private async getAllLinksForUser(): Promise<Entry[]> {
+		const linksJson = await this.kv.get(this.linksKey);
+		return linksJson ? JSON.parse(linksJson) : [];
 	}
 
-	// Helper to get analysis cache key
-	private getAnalysisKey(url: string): string {
-		return this.getUserKey(`analysis:${normalizeEventUrl(url)}`);
+	async getLinks(): Promise<Entry[]> {
+		return this.getAllLinksForUser();
 	}
 
-	/**
-	 * Get all links for the current user
-	 */
-	async getLinks(): Promise<LinkEntry[]> {
-		try {
-			const data = await this.kv.get(this.getUserKey('links'), 'json');
-			return Array.isArray(data) ? data : [];
-		} catch (error) {
-			console.error('Error getting links:', error);
-			return [];
-		}
-	}
-
-	/**
-	 * Add a new link
-	 */
-	async addLink(url: string): Promise<LinkEntry[]> {
+	async addLink(url: string): Promise<Entry[]> {
 		if (!isValidUrl(url)) {
-			throw new Error('Invalid URL format');
+			throw new Error('Invalid URL provided');
+		}
+		const normalized = normalizeEventUrl(url);
+		const currentLinks = await this.getAllLinksForUser();
+
+		if (currentLinks.some(link => compareUrls(link.url, normalized))) {
+			console.log(`Link already exists: ${normalized}`);
+			return currentLinks; // Return current links if already present
 		}
 
-		const normalizedUrl = normalizeEventUrl(url);
-		const entries = await this.getLinks();
-
-		// Check for duplicates
-		if (!entries.some((entry) => compareUrls(entry.url, normalizedUrl))) {
-			entries.push({ url: normalizedUrl });
-			await this.kv.put(this.getUserKey('links'), JSON.stringify(entries));
-		}
-
-		return entries;
+		const newEntry: Entry = { url: normalized, details: null };
+		const updatedLinks = [newEntry, ...currentLinks];
+		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
+		return updatedLinks;
 	}
 
-	/**
-	 * Update link details
-	 */
-	async updateLinkDetails(url: string, details: LinkEntry['details']): Promise<LinkEntry[]> {
-		if (!isValidUrl(url)) {
-			throw new Error('Invalid URL format');
+	async updateLinkDetails(url: string, details: EntryDetails): Promise<Entry[]> {
+		const normalized = normalizeEventUrl(url);
+		const currentLinks = await this.getAllLinksForUser();
+		const linkIndex = currentLinks.findIndex(link => compareUrls(link.url, normalized));
+
+		if (linkIndex === -1) {
+			throw new Error('Link not found for update');
 		}
 
-		if (!details?.title || !details?.date) {
-			throw new Error('Invalid event details: title and date are required');
-		}
+		// Merge existing details with new details
+		const existingDetails = currentLinks[linkIndex].details || {};
+		currentLinks[linkIndex].details = { ...existingDetails, ...details };
 
-		const entries = await this.getLinks();
-		const normalizedUrl = normalizeEventUrl(decodeURIComponent(url));
-		const entry = entries.find((e) => compareUrls(e.url, normalizedUrl));
-
-		if (!entry) {
-			throw new Error('Link not found');
-		}
-
-		// Update the entry
-		entry.details = details;
-		await this.kv.put(this.getUserKey('links'), JSON.stringify(entries));
-
-		return entries;
+		await this.kv.put(this.linksKey, JSON.stringify(currentLinks));
+		return currentLinks;
 	}
 
-	/**
-	 * Delete a link
-	 */
-	async deleteLink(url: string): Promise<LinkEntry[]> {
-		if (!isValidUrl(url)) {
-			throw new Error('Invalid URL format');
+	async deleteLink(url: string): Promise<Entry[]> {
+		const normalized = normalizeEventUrl(url);
+		const currentLinks = await this.getAllLinksForUser();
+		const updatedLinks = currentLinks.filter(link => !compareUrls(link.url, normalized));
+
+		if (updatedLinks.length === currentLinks.length) {
+			console.log(`Link not found for deletion: ${normalized}`);
+			// Optionally throw error or just return current state
+			// throw new Error('Link not found for deletion');
+			return currentLinks;
 		}
 
-		const entries = await this.getLinks();
-		const normalizedUrl = normalizeEventUrl(decodeURIComponent(url));
-		const filtered = entries.filter((entry) => !compareUrls(entry.url, normalizedUrl));
-
-		// Only update KV if we actually removed something
-		if (filtered.length !== entries.length) {
-			await this.kv.put(this.getUserKey('links'), JSON.stringify(filtered));
-
-			// Try to clean up the analysis cache - don't wait for it
-			try {
-				await this.kv.delete(this.getAnalysisKey(normalizedUrl));
-			} catch {
-				// Ignore errors on cache cleanup
-			}
-		}
-
-		return filtered;
+		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
+		return updatedLinks;
 	}
 
-	/**
-	 * Clear all links for the current user
-	 */
-	async clearAll(): Promise<LinkEntry[]> {
-		try {
-			const links = await this.getLinks();
-
-			// Delete the main links list
-			await this.kv.put(this.getUserKey('links'), JSON.stringify([]));
-
-			// Clean up analysis cache in the background
-			Promise.all(
-				links.map((link) =>
-					this.kv.delete(this.getAnalysisKey(link.url)).catch(() => {
-						/* Ignore errors */
-					}),
-				),
-			).catch((err) => console.error('Background cache cleanup error:', err));
-
-			return [];
-		} catch (error) {
-			console.error('Error clearing links:', error);
-			throw error;
-		}
+	async clearAll(): Promise<Entry[]> {
+		await this.kv.delete(this.linksKey);
+		return [];
 	}
 }
