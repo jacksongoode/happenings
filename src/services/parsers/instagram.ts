@@ -1,4 +1,4 @@
-import { LinkEntry } from '../links';
+import { LinkEntry } from '../../../common/types';
 
 export class InstagramParser {
 	private readonly headers = {
@@ -8,12 +8,6 @@ export class InstagramParser {
 		'Accept-Encoding': 'gzip, deflate, br',
 		Connection: 'keep-alive',
 		'Cache-Control': 'no-cache',
-	};
-
-	private readonly mediaTypes = {
-		GraphVideo: 'video',
-		GraphImage: 'photo',
-		GraphSidecar: 'carousel',
 	};
 
 	/**
@@ -503,25 +497,10 @@ export class InstagramParser {
 	 */
 	async parseURL(url: string): Promise<LinkEntry['details']> {
 		console.log(`[Instagram] Parsing URL: ${url}`);
-		try {
-			const { content, type } = await this.fetchContent(url);
-			console.log(`[Instagram] Content fetched, type: ${type}`);
-			// Don't convert objects to JSON strings and back
-			return type === 'json' ? this.parseJson(content as Record<string, any>) : this.parseHtml(content as string);
-		} catch (e) {
-			console.error('Error parsing Instagram URL:', e);
-			return {
-				title: 'Instagram Post',
-				description: 'Could not load details',
-				error: e instanceof Error ? e.message : String(e),
-				// Add required properties for LinkEntry['details']
-				date: '',
-				time: '',
-				location: '',
-				organizer: '',
-				price: '',
-			};
-		}
+		const { content, type } = await this.fetchContent(url);
+		console.log(`[Instagram] Content fetched, type: ${type}`);
+		// Don't convert objects to JSON strings and back
+		return type === 'json' ? this.parseJson(content as Record<string, any>) : this.parseHtml(content as string);
 	}
 
 	/**
@@ -563,12 +542,6 @@ export class InstagramParser {
 			hashtags: this.extractHashtags(caption),
 			mentions: this.extractMentions(caption),
 			user: username ? { username } : undefined,
-			// Add required properties for LinkEntry['details']
-			date: '',
-			time: '',
-			location: '',
-			organizer: '',
-			price: '',
 		};
 	}
 
@@ -586,12 +559,6 @@ export class InstagramParser {
 			image: extracted.ogData?.image,
 			hashtags: this.extractHashtags(extracted.postCaption || ''),
 			mentions: this.extractMentions(extracted.postCaption || ''),
-			// Add required properties for LinkEntry['details']
-			date: '',
-			time: '',
-			location: '',
-			organizer: '',
-			price: '',
 		};
 	}
 
@@ -614,60 +581,5 @@ export class InstagramParser {
 
 		// If we somehow got here with an object, convert and parse
 		return this.parseJson(JSON.parse(JSON.stringify(content)));
-	}
-
-	/**
-	 * Format data for AI processing
-	 */
-	formatForAI(data: string | Record<string, any>): string {
-		console.log(`[Instagram] Formatting data for AI`);
-		try {
-			// Parse the data - but don't convert objects back and forth unnecessarily
-			const parsedData = typeof data === 'string' ? (data.startsWith('{') ? JSON.parse(data) : this.extractDataFromHtml(data)) : data;
-
-			console.log(`[Instagram] Parsed data for AI formatting`);
-
-			// Direct field access first for known fields
-			const caption =
-				parsedData.post_caption ||
-				parsedData.direct_accessibility_caption ||
-				this.findInObject(parsedData, 'caption') ||
-				parsedData.edge_media_to_caption?.edges?.[0]?.node?.text ||
-				'';
-
-			console.log(`[Instagram] AI format caption: ${caption ? caption.substring(0, 50) + '...' : 'empty'}`);
-
-			const accessibilityCaption = parsedData.direct_accessibility_caption || this.findInObject(parsedData, 'accessibility_caption') || '';
-			console.log(
-				`[Instagram] AI format accessibility caption: ${accessibilityCaption ? accessibilityCaption.substring(0, 50) + '...' : 'empty'}`,
-			);
-
-			// Extract image from OG data or direct fields
-			let imageUrl: string | undefined;
-			if (parsedData.og_data?.image) {
-				imageUrl = parsedData.og_data.image;
-				console.log(`[Instagram] Found image URL in og_data.image for AI: ${imageUrl}`);
-			} else {
-				imageUrl = this.extractImageUrl(parsedData);
-			}
-
-			// Build simplified output
-			const output = {
-				_type: 'instagram',
-				caption,
-				accessibility_caption: accessibilityCaption,
-				image: imageUrl,
-				hashtags: this.extractHashtags(caption),
-				mentions: this.extractMentions(caption),
-			};
-
-			console.log(
-				`[Instagram] Final AI output prepared with caption: ${caption ? 'yes' : 'no'}, accessibility: ${accessibilityCaption ? 'yes' : 'no'}, image: ${imageUrl ? 'yes' : 'no'}`,
-			);
-			return JSON.stringify(output, null, 2);
-		} catch (e) {
-			console.error(`[Instagram] Error formatting for AI:`, e);
-			return JSON.stringify({ _type: 'instagram', error: String(e) });
-		}
 	}
 }
