@@ -9,11 +9,16 @@ export type EntryDetails = {
 	organizer?: string;
 	accessibility_caption?: string;
 	image?: string;
+	mapLink?: string; // Added for Google Maps link
 	sortDateTime?: string; // ISO 8601 format for reliable sorting
+	hashtags?: string[]; // Added for Instagram parser
+	mentions?: string[]; // Added for Instagram parser
+	user?: { username?: string }; // Added for Instagram parser
+	error?: string; // Added for error handling in parsers
 	// Add other fields as needed
 };
 
-export type Entry = {
+export type LinkEntry = {
 	url: string; // Normalized URL as the key
 	details: EntryDetails | null; // Details can be null initially or if parsing fails
 	// Add metadata like addedAt, updatedAt if needed

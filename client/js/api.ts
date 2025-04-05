@@ -4,6 +4,14 @@
 
 import { sleep, withRetries } from './utils';
 
+// Define type for user cache
+type UserCacheData = {
+	id: string;
+	username: string;
+	isAuthenticated: boolean;
+	// Add other relevant fields if needed from API response
+};
+
 const defaultOptions = {
 	headers: {
 		'Content-Type': 'application/json',
@@ -11,7 +19,7 @@ const defaultOptions = {
 };
 
 // Cache for user authentication data
-let userCache = null;
+let userCache: UserCacheData | null = null;
 
 /**
  * Gets a cookie value by name
@@ -140,6 +148,7 @@ const API = {
 	clearAll: async () => {
 		return API.request('events/clear', {
 			method: 'POST',
+			// No body needed for this endpoint
 		});
 	},
 
@@ -196,8 +205,8 @@ const API = {
 			// Only call the API if there's a seemingly valid session token
 			try {
 				const userData = await API.request('me');
-				if (userData?.username) {
-					userCache = { ...userData, isAuthenticated: true };
+				if (userData?.username && userData?.id) {
+					userCache = { id: userData.id, username: userData.username, isAuthenticated: true };
 					localStorage.setItem('happenings_user', JSON.stringify(userCache));
 					return userCache;
 				}
@@ -216,13 +225,15 @@ const API = {
 	 * @param {Object|null} userData - User data from server or null to clear
 	 * @private
 	 */
-	_updateUserState: (userData) => {
+	_updateUserState: (userData: (UserCacheData & { id: string; username: string }) | null) => {
 		// Always clear existing cache first
 		userCache = null;
 
-		if (userData?.username) {
+		// Simplify check: If userData exists, type signature guarantees id and username are present.
+		if (userData) {
 			// Store authenticated user with consistent structure
 			userCache = {
+				id: userData.id, // Include id
 				username: userData.username,
 				isAuthenticated: true,
 			};

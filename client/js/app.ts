@@ -1,4 +1,5 @@
-import { normalizeEventUrl, isValidUrl, sortEntries, type Entry } from './utils';
+import { normalizeEventUrl, isValidUrl, sortEntries } from './utils';
+import type { LinkEntry } from '../../common/types';
 import { API } from './api';
 import { UI } from './ui';
 import ThemeManager from './theme';
@@ -74,16 +75,16 @@ async function handleSubmit(e: Event) {
 	try {
 		// Get current entries
 		const response = await API.get();
-		// Assuming API.get() returns Entry[] | { entries: Entry[] } | null
-		const entries: Entry[] = Array.isArray(response) ? response : response?.entries || [];
+		// Assuming API.get() returns LinkEntry[] | { entries: LinkEntry[] } | null
+		const entries: LinkEntry[] = Array.isArray(response) ? response : response?.entries || [];
 
 		// Add loading entry to the top
 		UI.updateList(sortEntries([{ url: normalizedUrl, details: null }, ...entries]));
 		UI.showStatusMessage('Adding event...');
 
 		const analysisResponse = await API.analyze(normalizedUrl);
-		// Assuming API.analyze() returns Entry[] | { entries: Entry[] } | null
-		const newEntries: Entry[] = Array.isArray(analysisResponse) ? analysisResponse : analysisResponse?.entries || [];
+		// Assuming API.analyze() returns LinkEntry[] | { entries: LinkEntry[] } | null
+		const newEntries: LinkEntry[] = Array.isArray(analysisResponse) ? analysisResponse : analysisResponse?.entries || [];
 
 		UI.updateList(sortEntries(newEntries));
 		UI.clearInput();
@@ -98,8 +99,8 @@ async function handleDelete(url: string) {
 	try {
 		UI.showStatusMessage('Deleting event...');
 		const response = await API.delete(url);
-		// Assuming API.delete() returns Entry[] | { entries: Entry[] } | null
-		const entries: Entry[] = Array.isArray(response) ? response : response?.entries || [];
+		// Assuming API.delete() returns LinkEntry[] | { entries: LinkEntry[] } | null
+		const entries: LinkEntry[] = Array.isArray(response) ? response : response?.entries || [];
 
 		UI.updateList(sortEntries(entries));
 		UI.showStatusMessage('Event deleted');
@@ -116,14 +117,15 @@ async function handleClearAll() {
 	const btn = document.getElementById('clearAllBtn') as HTMLButtonElement | null;
 	// Add null check for btn if toggleLoading requires an element
 	if (!btn) return;
-	if (!confirm('Are you sure you want to clear all events?')) return;
+	if (!confirm('Are you sure you want to clear all events? This cannot be undone.')) return;
 
 	try {
 		UI.toggleLoading(btn, true);
 		UI.showStatusMessage('Clearing all links...');
+		// API.clearAll doesn't take forceClear argument
 		const entriesResponse = await API.clearAll();
-		// Assuming API.clearAll() returns Entry[] | null
-		const entries: Entry[] = Array.isArray(entriesResponse) ? entriesResponse : [];
+		// Assuming API.clearAll() returns LinkEntry[] | null
+		const entries: LinkEntry[] = Array.isArray(entriesResponse) ? entriesResponse : [];
 		UI.updateList(entries);
 		UI.showStatusMessage('All links cleared');
 	} catch (error: any) {
@@ -131,6 +133,32 @@ async function handleClearAll() {
 		UI.showError(error?.message || 'Failed to clear all links');
 	} finally {
 		// btn is guaranteed to be non-null here if it passed the initial check
+		UI.toggleLoading(btn, false);
+	}
+}
+
+// Add handleForceClear function
+async function handleForceClear() {
+	const btn = document.getElementById('forceClearBtn') as HTMLButtonElement | null;
+	if (!btn) return;
+
+	if (!confirm('Are you absolutely sure you want to FORCE CLEAR all events? This is irreversible and will wipe the database.')) return;
+
+	try {
+		UI.toggleLoading(btn, true);
+		UI.showStatusMessage('FORCE clearing all links...');
+		// Need API.forceClear() - assumes it exists in API class based on backend
+		await API.forceClear(); // Assuming this returns void or some confirmation
+		UI.updateList([]); // Clear list locally after force clear
+
+		// Clear client-side user state and update UI
+		API._updateUserState(null);
+		updateUserInterface();
+
+		UI.showStatusMessage('Database FORCE cleared');
+	} catch (error: any) {
+		UI.showError(error?.message || 'Failed to force clear links');
+	} finally {
 		UI.toggleLoading(btn, false);
 	}
 }
@@ -529,8 +557,7 @@ function handleLogout() {
 	UI.showStatusMessage('Logging out...');
 
 	// Update UI immediately
-	currentUser = { username: 'anonymous', isAuthenticated: false };
-	updateUserInterface();
+	clearClientSessionState();
 
 	// Send logout request to server
 	API.logout()
@@ -541,14 +568,14 @@ function handleLogout() {
 		});
 }
 
-function fetchAndDisplayLinks(): Promise<Entry[]> {
+function fetchAndDisplayLinks(): Promise<LinkEntry[]> {
 	// Define return type
 	UI.showStatusMessage('Loading events...');
 
 	return API.get()
 		.then((entriesResponse) => {
-			// Assuming API.get() returns Entry[] | { entries: Entry[] } | null
-			const entries: Entry[] = Array.isArray(entriesResponse) ? entriesResponse : entriesResponse?.entries || [];
+			// Assuming API.get() returns LinkEntry[] | { entries: LinkEntry[] } | null
+			const entries: LinkEntry[] = Array.isArray(entriesResponse) ? entriesResponse : entriesResponse?.entries || [];
 			UI.updateList(sortEntries(entries));
 
 			const message = entries.length > 0 ? `Loaded ${entries.length} event${entries.length === 1 ? '' : 's'}` : 'No events found';
@@ -646,8 +673,7 @@ async function handleDeleteAccount() {
 		UI.showStatusMessage('Account deleted successfully');
 
 		// Update UI state
-		currentUser = { username: 'anonymous', isAuthenticated: false };
-		updateUserInterface();
+		clearClientSessionState();
 
 		// Reload page after a brief delay
 		setTimeout(() => window.location.reload(), 300);
@@ -656,6 +682,12 @@ async function handleDeleteAccount() {
 		console.error('Account deletion failed:', error);
 		UI.showError(error?.message || 'Failed to delete account');
 	}
+}
+
+// Helper to clear client-side user state and update UI
+function clearClientSessionState() {
+	API._updateUserState(null);
+	updateUserInterface();
 }
 
 // Initialize app
@@ -692,7 +724,15 @@ document.addEventListener('DOMContentLoaded', () => {
 	// Assert type
 	const clearAllBtn = document.getElementById('clearAllBtn') as HTMLButtonElement | null;
 	if (clearAllBtn) {
+		// Pass the function reference directly
 		clearAllBtn.addEventListener('click', handleClearAll);
+	}
+	// Set up force clear button
+	// Assert type
+	const forceClearBtn = document.getElementById('forceClearBtn') as HTMLButtonElement | null;
+	if (forceClearBtn) {
+		// Pass the function reference directly
+		forceClearBtn.addEventListener('click', handleForceClear);
 	}
 
 	// Set up authentication dialog

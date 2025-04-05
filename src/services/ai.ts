@@ -270,12 +270,22 @@ export class EventParserService {
 				// Clean HTML for AI processing
 				contentForAI = this.cleanHtml(initialContent as string);
 			} else if (parser instanceof InstagramParser) {
-				const contentString = typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent);
-				const preProcessed = parser.parse(contentString);
-				contentForAI = parser.formatForAI(initialContent);
+				// Parse the Instagram URL to get structured details
+				const details = await parser.parseURL(url);
+				image = details?.image || null;
 
-				// Get image from the parsed Instagram data
-				image = preProcessed?.image || null;
+				// Construct the input for the AI using the parsed details
+				const aiInput = {
+					_type: 'instagram',
+					caption: details?.description || '',
+					accessibility_caption: details?.accessibility_caption || '',
+					image: details?.image,
+					hashtags: details?.hashtags || [],
+					mentions: details?.mentions || [],
+					user: details?.user?.username
+				};
+				contentForAI = JSON.stringify(aiInput, null, 2);
+
 			} else {
 				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
 				image = null;
@@ -288,12 +298,12 @@ export class EventParserService {
 					'Content-Type': 'application/json',
 				},
 				body: JSON.stringify({
-					// model: 'llama-3.3-70b-versatile',
-					model: 'llama-3.1-8b-instant',
+					// model: 'llama-3.1-8b-instant',
+					model: 'llama-3.3-70b-versatile',
 					messages: [
 						{
 							role: 'system',
-							content: `You are a precise event detail extractor. Extract event information for each field, format each, and return it in this exact JSON structure:
+							content: `You are a precise event detail extractor. Extract event information for each field, format with consistent and clear text, and return it in this exact JSON structure:
 
 {
   "title": string, // Clear, short, and comprehensive title of the event as a whole - avoid being too specific
@@ -310,11 +320,11 @@ export class EventParserService {
     "times"?: string[] // Array of times
   },
   "location": string, // Formatted physical address, venue or digital location/link
+  "is_physical_location": boolean, // true if 'location' is a specific, mappable physical address (street address, venue name + city, etc.), false otherwise (e.g., online, room number like 'AF 206B', 'TBD', general area like 'Downtown').
   "description": string, // Brief event description, make sure it is well formatted and brief
   "accessibility_caption": string, // For image descriptions, especially from social media posts
   "price": string, // Price information including any fees
   "organizer": string, // Event host/organization
-  "image": string // If a URL to an image for the event is present in the content, include it here
 }
 
 Important Date Rules:
@@ -331,9 +341,12 @@ Time Handling Rules:
 5. Only use "multiple" time type when there are truly multiple distinct times.
 6. If time is unknown or not specified, return null or an empty string for the time value rather than guessing.
 
+Location Rules:
+1. Set 'is_physical_location' to true ONLY if the location is a specific, physical place that can be put on a map (e.g., street address, specific venue name with city).
+2. Set 'is_physical_location' to false for online events, room numbers (like 'Room 101', 'Building C'), general areas ('Downtown Berkeley'), or if the location is unknown/TBD.
+
 For Instagram Posts:
 1. Use description/caption AND the accessibility caption for the event details.
-2. If the content includes an "image" field, or a media array with image URLs, include the first image URL in the "image" field of your response.
 `,
 						},
 						{
@@ -416,9 +429,10 @@ For Instagram Posts:
 			// Process time with our simplified approach
 			const formattedTime = this.parseTime(data.time || 'No specific time');
 
-			// Generate map link if location is available
+			// Generate map link if location is available and AI determined it's physical
 			const location = data.location || 'Location Unknown';
-			const mapLink = data.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location)}` : '';
+			const isPhysical = data.is_physical_location === true;
+			const mapLink = location && isPhysical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : null;
 
 			return {
 				title: data.title || 'Untitled Event',
@@ -557,14 +571,14 @@ For Instagram Posts:
 	 */
 	private extractImageUrl(text: string): string | null {
 		// Check for direct image property
-		const imageMatch = text.match(/"image":\s*"([^"]*)"/);
+		const imageMatch = text.match(/"image":\\s*"([^"]*)"/);
 		if (imageMatch && imageMatch[1]) {
 			return imageMatch[1];
 		}
 
 		// Check if this might be Instagram data with a nested media object
-		const originalText = text.replace(/\\"/g, '"'); // Fix potential escaping issues
-		const mediaMatch = originalText.match(/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/);
+		const originalText = text.replace(/\\\\"/g, '"'); // Fix potential escaping issues
+		const mediaMatch = originalText.match(/"media":\\s*\\[\\s*{\\s*"type":\\s*"[^"]*",\\s*"url":\\s*"([^"]*)"/);
 		if (mediaMatch && mediaMatch[1]) {
 			return mediaMatch[1];
 		}
