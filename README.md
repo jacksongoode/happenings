@@ -1,10 +1,13 @@
 # Happenings
 
-A way to collect events with friends. This project automatically parses event details from URLs using AI and custom parsers. It is built on Cloudflare Workers, uses Cloudflare KV for storage, and integrates with the Groq API for detailed event extraction.
+Happenings helps you collect event details with friends. Just paste a URL, and it uses AI (gross I know) and custom logic to automatically pull out the event's title, date, time, location, and more. The backend runs as a Cloudflare Worker (TypeScript) for speed, using Cloudflare KV to store the events. The frontend is built with TypeScript and styled with Tailwind CSS. We use Groq for speed.
 
-## Overview
+## Organization
 
-Happenings is an event management and parsing application. It leverages AI-powered techniques and custom parsers to extract event details—such as title, date, time, location, price, and description—from various URL sources (including social platforms like Instagram). The project is deployed as a Cloudflare Worker, ensuring low latency and scalability. KV storage is used for persistence of event links and parsed details.
+- **client/**: Contains the code for the user interface (what you see in the browser).
+- **common/**: Holds code shared between the client and the backend.
+- **src/**: Contains the backend code that runs on Cloudflare Workers (handling requests, parsing, saving data).
+- **dist/**: Where the built, ready-to-deploy code ends up after running build commands.
 
 ## Deployment & Configuration
 
@@ -58,9 +61,3 @@ Happenings is an event management and parsing application. It leverages AI-power
    bun run deploy
    ```
 
-## Core Directories
-
-- **client/**: Frontend source code (TypeScript, HTML, CSS, PWA Manifest).
-- **common/**: Shared code (types, utilities) used by both client and server.
-- **src/**: Backend Cloudflare Worker source code (TypeScript).
-- **dist/**: Build output directory (compiled client assets and worker script).
