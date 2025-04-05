@@ -1,11 +1,11 @@
 // Import shared utilities and types
 import { getDomain } from '../../common/utils/url-utils'; // Import only what's needed here
-import type { Entry } from '../../common/types'; // Import the shared type
+import type { LinkEntry } from '../../common/types'; // Import the shared type
 
 // Re-export shared functions needed directly by other client modules (like app.ts)
 export { normalizeInstagramUrl, normalizeEventUrl, isValidUrl, compareUrls, getDomain } from '../../common/utils/url-utils';
 // Re-export shared types
-export type { Entry };
+export type { LinkEntry };
 
 // Client-specific Favicon utility (uses imported getDomain)
 export const getFavicon = (url: string, size = 32): string => {
@@ -18,7 +18,7 @@ export const getFavicon = (url: string, size = 32): string => {
  * Sorts an array of Entry objects by their sortDateTime property (ascending).
  * Entries without a valid date are sorted to the end.
  */
-export function sortEntries(entries: Entry[]): Entry[] {
+export function sortEntries(entries: LinkEntry[]): LinkEntry[] {
 	return [...entries].sort((a, b) => {
 		const dateA = a.details?.sortDateTime || '9999-12-31T23:59:59';
 		const dateB = b.details?.sortDateTime || '9999-12-31T23:59:59';
