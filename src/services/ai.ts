@@ -47,7 +47,7 @@ export class EventParserService {
 	 * @param timeInfo - Time information as TimeInfo object or string
 	 * @returns Formatted time string
 	 */
-	private parseTime(timeInfo: TimeInfo | string): string {
+	private parseTime(timeInfo: TimeInfo | string | object): string {
 		// If there's no time info at all, return a simple message
 		if (!timeInfo) return 'No specific time';
 
@@ -56,40 +56,54 @@ export class EventParserService {
 			return this.formatTimeString(timeInfo);
 		}
 
-		// Handle structured time format
-		switch (timeInfo.type) {
-			case 'single':
-				return this.formatTimeString(timeInfo.start);
+		// Handle structured time format (checking for expected properties)
+		if (typeof timeInfo === 'object' && timeInfo !== null) {
+			// Check if it conforms to TimeInfo structure before accessing type
+			if ('type' in timeInfo && typeof timeInfo.type === 'string') {
+				switch (timeInfo.type) {
+					case 'single':
+						// Ensure start exists and is a string
+						return 'start' in timeInfo && typeof timeInfo.start === 'string' ? this.formatTimeString(timeInfo.start) : 'No specific time';
 
-			case 'range':
-				if (!timeInfo.start && !timeInfo.end) return 'No specific time';
+					case 'range':
+						const startStr = 'start' in timeInfo && typeof timeInfo.start === 'string' ? timeInfo.start : null;
+						const endStr = 'end' in timeInfo && typeof timeInfo.end === 'string' ? timeInfo.end : null;
 
-				// If start has a hyphen, it might already be a range
-				if (timeInfo.start && timeInfo.start.includes('-') && !timeInfo.end) {
-					return this.formatTimeString(timeInfo.start);
+						if (!startStr && !endStr) return 'No specific time';
+
+						// If start has a hyphen, it might already be a range
+						if (startStr && startStr.includes('-') && !endStr) {
+							return this.formatTimeString(startStr);
+						}
+
+						const start = startStr ? this.formatTimeString(startStr) : null;
+						const end = endStr ? this.formatTimeString(endStr) : null;
+
+						if (!start) return end || 'No specific time';
+						if (!end) return start;
+
+						return `${start} - ${end}`;
+
+					case 'multiple':
+						// Ensure times exists and is an array of strings
+						const times = ('times' in timeInfo && Array.isArray(timeInfo.times) ? timeInfo.times : [])
+							.filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+							.map((t) => this.formatTimeString(t))
+							.filter((t) => t !== 'No specific time');
+
+						return times.length ? (times.length === 1 ? times[0] : times.join(', ')) : 'No specific time';
+
+					default:
+						return 'No specific time';
 				}
-
-				const start = timeInfo.start ? this.formatTimeString(timeInfo.start) : null;
-				const end = timeInfo.end ? this.formatTimeString(timeInfo.end) : null;
-
-				if (!start) return end || 'No specific time';
-				if (!end) return start;
-
-				// For time ranges, make sure both start and end have AM/PM indicators
-				// This ensures "2:00 PM - 6:00 PM" doesn't get reduced to "2:00 - 6:00 PM"
-				return `${start} - ${end}`;
-
-			case 'multiple':
-				const times = (timeInfo.times || [])
-					.filter((t) => t && t.trim())
-					.map((t) => this.formatTimeString(t))
-					.filter((t) => t !== 'No specific time');
-
-				return times.length ? (times.length === 1 ? times[0] : times.join(', ')) : 'No specific time';
-
-			default:
+			} else if ('start' in timeInfo && typeof timeInfo.start === 'string' && timeInfo.start === '') {
+				// Handle specific case where AI returns { type: 'single', start: '', end: '' }
 				return 'No specific time';
+			}
 		}
+
+		// Fallback if input is an unexpected object type or structure
+		return 'No specific time';
 	}
 
 	/**
@@ -175,10 +189,45 @@ export class EventParserService {
 	private extractMetadata(html: string): { [key: string]: string } {
 		const metadata: { [key: string]: string } = {};
 
-		// Extract Open Graph image
+		// Extract Open Graph image first
 		const ogImageMatch = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i);
 		if (ogImageMatch?.[1]) {
 			metadata.image = ogImageMatch[1];
+		}
+
+		// If no OG image, try extracting from JSON-LD
+		if (!metadata.image) {
+			const jsonLdMatch = html.match(/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);
+			if (jsonLdMatch?.[1]) {
+				try {
+					const jsonContent = JSON.parse(jsonLdMatch[1]);
+
+					// Slightly more concise helper
+					const getImageUrl = (imageInfo: any): string | undefined => {
+						if (typeof imageInfo === 'string') return imageInfo;
+						const img = Array.isArray(imageInfo) ? imageInfo[0] : imageInfo;
+						if (typeof img === 'string') return img;
+						if (typeof img === 'object' && img !== null) {
+							return img.url || img.contentUrl || img['@id'];
+						}
+						return undefined;
+					};
+
+					// Check potential sources: root object, then first @graph element (if it exists)
+					const potentialSources = [jsonContent, jsonContent['@graph']?.[0]].filter(Boolean);
+
+					for (const source of potentialSources) {
+						const foundImage = getImageUrl(source?.image);
+						if (foundImage) {
+							metadata.image = foundImage;
+							break; // Found the first one, stop checking
+						}
+					}
+
+				} catch (e) {
+					console.warn('Failed to parse JSON-LD script content:', e);
+				}
+			}
 		}
 
 		// Extract Open Graph title
@@ -210,11 +259,15 @@ export class EventParserService {
 		const decodedUrl = decodeURIComponent(url);
 		const cacheKey = `analysis:${decodedUrl}`;
 
+		// Declare image variable outside the try block
+		let image: string | null = null;
+
 		try {
 			const cached = await this.kv.get(cacheKey);
 			if (cached) {
 				const parsedCache = JSON.parse(cached);
-				if (!parsedCache.title || !parsedCache.date) {
+				// Also invalidate cache if the image is missing
+				if (!parsedCache.title || !parsedCache.date || !parsedCache.image) {
 					await this.kv.delete(cacheKey);
 				} else {
 					return parsedCache;
@@ -260,7 +313,8 @@ export class EventParserService {
 
 			// Pre-process content for AI
 			let contentForAI: string;
-			let image: string | null = null;
+			// image is declared outside now, assign here
+			image = null;
 
 			if (contentType === 'html') {
 				// Extract metadata first
@@ -282,13 +336,12 @@ export class EventParserService {
 					image: details?.image,
 					hashtags: details?.hashtags || [],
 					mentions: details?.mentions || [],
-					user: details?.user?.username
+					user: details?.user?.username,
 				};
 				contentForAI = JSON.stringify(aiInput, null, 2);
-
 			} else {
 				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
-				image = null;
+				// image remains null if not html or instagram
 			}
 
 			const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -362,22 +415,23 @@ For Instagram Posts:
 			if (!groqResponse.ok) {
 				const errorText = await groqResponse.text();
 				console.error('Groq API error:', errorText);
-				return this.getFallback();
+				return this.getFallback(image);
 			}
 
 			const result = (await groqResponse.json()) as Record<string, any>;
 
 			const text = result.choices?.[0]?.message?.content;
+			console.log('Raw AI Response Text:', text);
 			if (!text) {
 				console.error('No content in Groq response');
-				return this.getFallback();
+				return this.getFallback(image);
 			}
 
 			const details = this.parseResponse(text, image);
 
 			if (!details.title || !details.date) {
 				console.error('Missing required fields after parsing');
-				return this.getFallback();
+				return this.getFallback(image);
 			}
 
 			console.log('Details:', details);
@@ -386,7 +440,8 @@ For Instagram Posts:
 			return details;
 		} catch (error) {
 			console.error('Parse error:', error);
-			return this.getFallback();
+			// image is now accessible here
+			return this.getFallback(image);
 		}
 	}
 
@@ -396,6 +451,7 @@ For Instagram Posts:
 	private parseResponse(text: string, image: string | null) {
 		try {
 			const data = JSON.parse(this.decodeAllEscapes(text));
+			console.log('Parsed AI Data:', data);
 			this.cleanAllTextFields(data);
 
 			// Get the start date for sorting/display
@@ -417,13 +473,23 @@ For Instagram Posts:
 				sortDateTime = firstDate.format('YYYY-MM-DD');
 			}
 
-			// Add time to sortDateTime if available
-			const timeStr = data.time?.start || (Array.isArray(data.time?.times) && data.time.times[0]) || data.time;
+			let timeForSort: string | null = null;
+			if (data.time) {
+				if (typeof data.time === 'string') {
+					timeForSort = data.time;
+				} else if (typeof data.time === 'object') {
+					if (data.time.start && typeof data.time.start === 'string') {
+						timeForSort = data.time.start;
+					} else if (Array.isArray(data.time.times) && data.time.times[0] && typeof data.time.times[0] === 'string') {
+						timeForSort = data.time.times[0];
+					}
+				}
+			}
+
+			// Add time to sortDateTime if a valid string was found
 			sortDateTime +=
-				timeStr && timeStr !== 'No specific time'
-					? dayjs(timeStr, timeStr.includes('M') ? 'hh:mm A' : 'HH:mm').isValid()
-						? `T${dayjs(timeStr, timeStr.includes('M') ? 'hh:mm A' : 'HH:mm').format('HH:mm:ss')}`
-						: 'T00:00:00'
+				timeForSort && timeForSort !== 'No specific time' && dayjs(timeForSort, timeForSort.includes('M') ? 'hh:mm A' : 'HH:mm').isValid()
+					? `T${dayjs(timeForSort, timeForSort.includes('M') ? 'hh:mm A' : 'HH:mm').format('HH:mm:ss')}`
 					: 'T00:00:00';
 
 			// Process time with our simplified approach
@@ -447,9 +513,10 @@ For Instagram Posts:
 				organizer: data.organizer || 'Organizer not specified',
 				image: image || this.extractImageUrl(text),
 			};
-		} catch {
+		} catch (error) {
+			console.error('Error during parseResponse processing:', error);
 			return {
-				...this.getFallback(),
+				...this.getFallback(image),
 				sortDateTime: '9999-12-31T23:59:59',
 			};
 		}

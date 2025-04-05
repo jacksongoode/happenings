@@ -33,7 +33,7 @@ export default {
 		// Add a log to see if the worker is even called for '/'
 		console.log(`[Worker] Fetch handler called for: ${url.pathname}`);
 
-		// --- User Authentication ---
+		// User Authentication
 		let user: ServerUser; // Use ServerUser type
 
 		// 1. Get cookie header
@@ -55,11 +55,11 @@ export default {
 			// If verification fails or no cookie, set anonymous user
 			user = { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
 		}
-		// --- End User Authentication ---
+		// End User Authentication
 
 		const apiRouter = createApiRouter(env, user);
 
-		// --- API Route Handling ---
+		// API Route Handling
 		if (url.pathname.startsWith('/api/')) {
 			try {
 				// Pass only request and env to handle
@@ -79,7 +79,7 @@ export default {
 			}
 		}
 
-		// --- Static Asset Handling ---
+		// Static Asset Handling
 		// For any other request, attempt to serve static assets.
 		// This relies on the 'ASSETS' binding configured in wrangler.toml.
 		try {
