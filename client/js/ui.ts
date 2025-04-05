@@ -1,15 +1,16 @@
 import { getFavicon, sortEntries } from './utils';
-import { handleDelete, showImagePreview  } from './app';
+import { handleDelete, showImagePreview } from './app';
 import { API } from './api';
 import type { LinkEntry } from '../../common/types';
 
 function createLocalDate(dateStr: string | undefined): Date {
 	// Handle formatted dates like "Sat, Feb 1, 2025" or "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
 	if (dateStr && dateStr.includes(',')) {
-		// If it's a range, use the first date
-		const firstDate = dateStr.split(' - ')[0];
+		// If it's a range, use the *last* date for past event determination
+		const dateParts = dateStr.split(' - ');
+		const dateToParse = dateParts[dateParts.length - 1]; // Get the last part
 		// Try to parse using Date constructor
-		const parsed = new Date(firstDate);
+		const parsed = new Date(dateToParse);
 		if (!isNaN(parsed.getTime())) {
 			return parsed;
 		}
@@ -150,9 +151,10 @@ const UI = {
 								? `
 							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
 								<span class="text-gray-500 dark:text-gray-400">Location</span>
-								${details.mapLink
-									? `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${details.location}</a>`
-									: `<span class="editable" data-field="location">${details.location}</span>`
+								${
+									details.mapLink
+										? `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${details.location}</a>`
+										: `<span class="editable" data-field="location">${details.location}</span>`
 								}
 							</div>
 						`
@@ -416,9 +418,7 @@ const UI = {
 			e.stopPropagation();
 
 			// Get all past event URLs
-			const pastUrls = pastEvents
-				.map((entry) => entry.url)
-				.filter((url): url is string => !!url);
+			const pastUrls = pastEvents.map((entry) => entry.url).filter((url): url is string => !!url);
 
 			// If no past events, do nothing
 			if (pastUrls.length === 0) return;

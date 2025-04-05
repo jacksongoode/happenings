@@ -12,8 +12,6 @@ export type User = {
 // Alias for clarity in api.ts
 export type ServerUser = User;
 
-// --- Authentication Helper Functions ---
-
 /**
  * Validates the username format.
  * Allows 3-20 lowercase alphanumeric characters or hyphens.
