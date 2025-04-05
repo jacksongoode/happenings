@@ -124,8 +124,8 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 	// Handle CORS prefligh
 	router.add('OPTIONS', '/api/*', async () => new Response(null, { headers: corsHeaders }));
 
-	// GET /api/events
-	router.add('GET', '/api/events', async () => {
+	// GET /api/happenings
+	router.add('GET', '/api/happenings', async () => {
 		try {
 			const entries: LinkEntry[] = await links.getLinks();
 			return jsonResponse(createSuccessResponse(entries));
@@ -134,8 +134,8 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 		}
 	});
 
-	// POST /api/events
-	router.add('POST', '/api/events', async (request) => {
+	// POST /api/happenings
+	router.add('POST', '/api/happenings', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
 			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
@@ -146,12 +146,12 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 			const result = await links.addLink(cleanedUrl);
 			return jsonResponse(createSuccessResponse(result));
 		} catch (error) {
-			return jsonResponse(createErrorResponse('Failed to add event', error, 400));
+			return jsonResponse(createErrorResponse('Failed to add happening', error, 400));
 		}
 	});
 
-	// POST /api/events/analyze
-	router.add('POST', '/api/events/analyze', async (request) => {
+	// POST /api/happenings/analyze
+	router.add('POST', '/api/happenings/analyze', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
 			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
@@ -162,7 +162,7 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 			const details: EntryDetails | null = await ai.parseEventDetails(validation.url);
 
 			if (!details || !details.title || !details.date) {
-				return jsonResponse(createErrorResponse('Failed to parse event details', null, 400));
+				return jsonResponse(createErrorResponse('Failed to parse happening details', null, 400));
 			}
 
 			await links.addLink(validation.url);
@@ -174,8 +174,8 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 		}
 	});
 
-	// DELETE /api/events
-	router.add('DELETE', '/api/events', async (request) => {
+	// DELETE /api/happenings
+	router.add('DELETE', '/api/happenings', async (request) => {
 		const validation = await validateUrlRequest(request);
 		if (validation.error) {
 			return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
@@ -185,12 +185,12 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 			const entries = await links.deleteLink(validation.url);
 			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
-			return jsonResponse(createErrorResponse('Failed to delete event', error));
+			return jsonResponse(createErrorResponse('Failed to delete happening', error));
 		}
 	});
 
-	// POST /api/events/clear
-	router.add('POST', '/api/events/clear', async () => {
+	// POST /api/happenings/clear
+	router.add('POST', '/api/happenings/clear', async () => {
 		try {
 			const data = await links.clearAll();
 			return jsonResponse(createSuccessResponse(data));
@@ -199,8 +199,8 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 		}
 	});
 
-	// POST /api/events/force-clear
-	router.add('POST', '/api/events/force-clear', async () => {
+	// POST /api/happenings/force-clear
+	router.add('POST', '/api/happenings/force-clear', async () => {
 		try {
 			await env.HAPPENINGS.delete('links');
 			const list = await env.HAPPENINGS.list();
@@ -241,8 +241,8 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 		}
 	});
 
-	// PATCH /api/events
-	router.add('PATCH', '/api/events', async (request) => {
+	// PATCH /api/happenings
+	router.add('PATCH', '/api/happenings', async (request) => {
 		try {
 			const body = (await request.json()) as UpdateRequest;
 			if (!body.url || !body.updates) {
