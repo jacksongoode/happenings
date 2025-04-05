@@ -1,8 +1,9 @@
 import { getFavicon, sortEntries } from './utils';
 import { handleDelete, showImagePreview  } from './app';
 import { API } from './api';
+import type { LinkEntry } from '../../common/types';
 
-function createLocalDate(dateStr) {
+function createLocalDate(dateStr: string | undefined): Date {
 	// Handle formatted dates like "Sat, Feb 1, 2025" or "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
 	if (dateStr && dateStr.includes(',')) {
 		// If it's a range, use the first date
@@ -28,28 +29,28 @@ function createLocalDate(dateStr) {
 }
 
 // Minimal helper to check if an event date is in the past
-function isInPast(dateStr) {
+function isInPast(dateStr: string | undefined): boolean {
 	if (!dateStr || dateStr === 'Date TBD') return false;
 	const eventDate = createLocalDate(dateStr);
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
-	return !isNaN(eventDate) && eventDate < today;
+	return !isNaN(eventDate.getTime()) && eventDate.getTime() < today.getTime();
 }
 
 const UI = {
-	_statusTimeout: null,
-	_activeEditor: null,
+	_statusTimeout: null as NodeJS.Timeout | null,
+	_activeEditor: null as { element: HTMLElement; originalText: string } | null,
 
-	renderEventCard(entry) {
-		const url = typeof entry.url === 'string' ? entry.url : entry.url?.url;
-		if (!url) return '';
+	renderEventCard(entry: LinkEntry, isPast = false): HTMLElement {
+		const url = entry.url;
+		if (!url) return document.createElement('li');
 
 		const faviconUrl = getFavicon(url);
 		const details = entry.details || {};
 		const isLoading = !entry.details;
 
-		// Simple check using the helper function
-		const isPastEvent = !isLoading && isInPast(details.date);
+		// Use the passed flag directly, avoiding recalculation
+		const isPastEvent = !isLoading && isPast;
 
 		const li = document.createElement('li');
 		li.className = `bg-neutral-200/20 dark:bg-neutral-800/20 border border-neutral-300/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
@@ -149,7 +150,10 @@ const UI = {
 								? `
 							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
 								<span class="text-gray-500 dark:text-gray-400">Location</span>
-								<span class="editable" data-field="location">${details.location}</span>
+								${details.mapLink
+									? `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${details.location}</a>`
+									: `<span class="editable" data-field="location">${details.location}</span>`
+								}
 							</div>
 						`
 								: ''
@@ -209,19 +213,21 @@ const UI = {
 		return li;
 	},
 
-	updateList(entries) {
+	updateList(entries: LinkEntry[]) {
 		// Store expanded states before updating
-		const expandedUrls = new Set();
-		document.querySelectorAll('.expandedDetails.visible').forEach((details) => {
-			const listItem = details.closest('.linkItem');
-			if (listItem) {
-				expandedUrls.add(decodeURIComponent(listItem.dataset.url));
+		const expandedUrls = new Set<string>();
+		// Select elements that do NOT have the 'hidden' class
+		document.querySelectorAll('.expandedDetails:not(.hidden)').forEach((details) => {
+			const listItem = details.closest('li[data-url]') as HTMLElement;
+			if (listItem && listItem.dataset.url) {
+				const decodedUrl = decodeURIComponent(listItem.dataset.url);
+				expandedUrls.add(decodedUrl);
 			}
 		});
 
 		// Separate dated and undated entries
-		const datedEntries = [];
-		const undatedEntries = [];
+		const datedEntries: LinkEntry[] = [];
+		const undatedEntries: LinkEntry[] = [];
 
 		entries.forEach((entry) => {
 			if (entry.details?.date && entry.details.date !== 'Date TBD') {
@@ -234,8 +240,8 @@ const UI = {
 
 		// Sort dated entries by date
 		datedEntries.sort((a, b) => {
-			if (!a.details.date || a.details.date === 'Date TBD') return 1;
-			if (!b.details.date || b.details.date === 'Date TBD') return -1;
+			if (!a.details?.date || a.details.date === 'Date TBD') return 1;
+			if (!b.details?.date || b.details.date === 'Date TBD') return -1;
 
 			const dateA = createLocalDate(a.details.date);
 			const dateB = createLocalDate(b.details.date);
@@ -244,15 +250,16 @@ const UI = {
 			if (isNaN(dateA.getTime())) return 1;
 			if (isNaN(dateB.getTime())) return -1;
 
-			return dateA - dateB;
+			return dateA.getTime() - dateB.getTime();
 		});
 
 		const list = document.getElementById('linkList');
+		if (!list) return;
 		list.innerHTML = ''; // Clear the list
 
 		// Separate past and future events
-		const pastEvents = [];
-		const futureEvents = [];
+		const pastEvents: LinkEntry[] = [];
+		const futureEvents: LinkEntry[] = [];
 		datedEntries.forEach((entry) => {
 			if (entry.details?.date && isInPast(entry.details.date)) {
 				pastEvents.push(entry);
@@ -262,14 +269,15 @@ const UI = {
 		});
 
 		// Group entries by date
-		const groupEntries = (entries) => {
-			const groups = [];
-			let currentDate = null;
-			let currentGroup = null;
+		type DateGroup = { date: Date; entries: LinkEntry[]; dateStr: string };
+		const groupEntries = (entriesToGroup: LinkEntry[]): DateGroup[] => {
+			const groups: DateGroup[] = [];
+			let currentDate: string | null = null;
+			let currentGroup: DateGroup | null = null;
 
-			entries.forEach((entry) => {
+			entriesToGroup.forEach((entry) => {
 				// Skip entries with invalid dates
-				if (!entry.details.date || entry.details.date === 'Date TBD') {
+				if (!entry.details?.date || entry.details.date === 'Date TBD') {
 					return;
 				}
 
@@ -290,7 +298,9 @@ const UI = {
 					groups.push(currentGroup);
 					currentDate = dateStr;
 				}
-				currentGroup.entries.push(entry);
+				if (currentGroup) {
+					currentGroup.entries.push(entry);
+				}
 			});
 			return groups;
 		};
@@ -316,15 +326,22 @@ const UI = {
 		if (clearAllBtn) {
 			clearAllBtn.style.display = entries.length ? 'block' : 'none';
 		}
+
+		// Update force clear button visibility (only show on localhost)
+		const forceClearBtn = document.getElementById('forceClearBtn');
+		if (forceClearBtn) {
+			const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+			forceClearBtn.style.display = isLocalhost ? 'block' : 'none';
+		}
 	},
 
 	/**
 	 * Creates a collapsible section for past events
-	 * @param {Array} pastEvents - Array of past event entries
-	 * @param {Set} expandedUrls - Set of URLs for expanded event cards
+	 * @param {LinkEntry[]} pastEvents - Array of past event entries
+	 * @param {Set<string>} expandedUrls - Set of URLs for expanded event cards
 	 * @returns {HTMLElement} The past events section element
 	 */
-	createPastEventsSection(pastEvents, expandedUrls) {
+	createPastEventsSection(pastEvents: LinkEntry[], expandedUrls: Set<string>): HTMLElement {
 		// Create section container
 		const section = document.createElement('li');
 		section.className = 'past-events-group';
@@ -346,10 +363,12 @@ const UI = {
 
 		// Add past events to container
 		pastEvents.forEach((entry) => {
-			const card = this.renderEventCard(entry);
+			const card = this.renderEventCard(entry, true);
 			container.appendChild(card);
-			if (expandedUrls.has(entry.url)) {
-				card.querySelector('.expandedDetails')?.classList.add('visible');
+			const entryUrl = entry.url;
+			// Restore expanded state by removing 'hidden' class
+			if (entryUrl && expandedUrls.has(entryUrl)) {
+				card.querySelector('.expandedDetails')?.classList.remove('hidden');
 			}
 		});
 
@@ -367,38 +386,39 @@ const UI = {
 	 * Sets up event handlers for the past events section
 	 * @param {HTMLElement} header - The section header element
 	 * @param {HTMLElement} container - The container element for past events
-	 * @param {Array} pastEvents - Array of past event entries
+	 * @param {LinkEntry[]} pastEvents - Array of past event entries
 	 */
-	setupPastEventsSectionHandlers(header, container, pastEvents) {
+	setupPastEventsSectionHandlers(header: HTMLElement, container: HTMLElement, pastEvents: LinkEntry[]) {
 		const toggleSection = () => {
 			container.classList.toggle('collapsed');
-			const indicator = header.querySelector('.past-events-indicator');
-			indicator.textContent = container.classList.contains('collapsed') ? '→' : '↓';
+			const indicator = header.querySelector('.past-events-indicator') as HTMLElement | null;
+			if (indicator) {
+				indicator.textContent = container.classList.contains('collapsed') ? '→' : '↓';
+			}
 		};
 
 		// Add event listener to toggle indicator
-		header.querySelector('.past-events-indicator').addEventListener('click', (e) => {
+		header.querySelector('.past-events-indicator')?.addEventListener('click', (e) => {
 			e.stopPropagation();
 			toggleSection();
 		});
 
 		// Add click handler for the header (excluding buttons)
 		header.addEventListener('click', (e) => {
-			if (!e.target.closest('.clear-past-btn') && !e.target.closest('.past-events-indicator')) {
+			const target = e.target as HTMLElement;
+			if (!target.closest('.clear-past-btn') && !target.closest('.past-events-indicator')) {
 				toggleSection();
 			}
 		});
 
 		// Add clear all functionality
-		header.querySelector('.clear-past-btn').addEventListener('click', (e) => {
+		header.querySelector('.clear-past-btn')?.addEventListener('click', (e) => {
 			e.stopPropagation();
 
 			// Get all past event URLs
 			const pastUrls = pastEvents
-				.map((entry) => {
-					return typeof entry.url === 'string' ? entry.url : entry.url?.url;
-				})
-				.filter(Boolean);
+				.map((entry) => entry.url)
+				.filter((url): url is string => !!url);
 
 			// If no past events, do nothing
 			if (pastUrls.length === 0) return;
@@ -470,12 +490,16 @@ const UI = {
 	},
 
 	clearInput() {
-		document.getElementById('linkInput').value = '';
+		const linkInput = document.getElementById('linkInput') as HTMLInputElement | null;
+		if (linkInput) {
+			linkInput.value = '';
+		}
 	},
 
 	async refreshList() {
 		try {
-			const entries = await API.get();
+			const response = await API.get();
+			const entries: LinkEntry[] = Array.isArray(response) ? response : response?.entries || [];
 			this.updateList(entries);
 		} catch (error) {
 			console.error('Failed to refresh list:', error);
@@ -483,23 +507,29 @@ const UI = {
 		}
 	},
 
-	toggleDate(event) {
-		const divider = event.target.closest('.day-divider');
+	toggleDate(event: MouseEvent) {
+		const target = event.target as HTMLElement;
+		const divider = target.closest('.day-divider');
 		if (!divider) return;
 
-		const container = divider.parentElement.querySelector('.events-container');
+		const container = divider.parentElement?.querySelector('.events-container');
+		if (!container) return;
 		const isCollapsed = container.classList.toggle('collapsed');
-		const eventCount = divider.querySelector('.event-count');
+		const eventCount = divider.querySelector('.event-count') as HTMLElement | null;
 
 		// Only show count when collapsed
-		eventCount.style.display = isCollapsed ? 'inline' : 'none';
+		if (eventCount) {
+			eventCount.style.display = isCollapsed ? 'inline' : 'none';
+		}
 	},
 
 	clearActiveEditor() {
 		if (this._activeEditor) {
 			const { element, originalText } = this._activeEditor;
-			element.innerHTML = originalText;
-			element.classList.remove('editing');
+			if (element) {
+				element.innerHTML = originalText;
+				element.classList.remove('editing');
+			}
 			this._activeEditor = null;
 		}
 	},
@@ -508,28 +538,31 @@ const UI = {
 	initEventDelegation() {
 		// Single event listener for all list interactions
 		document.getElementById('linkList')?.addEventListener('click', (e) => {
-			const listItem = e.target.closest('li[data-url]');
+			const target = e.target as HTMLElement;
+			const listItem = target.closest('li[data-url]') as HTMLElement | null;
 			if (!listItem) return;
 
-			const url = decodeURIComponent(listItem.dataset.url);
+			const url = listItem.dataset.url ? decodeURIComponent(listItem.dataset.url) : '';
+			if (!url) return;
 
 			// Handle different actions based on click target
-			if (e.target.closest('.delete-btn')) {
+			if (target.closest('.delete-btn')) {
 				// Call the external delete handler from app.js
 				handleDelete(url);
 				return;
 			}
 
-			if (e.target.closest('.preview-btn')) {
+			if (target.closest('.preview-btn')) {
 				// Get image info directly from DOM attributes
 				const imgUrl = listItem.dataset.imageUrl;
 				const title = listItem.querySelector('[data-field="title"]')?.textContent;
-				if (imgUrl) showImagePreview(imgUrl, title);
+				if (imgUrl) showImagePreview(imgUrl, title || undefined);
 				return;
 			}
 
-			if (e.target.closest('.edit-mode-btn')) {
-				const editBtn = e.target.closest('.edit-mode-btn');
+			if (target.closest('.edit-mode-btn')) {
+				const editBtn = target.closest('.edit-mode-btn') as HTMLButtonElement | null;
+				if (!editBtn) return;
 				const isEditing = listItem.classList.contains('editing');
 
 				if (!isEditing) {
@@ -538,46 +571,64 @@ const UI = {
 					editBtn.textContent = 'Save';
 
 					// Convert editable fields to inputs
-					const fields = {};
+					const fields: Record<string, string> = {};
 					listItem.querySelectorAll('.editable').forEach((field) => {
-						fields[field.dataset.field] = field.textContent;
+						const fieldElement = field as HTMLElement;
+						if (!fieldElement.dataset.field) return;
+						fields[fieldElement.dataset.field] = fieldElement.textContent || '';
 						const input = document.createElement('textarea');
-						input.value = field.textContent;
-						input.dataset.field = field.dataset.field;
+						input.value = fieldElement.textContent || '';
+						input.dataset.field = fieldElement.dataset.field;
 
-						// Get computed styles from the original element for exact matching
-						const styles = window.getComputedStyle(field);
+						// Get computed styles
+						const styles = window.getComputedStyle(fieldElement);
 
-						// Apply consistent base styling with dynamic dimensions
 						input.className = 'edit-input';
 
-						// Match text dimensions exactly using computed styles
+						// Base styles applied to all inputs
 						input.style.cssText = `
-							height: ${styles.height || '20px'};
-							overflow-y: hidden;
+							height: ${styles.height || 'auto'};
+							width: 100%; /* Ensure full width */
+							font-size: inherit;
+							font-family: inherit;
+							line-height: inherit;
+							padding: 0;
+							margin: 0;
+							border: none;
+							outline: none;
+							vertical-align: baseline;
+							box-sizing: border-box;
+							background: transparent;
+							color: inherit;
+							resize: none;
+							overflow: hidden; /* Default hidden for both x and y */
 						`;
 
-						// For description fields, allow scrolling
-						if (field.dataset.field === 'description') {
-							input.style.overflowY = 'auto';
-						}
-
-						// Assign specific heights based on field type for more reliable sizing
-						if (field.dataset.field === 'title') {
-							// Title fields need more space and are in h3 elements
-							input.style.height = '1rem';
-						}
-
-						// Prevent newlines in single-line fields
-						const isSingleLine = ['title', 'date', 'time', 'price'].includes(field.dataset.field);
+						// Single-line specific adjustments (including title)
+						const isSingleLine = ['title', 'date', 'time', 'price'].includes(fieldElement.dataset.field);
 						if (isSingleLine) {
+							input.rows = 1; // Explicitly set rows to 1
+							input.style.whiteSpace = 'nowrap'; // Prevent wrapping
+							// overflow: hidden is already set in base styles
+
+							// Add keydown listener to prevent Enter key
 							input.addEventListener('keydown', function (e) {
 								if (e.key === 'Enter') e.preventDefault();
 							});
 						}
 
+						// Description specific adjustments
+						if (fieldElement.dataset.field === 'description') {
+							input.style.overflowY = 'auto'; // Allow scrolling vertically
+							input.style.whiteSpace = 'normal'; // Allow wrapping
+							// Retain computed height for description but allow scroll
+							input.style.height = styles.height;
+							// width: 100% is already set in base styles
+							// overflow-x: hidden is already set via overflow: hidden
+						}
+
 						// Replace the field with the textarea
-						field.replaceWith(input);
+						fieldElement.replaceWith(input);
 					});
 
 					// Store original values for cancellation
@@ -590,25 +641,28 @@ const UI = {
 					editBtn.after(cancel);
 				} else {
 					// Save edits
-					const updates = {};
+					const updates: Record<string, string> = {};
 					listItem.querySelectorAll('.edit-input').forEach((input) => {
-						updates[input.dataset.field] = input.value.trim();
+						const inputElement = input as HTMLTextAreaElement;
+						if (inputElement.dataset.field) {
+							updates[inputElement.dataset.field] = inputElement.value.trim();
+						}
 					});
 
 					editBtn.disabled = true;
 
-					// Fix linter error by using a local variable
-					const self = this;
-					// Call API to save updates
+					const self = this; // Reference 'this' for use inside Promise
 					API.update(url, updates)
-						.then((response) => {
+						.then((response: LinkEntry[]) => {
 							self.showStatusMessage('Changes saved');
-							// The response is already the array of entries
+							// Update the list with the response from the API
+							// The response now contains the correctly updated mapLink from the backend
 							self.updateList(sortEntries(response));
 						})
 						.catch((error) => {
 							console.error('Update error:', error);
 							self.showError('Failed to save changes');
+							// Restore fields but keep edited values on failure
 							self.restoreFields(listItem, true);
 						})
 						.finally(() => {
@@ -622,13 +676,13 @@ const UI = {
 			}
 
 			// Handle cancel button
-			if (e.target.closest('.cancel-edit')) {
+			if (target.closest('.cancel-edit')) {
 				this.restoreFields(listItem);
 				return;
 			}
 
 			// Toggle details when clicking on the card header (except buttons)
-			if (!e.target.closest('button, input, textarea, a, .expandedDetails')) {
+			if (!target.closest('button, input, textarea, a, .expandedDetails')) {
 				const details = listItem.querySelector('.expandedDetails');
 				if (details) {
 					// Check if we're collapsing the card while in edit mode
@@ -642,25 +696,31 @@ const UI = {
 	},
 
 	// Simple helper to restore original fields
-	restoreFields(item, keepValues = false) {
+	restoreFields(item: HTMLElement, keepValues = false) {
 		try {
 			if (!keepValues && item.dataset.originals) {
 				const originals = JSON.parse(item.dataset.originals);
 				item.querySelectorAll('.edit-input').forEach((input) => {
+					const inputElement = input as HTMLTextAreaElement;
 					const field = document.createElement('span');
 					field.className = 'editable';
-					field.dataset.field = input.dataset.field;
-					field.textContent = originals[input.dataset.field] || '';
-					input.replaceWith(field);
+					if (inputElement.dataset.field) {
+						field.dataset.field = inputElement.dataset.field;
+						field.textContent = originals[inputElement.dataset.field] || '';
+					}
+					inputElement.replaceWith(field);
 				});
 			} else {
 				// Keep edited values but convert back to spans
 				item.querySelectorAll('.edit-input').forEach((input) => {
+					const inputElement = input as HTMLTextAreaElement;
 					const field = document.createElement('span');
 					field.className = 'editable';
-					field.dataset.field = input.dataset.field;
-					field.textContent = input.value;
-					input.replaceWith(field);
+					if (inputElement.dataset.field) {
+						field.dataset.field = inputElement.dataset.field;
+						field.textContent = inputElement.value;
+					}
+					inputElement.replaceWith(field);
 				});
 			}
 
@@ -678,21 +738,14 @@ const UI = {
 	/**
 	 * Creates a section for events grouped by date
 	 * @param {string} title - The title for the section
-	 * @param {Array} entries - Array of event entries
+	 * @param {LinkEntry[]} entries - Array of event entries
 	 * @param {Date|null} dateObj - Date object for the section
-	 * @param {Set} expandedUrls - Set of URLs for expanded event cards
+	 * @param {Set<string>|null} expandedUrls - Set of URLs for expanded event cards
 	 * @returns {HTMLElement} The section element
 	 */
-	createSection(title, entries, dateObj = null, expandedUrls) {
+	createSection(title: string, entries: LinkEntry[], dateObj: Date | null = null, expandedUrls: Set<string> | null = null): HTMLElement {
 		const section = document.createElement('li');
 		section.className = 'day-section';
-
-		// Simple past check using date comparison
-		if (dateObj) {
-			const today = new Date();
-			today.setHours(0, 0, 0, 0);
-			if (dateObj < today) section.classList.add('past-events-section');
-		}
 
 		const dateLabel = dateObj
 			? dateObj.toLocaleDateString(undefined, {
@@ -714,15 +767,19 @@ const UI = {
 		`;
 
 		const container = section.querySelector('.events-container');
-		entries.forEach((entry) => {
-			const card = this.renderEventCard(entry);
-			container.appendChild(card);
-			if (expandedUrls && expandedUrls.has(entry.url)) {
-				card.querySelector('.expandedDetails')?.classList.add('visible');
-			}
-		});
+		if (container) {
+			entries.forEach((entry) => {
+				const card = this.renderEventCard(entry);
+				container.appendChild(card);
+				const entryUrl = entry.url;
+				// Restore expanded state by removing 'hidden' class
+				if (entryUrl && expandedUrls && expandedUrls.has(entryUrl)) {
+					card.querySelector('.expandedDetails')?.classList.remove('hidden');
+				}
+			});
+		}
 
-		section.querySelector('.flex.items-center.my-6')?.addEventListener('click', this.toggleDate.bind(this));
+		section.querySelector('.flex.items-center.my-6')?.addEventListener('click', (e) => this.toggleDate(e as MouseEvent));
 		return section;
 	},
 };

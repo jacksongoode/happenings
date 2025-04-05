@@ -2,7 +2,7 @@ import { Router } from './router';
 import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
 import { normalizeEventUrl, isValidUrl } from '../common/utils/url-utils';
-import type { Entry, EntryDetails, User as CommonUser } from '../common/types';
+import type { LinkEntry, EntryDetails, User as CommonUser } from '../common/types';
 import { KVNamespace } from '@cloudflare/workers-types';
 import { decodeHTML } from 'entities';
 import { createSessionValue, isValidEmojiPassword, isValidUsername, type User as ServerUser } from './utils/auth-utils';
@@ -127,7 +127,7 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 	// GET /api/events
 	router.add('GET', '/api/events', async () => {
 		try {
-			const entries: Entry[] = await links.getLinks();
+			const entries: LinkEntry[] = await links.getLinks();
 			return jsonResponse(createSuccessResponse(entries));
 		} catch (error) {
 			return jsonResponse(createErrorResponse('Failed to fetch events', error));
@@ -205,11 +205,15 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 			await env.HAPPENINGS.delete('links');
 			const list = await env.HAPPENINGS.list();
 			await Promise.all(list.keys.map((key: { name: string }) => env.HAPPENINGS.delete(key.name)));
-			return jsonResponse(
+
+			// Clear the session cookie as well
+			const response = jsonResponse(
 				createSuccessResponse({
 					message: 'Database completely reset',
 				}),
 			);
+			addSessionClearCookie(response);
+			return response;
 		} catch (error) {
 			return jsonResponse(createErrorResponse('Failed to force clear', error));
 		}
@@ -245,7 +249,7 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 				return jsonResponse(createErrorResponse('Missing url or updates', null, 400));
 			}
 
-			const entries: Entry[] = await links.getLinks();
+			const entries: LinkEntry[] = await links.getLinks();
 			const normalizedUrl = normalizeEventUrl(body.url);
 			const entry = entries.find((e) => e.url === normalizedUrl);
 
@@ -272,7 +276,7 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 			return jsonResponse(createErrorResponse('Missing URL', null, 400));
 		}
 
-		const urlParam = decodeHtmlEntities(rawUrl);
+		const urlParam = decodeHTML(rawUrl);
 		try {
 			const imageResp = await fetch(urlParam, {
 				headers: {
@@ -390,7 +394,7 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 	// POST /api/logout - Logout a user
 	router.add('POST', '/api/logout', async () => {
 		const response = jsonResponse(createSuccessResponse({ success: true }));
-		response.headers.set('Set-Cookie', 'happenings_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+		addSessionClearCookie(response);
 		return response;
 	});
 
@@ -424,7 +428,7 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 
 			// Clear session
 			const response = jsonResponse(createSuccessResponse({ success: true }));
-			response.headers.set('Set-Cookie', 'happenings_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+			addSessionClearCookie(response);
 
 			return response;
 		} catch (error) {
@@ -435,6 +439,7 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 	return router;
 }
 
-function decodeHtmlEntities(text: string): string {
-	return decodeHTML(text);
-}
+// Helper function to add the session clearing cookie header
+const addSessionClearCookie = (response: Response): void => {
+	response.headers.set('Set-Cookie', 'happenings_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+};
