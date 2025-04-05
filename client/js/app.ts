@@ -312,7 +312,6 @@ function setupAuthDialog() {
 	const authTitle = document.getElementById('authTitle') as HTMLElement | null;
 	const authToggleBtn = document.getElementById('authToggleBtn') as HTMLButtonElement | null;
 	const submitAuthBtn = document.getElementById('submitAuthBtn') as HTMLButtonElement | null;
-	const cancelAuthBtn = document.getElementById('cancelAuthBtn') as HTMLButtonElement | null;
 	const emojiPickerBtn = document.getElementById('emojiPickerBtn') as HTMLButtonElement | null;
 	const emojiPickerContainer = document.getElementById('emojiPickerContainer') as HTMLElement | null;
 	const passwordField = document.getElementById('password') as HTMLInputElement | null;
@@ -346,6 +345,7 @@ function setupAuthDialog() {
 	// Close dialog when clicking outside
 	authDialog.addEventListener('click', (e: MouseEvent) => {
 		// Add type
+		// Check if the click target is the dialog itself (the backdrop)
 		if (e.target === authDialog) {
 			authDialog.close(); // Valid on HTMLDialogElement
 			resetAuthForm(); // Call the inner function
@@ -356,7 +356,7 @@ function setupAuthDialog() {
 	authDialog.addEventListener('cancel', (e: Event) => {
 		// Add type
 		e.preventDefault();
-		authDialog.close(); // Valid on HTMLDialogElement
+		authDialog.close(); // Now valid on HTMLDialogElement
 		resetAuthForm(); // Call the inner function
 	});
 
@@ -685,6 +685,8 @@ async function handleDeleteAccount() {
 // Helper to clear client-side user state and update UI
 function clearClientSessionState() {
 	API._updateUserState(null);
+	// Reset the currentUser variable directly
+	currentUser = { username: 'anonymous', isAuthenticated: false };
 	updateUserInterface();
 }
 
