@@ -34,55 +34,48 @@ Happenings is an event management and parsing application. It leverages AI-power
 ./
 ├── README.md
 ├── bun.lock
-├── client
-│   ├── services
-│   └── styles
-├── dist
-│   ├── client
+├── client/
+│   ├── index.html            # Main HTML file for the client UI
+│   ├── js/                   # Client-side TypeScript source files
+│   │   ├── api.ts
+│   │   ├── app.ts
+│   │   ├── theme.ts
+│   │   ├── ui.ts
+│   │   └── utils.ts
+│   ├── manifest.json         # PWA manifest
+│   └── styles/
+│       └── main.css          # Tailwind CSS input
+├── common/
+│   ├── types.ts              # Shared TypeScript types
+│   └── utils/
+│       └── url-utils.ts      # Shared URL utilities
+├── dist/
+│   ├── client/               # Built client assets
 │   │   ├── bundle.js
-│   │   ├── bundle.js.map
 │   │   ├── index.html
 │   │   ├── manifest.json
 │   │   └── styles.css
-│   ├── worker.js
-│   └── worker.js.map
-├── examples.md                // Additional example documentation (Consider removing if examples/ dir is gone)
-├── package.json               // Project metadata and dependency manifest
-├── public                     // Client-side assets served directly
-│   ├── bundle.js             // Bundled client-side JavaScript (output)
-│   ├── index.html            // Main entry-point for the web UI
-│   ├── js                    // Client-side JavaScript source files
-│   │   ├── api.js            // Client-side API interaction logic
-│   │   ├── app.js            // Main client application logic
-│   │   ├── theme.js          // Client-side theme (e.g., dark mode) handling
-│   │   ├── ui.js             // UI manipulation and component logic
-│   │   └── utils.js          // Client-side utility functions (e.g., URL parsing)
-│   ├── manifest.json         // PWA manifest with installation metadata
-│   └── styles.css            // Compiled Tailwind CSS output
-├── scripts                    // Build or utility scripts (if any)
-├── src                        // Server-side source code (Cloudflare Worker)
-│   ├── api.ts                // API endpoints for event processing and CRUD operations
-│   ├── auth.js               // Server-side authentication helpers (Consider moving/renaming if TS)
-│   ├── index.ts              // Entry point for the Cloudflare Worker
-│   ├── router.ts             // Lightweight router for handling HTTP requests
-│   ├── services             // Contains business logic and external integrations
-│   │   ├── ai.ts             // AI-powered event detail parser
-│   │   ├── links.ts          // Handles KV operations for event links
-│   │   └── parsers           // Custom parsers for different event sources
-│   │       ├── index.ts      // Aggregates and exports individual parsers
-│   │       └── instagram.ts  // Specialized parser for Instagram event posts
-│   ├── styles
-│   │   └── main.css          // Tailwind CSS input file
-│   ├── theme.js              // Server-side theme logic (if any, might be client-only)
-│   └── utils                 // Reusable utility modules
-│       ├── auth.ts           // Server-side authentication utilities
-│       └── url-utils.ts      // URL normalization utilities for server-side logic
-├── tailwind.config.js         // Configuration for Tailwind CSS
-├── todo.md                    // List of future tasks and enhancements
-├── tsconfig.json              // TypeScript compiler configuration
-├── vitest.config.mts          // Vitest configuration for unit testing
-├── worker-configuration.d.ts  // Type definitions for Cloudflare Worker configuration
-└── wrangler.toml              // Main configuration file for Cloudflare Workers deployment
+│   └── worker.js             # Built worker script
+├── examples.md
+├── package.json
+├── src/
+│   ├── api.ts
+│   ├── index.ts              # Worker entry point
+│   ├── router.ts
+│   ├── services/
+│   │   ├── ai.ts
+│   │   ├── links.ts
+│   │   └── parsers/
+│   │       ├── index.ts
+│   │       └── instagram.ts
+│   └── utils/
+│       └── auth-utils.ts     # Server-side auth utilities
+├── tailwind.config.js
+├── todo.md
+├── tsconfig.json
+├── vitest.config.mts
+├── worker-configuration.d.ts
+└── wrangler.toml
 ```
 
 ---
@@ -94,7 +87,7 @@ Happenings is an event management and parsing application. It leverages AI-power
 - **README.md**: This document.
 - **bun.lock**: Lock file for Bun.
 - **package.json**: Project dependencies, scripts, metadata.
-- **examples.md**: Documentation for examples (Consider removing if `examples/` directory is gone).
+- **examples.md**: Contains usage examples.
 - **todo.md**: Future tasks and enhancements.
 - **tsconfig.json**: TypeScript compiler configuration.
 - **vitest.config.mts**: Vitest test runner configuration.
@@ -103,9 +96,11 @@ Happenings is an event management and parsing application. It leverages AI-power
 
 ### `client/`
 
-- Contains client-side source code, possibly for a separate build process or framework integration (Structure needs clarification based on usage).
-  - **services/**: Client-specific services.
-  - **styles/**: Client-specific styles.
+- Contains client-side source code (TypeScript, HTML, CSS).
+  - **index.html**: Main HTML file.
+  - **js/**: Client-side TypeScript modules (built into `dist/client/bundle.js`).
+  - **manifest.json**: PWA manifest.
+  - **styles/main.css**: Tailwind CSS input (built into `dist/client/styles.css`).
 
 ### `dist/`
 
@@ -115,42 +110,24 @@ Happenings is an event management and parsing application. It leverages AI-power
     - `index.html`: Processed HTML file for the client.
     - `manifest.json`: Copied PWA manifest.
     - `styles.css`: Compiled and minified CSS.
-  - `worker.js`, `worker.js.map`: Compiled Cloudflare Worker code and its source map.
+  - `worker.js`: Compiled Cloudflare Worker code.
 
-### `public/`
+### `common/`
 
-- Contains static assets served directly or processed during the build.
-  - **index.html**: Main HTML entry point for the web UI.
-  - **js/**: Directory for client-side JavaScript modules.
-    - `api.js`: Handles communication with the backend API.
-    - `app.js`: Core client-side application logic, event listeners, and state management.
-    - `theme.js`: Manages theme switching (e.g., light/dark mode).
-    - `ui.js`: Functions for manipulating the DOM and updating UI components.
-    - `utils.js`: Client-side utility functions (e.g., URL parsing, data formatting).
-  - **manifest.json**: PWA manifest file.
-  - **styles.css**: Compiled CSS output from Tailwind (`src/styles/main.css`).
-  - **bundle.js**: Bundled output of the client-side JavaScript (`public/js/*`).
-
-### `scripts/`
-
-- Contains helper scripts for building, deploying, or other development tasks. (Contents need specific description if available).
+- Contains shared code (types, utilities) used by both client and server.
 
 ### `src/`
 
 - Contains the server-side source code for the Cloudflare Worker.
   - **api.ts**: Defines API endpoints and integrates services.
-  - **auth.js**: Server-side authentication logic (Consider converting to TypeScript: `src/utils/auth.ts` seems more appropriate).
   - **index.ts**: Cloudflare Worker entry point, routing requests.
   - **router.ts**: Simple HTTP request router.
   - **services/**: Core business logic.
     - `ai.ts`: AI-based event parsing service using Groq API.
     - `links.ts`: Service for managing event links in Cloudflare KV.
     - `parsers/**`: Custom parsers for specific websites (e.g., `instagram.ts`).
-  - **styles/**: Source CSS files.
-    - `main.css`: Main Tailwind CSS input file including custom styles and directives.
-  - **theme.js**: Potentially server-side theme logic, though usually handled client-side (`public/js/theme.js`).
   - **utils/**: Reusable server-side utility functions.
-    - `auth.ts`: TypeScript utilities for authentication/authorization.
+    - `auth-utils.ts`: TypeScript utilities for authentication/authorization.
     - `url-utils.ts`: Server-side URL normalization and manipulation.
 
 ### Additional Files
@@ -191,8 +168,6 @@ Happenings is an event management and parsing application. It leverages AI-power
    bun run dev
    ```
 
-   _(Note: Ensure the `dev` script in `package.json` correctly handles the new structure, potentially building to `dist/` and serving from there or using `public/` directly depending on the setup)_
-
 ### Deployment
 
 1. Log in to Cloudflare:
@@ -213,13 +188,11 @@ Happenings is an event management and parsing application. It leverages AI-power
    bun run deploy
    ```
 
-   _(Note: Ensure the `deploy` script builds correctly to `dist/` and `wrangler.toml` points to the correct build output directories/files)_
-
 ---
 
 ## Tech Stack
 
-**Frontend**: Vanilla JavaScript, Tailwind CSS, PWA (served from `public/` or built to `dist/client/`)
+**Frontend**: TypeScript, Tailwind CSS, PWA (from `client/` built to `dist/client/`)
 
 **Backend**: Cloudflare Workers (TypeScript, built to `dist/worker.js`), Bun
 
@@ -251,6 +224,8 @@ graph TD
 ---
 
 This documentation should provide new developers and maintainers with an extensive understanding of each component in the codebase, from client-side assets to server-side logic and AI-based event parsing.
+
+```
 
 ```
 

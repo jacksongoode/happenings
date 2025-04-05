@@ -323,7 +323,6 @@ function setupAuthDialog() {
 		return;
 	}
 
-	// --- Define resetAuthForm within the scope where elements are guaranteed ---
 	const resetAuthForm = () => {
 		authForm.reset(); // Valid on HTMLFormElement
 		authForm.dataset.mode = 'login';
@@ -335,7 +334,6 @@ function setupAuthDialog() {
 		if (emojiPickerContainer) emojiPickerContainer.classList.add('hidden');
 		hideAuthError(); // Assumes hideAuthError handles potential nulls internally
 	};
-	// --- End of resetAuthForm definition ---
 
 	// Initialize form mode
 	authForm.dataset.mode = 'login';
