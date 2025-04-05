@@ -11,7 +11,7 @@
 		"build": "bun run clean && bun run build:worker && bun run build:css && bun run build:js && bun run copy:client",
 		"build:worker": "bun build src/index.ts --outfile=dist/worker.js --target=node",
 		"build:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --minify",
-		"build:js": "bun build client/js/app.ts --bundle --outfile=dist/client/bundle.js --format=esm",
+		"build:js": "bun build client/js/app.ts --bundle --outfile=dist/client/bundle.js --format=esm --minify",
 		"copy:client": "mkdir -p dist/client && cp client/index.html dist/client/index.html && cp client/manifest.json dist/client/manifest.json",
 		"clean": "rm -rf dist",
 		"deploy": "bun run build && wrangler deploy",
