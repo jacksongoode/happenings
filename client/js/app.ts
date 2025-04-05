@@ -121,16 +121,16 @@ async function handleClearAll() {
 
 	try {
 		UI.toggleLoading(btn, true);
-		UI.showStatusMessage('Clearing all links...');
+		UI.showStatusMessage('Clearing all events...');
 		// API.clearAll doesn't take forceClear argument
 		const entriesResponse = await API.clearAll();
 		// Assuming API.clearAll() returns LinkEntry[] | null
 		const entries: LinkEntry[] = Array.isArray(entriesResponse) ? entriesResponse : [];
 		UI.updateList(entries);
-		UI.showStatusMessage('All links cleared');
+		UI.showStatusMessage('All events cleared');
 	} catch (error: any) {
 		// Type the error
-		UI.showError(error?.message || 'Failed to clear all links');
+		UI.showError(error?.message || 'Failed to clear all events');
 	} finally {
 		// btn is guaranteed to be non-null here if it passed the initial check
 		UI.toggleLoading(btn, false);
@@ -142,11 +142,11 @@ async function handleForceClear() {
 	const btn = document.getElementById('forceClearBtn') as HTMLButtonElement | null;
 	if (!btn) return;
 
-	if (!confirm('Are you absolutely sure you want to FORCE CLEAR all events? This is irreversible and will wipe the database.')) return;
+	if (!confirm('Wipe the database?')) return;
 
 	try {
 		UI.toggleLoading(btn, true);
-		UI.showStatusMessage('FORCE clearing all links...');
+		UI.showStatusMessage('Force clearing all events...');
 		// Need API.forceClear() - assumes it exists in API class based on backend
 		await API.forceClear(); // Assuming this returns void or some confirmation
 		UI.updateList([]); // Clear list locally after force clear
@@ -157,7 +157,7 @@ async function handleForceClear() {
 
 		UI.showStatusMessage('Database FORCE cleared');
 	} catch (error: any) {
-		UI.showError(error?.message || 'Failed to force clear links');
+		UI.showError(error?.message || 'Failed to force clear database');
 	} finally {
 		UI.toggleLoading(btn, false);
 	}

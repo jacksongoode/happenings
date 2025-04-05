@@ -87,13 +87,13 @@ const API = {
 	},
 
 	/**
-	 * Fetches all events
-	 * @returns {Promise<Array>} Array of events
+	 * Fetches all happenings
+	 * @returns {Promise<Array>} Array of happenings
 	 */
 	get: () =>
 		withRetries(async () => {
 			try {
-				return await API.request('events');
+				return await API.request('happenings');
 			} catch (error) {
 				console.error('Error fetching events:', error);
 				return [];
@@ -101,25 +101,25 @@ const API = {
 		}),
 
 	/**
-	 * Adds a new event
+	 * Adds a new happening
 	 * @param {string} url - The URL to add
-	 * @returns {Promise<Array>} Updated array of events
+	 * @returns {Promise<Array>} Updated array of happenings
 	 */
 	post: async (url) => {
-		return API.request('events', {
+		return API.request('happenings', {
 			method: 'POST',
 			body: JSON.stringify({ url }),
 		});
 	},
 
 	/**
-	 * Deletes an event
+	 * Deletes a happening
 	 * @param {string} url - The URL to delete
-	 * @returns {Promise<Array>} Updated array of events
+	 * @returns {Promise<Array>} Updated array of happenings
 	 */
 	delete: async (url) => {
 		try {
-			return await API.request('events', {
+			return await API.request('happenings', {
 				method: 'DELETE',
 				body: JSON.stringify({ url }),
 			});
@@ -130,23 +130,23 @@ const API = {
 	},
 
 	/**
-	 * Analyzes a URL for event details
+	 * Analyzes a URL for happening details
 	 * @param {string} url - The URL to analyze
-	 * @returns {Promise<Array>} Updated array of events with analysis
+	 * @returns {Promise<Array>} Updated array of happenings with analysis
 	 */
 	analyze: async (url) => {
-		return API.request('events/analyze', {
+		return API.request('happenings/analyze', {
 			method: 'POST',
 			body: JSON.stringify({ url }),
 		});
 	},
 
 	/**
-	 * Clears all events
+	 * Clears all happenings
 	 * @returns {Promise<Array>} Empty array
 	 */
 	clearAll: async () => {
-		return API.request('events/clear', {
+		return API.request('happenings/clear', {
 			method: 'POST',
 			// No body needed for this endpoint
 		});
@@ -157,19 +157,19 @@ const API = {
 	 * @returns {Promise<Object>} Reset confirmation
 	 */
 	forceClear: () =>
-		API.request('events/force-clear', {
+		API.request('happenings/force-clear', {
 			method: 'POST',
 		}),
 
 	/**
-	 * Updates an event's details
+	 * Updates a happening's details
 	 * @param {string} url - The URL to update
 	 * @param {Object} updates - The updates to apply
-	 * @returns {Promise<Array>} Updated array of events
+	 * @returns {Promise<Array>} Updated array of happenings
 	 */
 	update: async (url, updates) => {
 		try {
-			const response = await API.request('events', {
+			const response = await API.request('happenings', {
 				method: 'PATCH',
 				body: JSON.stringify({ url, updates }),
 			});

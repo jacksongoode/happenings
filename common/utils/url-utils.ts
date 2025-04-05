@@ -33,10 +33,18 @@ export const normalizeInstagramUrl = (url: string): string =>
 	}, url);
 
 /**
- * Normalize any event URL for consistent storage and comparison
+ * Normalize a URL for consistent storage and comparison.
+ * Tries various normalization strategies.
+ * @param {string} url - The URL string to normalize.
+ * @returns {string} The normalized URL.
  */
 export const normalizeEventUrl = (url: string): string =>
-	safeUrlOperation(() => normalizeUrl(normalizeInstagramUrl(url), URL_NORMALIZATION_OPTIONS), url);
+	safeUrlOperation(() => {
+		let normalized = url;
+		normalized = normalizeInstagramUrl(normalized);
+		normalized = normalizeUrl(normalized, URL_NORMALIZATION_OPTIONS);
+		return normalized;
+	}, url);
 
 /**
  * Check if a string is a valid URL

@@ -1,4 +1,4 @@
-// Define structure for event entries used across client and server
+// Define structure for happening entries used across client and server
 export type EntryDetails = {
 	title?: string;
 	date?: string; // Consider ISO 8601 format YYYY-MM-DD
