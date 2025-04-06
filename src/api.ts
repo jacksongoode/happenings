@@ -400,8 +400,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				return jsonResponse(createErrorResponse('Invalid URL format after decoding', null, 400));
 			}
 
-			console.log(`[Proxy] Fetching decoded URL: ${urlParam}`);
-
 			// Prepare headers, including a default User-Agent
 			const headers: HeadersInit = {
 				'User-Agent':
@@ -414,7 +412,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				// Ensure the origin is http or https before setting it as referer
 				if (proxiedOrigin.startsWith('http')) {
 					headers['Referer'] = proxiedOrigin + '/'; // Add trailing slash
-					console.log(`[Proxy] Setting Referer to: ${headers['Referer']}`);
 				}
 			} catch (e) {
 				console.warn(`[Proxy] Failed to parse origin from decoded URL: ${urlParam}`, e);

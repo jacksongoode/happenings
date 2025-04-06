@@ -12,83 +12,50 @@
  */
 
 import { createApiRouter } from './api';
-// Import the new verification function and ServerUser type
 import { verifySessionValue, type ServerUser } from './utils/auth-utils';
-// Remove the old import: import { getUserFromRequest } from './utils/auth';
-// Import your specific error type if you have one for router misses
-// import { NotFoundError } from './utils/errors';
 
-// Use the globally generated Env type if possible, or ensure this matches
 export interface Env {
 	HAPPENINGS: KVNamespace;
 	GROQ_API_KEY: string;
-	AI: Ai; // Assuming Ai type is available globally or via import
-	// Use the Fetcher type for the ASSETS binding
+	AI: Ai;
 	ASSETS: Fetcher;
+}
+
+// Helper function to extract user information from the request cookies
+function getUserFromRequest(request: Request): ServerUser {
+	const cookieHeader = request.headers.get('Cookie');
+	const cookies = cookieHeader ? Object.fromEntries(cookieHeader.split(';').map((c) => c.trim().split('='))) : {};
+	const sessionValue = cookies['happenings_session'];
+	const verifiedUser = verifySessionValue(sessionValue);
+
+	// Return the verified user or a default anonymous user object
+	return verifiedUser ? (verifiedUser as ServerUser) : { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
 }
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 		const url = new URL(request.url);
-		// Remove extra logging
-		// console.log(`[Worker] Fetch handler called for: ${request.method} ${url.pathname}`);
+		const user = getUserFromRequest(request);
 
-		// User Authentication
-		let user: ServerUser; // Use ServerUser type
+		try {
+			// Handle API routes
+			if (url.pathname.startsWith('/api/')) {
+				const apiRouter = createApiRouter(env, user);
+				const response = await apiRouter.handle(request, env, user);
 
-		// 1. Get cookie header
-		const cookieHeader = request.headers.get('Cookie');
-		// console.log(`[Worker] Received Cookie header: ${cookieHeader || 'None'}`);
-
-		// 2. Parse cookies
-		const cookies = cookieHeader ? Object.fromEntries(cookieHeader.split(';').map((c) => c.trim().split('='))) : {};
-		// 3. Get specific session cookie value
-		const sessionValue = cookies['happenings_session'];
-		// console.log(`[Worker] Extracted sessionValue: ${sessionValue || 'Not Found'}`);
-
-		// 4. Verify the simple session value
-		const verifiedUser = verifySessionValue(sessionValue);
-		// console.log(`[Worker] Verified user from session: ${JSON.stringify(verifiedUser) || 'null'}`);
-
-		if (verifiedUser) {
-			// Basic verification passed, treat as logged in
-			user = verifiedUser as ServerUser;
-		} else {
-			// If verification fails or no cookie, set anonymous user
-			user = { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
-		}
-		// console.log(`[Worker] Effective user for request: ${JSON.stringify(user)}`);
-		// End User Authentication
-
-		const apiRouter = createApiRouter(env, user);
-
-		// API Route Handling
-		if (url.pathname.startsWith('/api/')) {
-			try {
-				// Pass the request, env, and determined user to the router's handle method
-				const response = await apiRouter.handle(request, env, user); // Pass user here
-
-				// Handle cases where the router doesn't find a matching route
+				// If the router didn't handle the route, return 404
 				if (response === null) {
-					// console.log(`[Worker] API route not found by router: ${url.pathname}`);
 					return new Response('API endpoint not found.', { status: 404 });
 				}
-
-				return response; // Return the response from the matched API route
-			} catch (err: any) {
-				// Log unexpected errors from the API router
-				console.error(`[Worker] API Error: ${err instanceof Error ? err.stack : String(err)}`);
-				return new Response('Internal Server Error', { status: 500 });
+				return response; // Return the API response
 			}
-		}
 
-		// Static Asset Handling
-		try {
-			// console.log(`[Worker] Attempting to serve static asset for: ${url.pathname}`);
+			// Fallback to serving static assets for non-API routes
 			return await env.ASSETS.fetch(request);
-		} catch (e) {
-			console.error(`[Worker] Error fetching static asset: ${e}`);
-			return new Response('Internal Server Error fetching asset', { status: 500 });
+		} catch (err: any) {
+			// Log any errors that occur during API handling or asset fetching
+			console.error(`[Worker] Fetch Error: ${err instanceof Error ? err.stack : String(err)}`);
+			return new Response('Internal Server Error', { status: 500 });
 		}
 	},
 } satisfies ExportedHandler<Env>;
