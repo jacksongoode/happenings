@@ -1,8 +1,8 @@
 // Define structure for happening entries used across client and server
 export type EntryDetails = {
 	title?: string;
-	date?: string; // Consider ISO 8601 format YYYY-MM-DD
-	time?: string;
+	date?: string; // Display date (e.g., "Fri, Jul 19, 2024" or range)
+	time?: string; // Display time (e.g., "7:00 PM" or range)
 	location?: string;
 	description?: string;
 	price?: string;
@@ -11,6 +11,13 @@ export type EntryDetails = {
 	image?: string;
 	mapLink?: string; // Added for Google Maps link
 	sortDateTime?: string; // ISO 8601 format for reliable sorting
+
+	// Add specific, parseable date/time fields
+	startDate?: string; // YYYY-MM-DD
+	endDate?: string; // YYYY-MM-DD (only if range)
+	startTime?: string; // HH:mm A (e.g., "07:30 PM") or HH:mm (24hr)
+	endTime?: string; // HH:mm A or HH:mm (only if range or specific duration)
+
 	hashtags?: string[]; // Added for Instagram parser
 	mentions?: string[]; // Added for Instagram parser
 	user?: { username?: string }; // Added for Instagram parser
@@ -29,4 +36,4 @@ export type User = {
 	id: string; // e.g., username or a UUID
 	username: string;
 	isAuthenticated: boolean;
-}; 
+};

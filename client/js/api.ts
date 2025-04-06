@@ -308,6 +308,27 @@ const API = {
 	clearUserCache: () => {
 		userCache = null;
 	},
+
+	/**
+	 * Gets the unique calendar subscription URL for the current user
+	 * @returns {Promise<string>} The calendar URL
+	 */
+	getCalendarUrl: async () => {
+		// This endpoint requires authentication, which is handled by the cookie
+		const result = await API.request('me/calendar-url');
+		return result.calendarUrl; // Assuming API returns { calendarUrl: '...' }
+	},
+
+	/**
+	 * Regenerates the calendar subscription token and returns the new URL
+	 * @returns {Promise<string>} The new calendar URL
+	 */
+	regenerateCalendarToken: async () => {
+		const result = await API.request('me/regenerate-calendar-token', {
+			method: 'POST',
+		});
+		return result.calendarUrl;
+	},
 };
 
 export { API };
