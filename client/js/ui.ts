@@ -662,12 +662,14 @@ const UI = {
 	// Extracted logic for toggling item expansion to be reusable
 	toggleItemExpansion(listItem: HTMLElement) {
 		const targetDetails = listItem.querySelector('.expandedDetails');
-		if (!targetDetails) return;
+		const iframe = document.getElementById('eventPreviewFrame') as HTMLIFrameElement | null;
+		const body = document.body;
+		if (!targetDetails || !iframe || !body) return;
 
 		const isCurrentlyVisible = !targetDetails.classList.contains('hidden');
 		const expandTarget = !isCurrentlyVisible; // True if we are about to expand this item
 
-		// First, collapse all *other* items
+		// First, collapse all *other* items and hide iframe if another item was open
 		document.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]').forEach((expandedLi) => {
 			if (expandedLi !== listItem) {
 				const details = expandedLi.querySelector('.expandedDetails');
@@ -678,6 +680,11 @@ const UI = {
 						this.restoreFields(expandedLi as HTMLElement); // Cast needed as querySelectorAll returns Element
 					}
 				}
+				// Hide iframe if collapsing another item
+				iframe.classList.add('hidden');
+				iframe.removeAttribute('src');
+				// Remove body class if collapsing another item while one is open
+				body.classList.remove('iframe-visible');
 			}
 		});
 
@@ -686,6 +693,14 @@ const UI = {
 			// Expand the target one
 			targetDetails.classList.remove('hidden');
 			listItem.setAttribute('aria-expanded', 'true'); // Update ARIA state
+
+			// Update and show iframe
+			const url = listItem.dataset.url ? decodeURIComponent(listItem.dataset.url) : '';
+			if (url) {
+				iframe.src = `/api/proxy-page?url=${encodeURIComponent(url)}`;
+				iframe.classList.remove('hidden'); // Make iframe visible
+				body.classList.add('iframe-visible'); // Add class to body to trigger layout shift
+			}
 		} else {
 			// Collapse the target one (if it was already open)
 			if (listItem.classList.contains('editing')) {
@@ -693,6 +708,11 @@ const UI = {
 			}
 			targetDetails.classList.add('hidden');
 			listItem.setAttribute('aria-expanded', 'false'); // Update ARIA state
+
+			// Hide iframe
+			iframe.classList.add('hidden');
+			iframe.removeAttribute('src');
+			body.classList.remove('iframe-visible'); // Remove class from body
 		}
 	},
 

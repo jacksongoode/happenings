@@ -32,9 +32,16 @@
 			})();
 		</script>
 		<style>
+			/* Define iframe width and gap */
+			:root {
+				--iframe-width: 420px; /* Wider width */
+				--iframe-gap: 1.5rem; /* 24px */
+			}
+
 			/* Hide auth-required elements by default */
 			.unauthenticated .auth-required {
 				display: none !important;
+				transform: none; /* Reset transform */
 			}
 
 			/* Message for unauthenticated users */
@@ -47,13 +54,30 @@
 			.unauthenticated .auth-message {
 				display: block;
 			}
+
+			/* Layout shift when iframe is visible */
+			body.iframe-visible main {
+				/* Shift main content left by half the iframe width + half the gap */
+				transform: translateX(calc(-0.5 * (var(--iframe-width) + var(--iframe-gap))));
+				transition: transform 0.3s ease-in-out;
+			}
+
+			/* Ensure main content returns smoothly */
+			body main {
+				transition: transform 0.3s ease-in-out;
+			}
+
+			#eventPreviewFrame {
+				transition: opacity 0.3s ease-in-out;
+			}
+
+			body.iframe-visible #eventPreviewFrame {
+				opacity: 1;
+			}
 		</style>
 		<link href="/styles.css" rel="stylesheet" />
 		<link rel="manifest" href="/manifest.json" />
-		<link
-			rel="icon"
-			href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>"
-		/>
+		<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>" />
 
 		<!-- Import map for module resolution -->
 		<script type="importmap">
@@ -159,6 +183,14 @@
 			aria-hidden="true"
 			class="opacity-0 transition-all duration-200 backdrop-filter backdrop-blur-sm bg-black/90 dark:bg-white/90 text-white dark:text-black px-4 py-2 rounded-full text-sm max-w-[90%] pointer-events-none"
 		></div>
+
+		<!-- Iframe for event preview -->
+		<iframe
+			id="eventPreviewFrame"
+			class="hidden fixed top-1/2 right-[var(--iframe-gap)] w-[var(--iframe-width)] h-[85vh] border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-xl rounded-lg z-40 opacity-0 transform -translate-y-1/2"
+			sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+			title="Event Page Preview"
+		></iframe>
 
 		<dialog class="image-dialog" aria-label="Image preview">
 			<img src="" alt="Event preview" />

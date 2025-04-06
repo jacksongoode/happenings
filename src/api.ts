@@ -303,6 +303,150 @@ export function createApiRouter(env: Env, user?: ServerUser): Router {
 		}
 	});
 
+	// GET /api/proxy-page - Proxy HTML content for iframe
+	router.add('GET', '/api/proxy-page', async (request) => {
+		const rawUrl = new URL(request.url).searchParams.get('url');
+		if (!rawUrl) {
+			return jsonResponse(createErrorResponse('Missing URL', null, 400));
+		}
+
+		// Helper to create absolute URLs, returning null on error
+		const makeAbsoluteUrl = (path: string | null, base: string): string | null => {
+			if (!path) return null;
+			try {
+				// Avoid trying to absolutize javascript: or fragment links
+				if (path.startsWith('javascript:') || path.startsWith('#')) {
+					return path;
+				}
+				return new URL(path, base).toString();
+			} catch (e) {
+				console.error(`Error creating absolute URL for path "${path}" with base "${base}"`);
+				return null; // Return null if URL creation fails
+			}
+		};
+
+		const urlParam = decodeHTML(rawUrl);
+		try {
+			const targetResp = await fetch(urlParam, {
+				headers: {
+					'User-Agent':
+						'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+					// Add any other headers that might be necessary, like Accept
+					Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+				},
+			});
+
+			if (!targetResp.ok) {
+				return new Response(`Failed to fetch page: ${targetResp.statusText}`, { status: targetResp.status });
+			}
+
+			// Use HTMLRewriter to modify paths
+			const rewriter = new HTMLRewriter()
+				.on('link[rel="stylesheet"]', {
+					element(element: Element) {
+						const href = element.getAttribute('href');
+						const absoluteUrl = makeAbsoluteUrl(href, urlParam);
+						if (absoluteUrl) {
+							element.setAttribute('href', absoluteUrl);
+						}
+					},
+				})
+				.on('script', {
+					element(element: Element) {
+						const src = element.getAttribute('src');
+						// Always remove integrity attributes to prevent SRI failures during proxying
+						element.removeAttribute('integrity');
+
+						if (src) {
+							// Remove known problematic/non-essential 3rd-party scripts
+							if (src.includes('js-agent.newrelic.com')) {
+								element.remove();
+								return; // Skip further processing for this removed element
+							}
+
+							// Create an absolute URL based on the original page URL
+							const absoluteUrl = makeAbsoluteUrl(src, urlParam);
+							if (absoluteUrl) {
+								element.setAttribute('src', absoluteUrl);
+							}
+						}
+					},
+				})
+				.on('a', {
+					element(element: Element) {
+						const href = element.getAttribute('href');
+						if (href) {
+							try {
+								// Avoid rewriting javascript: or # links
+								if (!href.startsWith('javascript:') && !href.startsWith('#')) {
+									const absoluteUrl = new URL(href, urlParam).toString();
+									element.setAttribute('href', absoluteUrl);
+								}
+							} catch (e) {
+								console.error(`Invalid anchor URL ${href} on ${urlParam}`);
+							}
+						}
+						const absoluteUrl = makeAbsoluteUrl(element.getAttribute('href'), urlParam);
+						if (absoluteUrl) {
+							element.setAttribute('href', absoluteUrl);
+						}
+					},
+				})
+				.on('img', {
+					element(element: Element) {
+						const src = element.getAttribute('src');
+						if (src) {
+							const absoluteUrl = makeAbsoluteUrl(src, urlParam);
+							if (absoluteUrl) {
+								element.setAttribute('src', absoluteUrl);
+							}
+						}
+					},
+				})
+				.on('form', {
+					element(element: Element) {
+						const action = element.getAttribute('action');
+						if (action) {
+							const absoluteUrl = makeAbsoluteUrl(action, urlParam);
+							if (absoluteUrl) {
+								element.setAttribute('action', absoluteUrl);
+							}
+						}
+					},
+				});
+
+			// Create new headers, filtering out problematic ones
+			const headers = new Headers();
+			targetResp.headers.forEach((value, key) => {
+				const lowerKey = key.toLowerCase();
+				if (lowerKey !== 'x-frame-options' && lowerKey !== 'content-security-policy' && lowerKey !== 'content-security-policy-report-only') {
+					headers.set(key, value);
+				}
+			});
+
+			// Ensure content type is set correctly
+			if (!headers.has('Content-Type')) {
+				headers.set('Content-Type', 'text/html; charset=utf-8');
+			}
+
+			// Transform the response body using the rewriter
+			const transformedResponse = rewriter.transform(targetResp);
+
+			// Add CORS headers
+			headers.set('Access-Control-Allow-Origin', '*');
+
+			// Return the transformed response with modified headers
+			return new Response(transformedResponse.body, {
+				status: targetResp.status,
+				statusText: targetResp.statusText,
+				headers: headers,
+			});
+		} catch (error) {
+			console.error('Page Proxy error:', error);
+			return new Response('Proxy error', { status: 500 });
+		}
+	});
+
 	// Auth endpoints
 
 	// POST /api/register - Register a new user
