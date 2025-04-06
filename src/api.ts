@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import ical from 'ical-generator';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
+import { decodeHTML } from 'entities';
 dayjs.extend(customParseFormat);
 
 // Define the expected request body types
@@ -345,28 +346,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		false,
 	); // Mark as NOT requiring auth
 
-	// POST /api/test/decode - Test Unicode decoding
-	router.add('POST', '/api/test/decode', async (request) => {
-		try {
-			const body = (await request.json()) as { text?: string };
-			if (!body.text) {
-				return jsonResponse(createErrorResponse('Missing text field', null, 400));
-			}
-
-			const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
-			const decoded = ai.testDecodeText(body.text);
-
-			return jsonResponse(
-				createSuccessResponse({
-					original: body.text,
-					decoded: decoded,
-				}),
-			);
-		} catch (error) {
-			return jsonResponse(createErrorResponse('Failed to decode text', error));
-		}
-	});
-
 	// PATCH /api/happenings (Requires Auth)
 	router.add(
 		'PATCH',
@@ -407,35 +386,45 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		'/api/proxy',
 		async (request) => {
 			const url = new URL(request.url);
-			const urlParam = url.searchParams.get('url');
-			if (!urlParam || !isValidUrl(urlParam)) {
-				return createResponse('Missing or invalid URL parameter', 400, 'text/plain');
+			const rawUrlParam = url.searchParams.get('url'); // Get raw param
+			if (!rawUrlParam) {
+				// Use createResponse for consistency if needed, or keep jsonResponse
+				return jsonResponse(createErrorResponse('Missing URL parameter', null, 400));
 			}
 
-			// Dynamically determine the Referer based on the proxied URL's origin
-			let referer = '';
+			// Decode HTML entities from the raw URL parameter
+			const urlParam = decodeHTML(rawUrlParam);
+
+			// Validate the decoded URL
+			if (!isValidUrl(urlParam)) {
+				return jsonResponse(createErrorResponse('Invalid URL format after decoding', null, 400));
+			}
+
+			console.log(`[Proxy] Fetching decoded URL: ${urlParam}`);
+
+			// Prepare headers, including a default User-Agent
+			const headers: HeadersInit = {
+				'User-Agent':
+					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+			};
+
+			// Dynamically set Referer based on the decoded URL's origin
 			try {
 				const proxiedOrigin = new URL(urlParam).origin;
 				// Ensure the origin is http or https before setting it as referer
 				if (proxiedOrigin.startsWith('http')) {
-					referer = proxiedOrigin + '/'; // Add trailing slash, common practice
+					headers['Referer'] = proxiedOrigin + '/'; // Add trailing slash
+					console.log(`[Proxy] Setting Referer to: ${headers['Referer']}`);
 				}
 			} catch (e) {
-				console.warn(`[Proxy] Failed to parse origin from proxied URL: ${urlParam}`, e);
+				console.warn(`[Proxy] Failed to parse origin from decoded URL: ${urlParam}`, e);
 				// Fallback: Don't send a Referer header if parsing fails
 			}
 
-			console.log(`[Proxy] Fetching: ${urlParam}, Referer: ${referer || 'None'}`);
-
 			// Fetch the image from the external URL
 			const imageResp = await fetch(urlParam, {
-				headers: {
-					// Use a standard browser User-Agent
-					'User-Agent':
-						'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-					// Only include Referer if we successfully determined it
-					...(referer && { Referer: referer }),
-				},
+				// No referrerPolicy needed
+				headers: headers, // Use the conditionally constructed headers
 			});
 
 			// For binary responses like images, we'll return a direct Response instead of using jsonResponse
