@@ -40,7 +40,6 @@ function isInPast(dateStr: string | undefined): boolean {
 
 const UI = {
 	_statusTimeout: null as NodeJS.Timeout | null,
-	_activeEditor: null as { element: HTMLElement; originalText: string } | null,
 
 	renderEventCard(entry: LinkEntry, isPast = false): HTMLElement {
 		const url = entry.url;
@@ -54,18 +53,19 @@ const UI = {
 		const isPastEvent = !isLoading && isPast;
 
 		const li = document.createElement('li');
-		li.className = `bg-neutral-200/20 dark:bg-neutral-800/20 border border-neutral-300/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors ${
-			isPastEvent ? 'past-event' : ''
-		}`;
+		li.className = `event-card ${isPastEvent ? 'past-event' : ''}`;
 		li.dataset.url = encodeURIComponent(url);
+		li.tabIndex = 0; // Make the list item focusable
+		li.setAttribute('role', 'button'); // Add role="button"
+		li.setAttribute('aria-expanded', 'false'); // Initial state
 
 		// Store image URL in data attribute for easy access by event delegation
 		if (details?.image) {
 			li.dataset.imageUrl = details.image;
 		}
 
-		// Define placeholder class for consistency
-		const placeholderClass = 'bg-neutral-200 dark:bg-neutral-700 rounded-sm animate-pulse';
+		// Use the new .loading-placeholder component class
+		const placeholderClass = 'loading-placeholder';
 
 		li.innerHTML = `
 			<div class="flex justify-between items-center p-4 cursor-pointer">
@@ -99,7 +99,7 @@ const UI = {
 						details.image && !isLoading
 							? `
 					<button
-						class="preview-btn p-1.5 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-sm transition-colors cursor-pointer"
+						class="preview-btn icon-button"
 						style="cursor:pointer;"
 						aria-label="Preview image"
 					>
@@ -111,7 +111,7 @@ const UI = {
 						!isLoading
 							? `
 					<button
-						class="delete-btn p-1.5 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-sm transition-colors cursor-pointer"
+						class="delete-btn icon-button"
 						style="cursor:pointer;"
 						aria-label="Delete event"
 					>
@@ -129,8 +129,8 @@ const UI = {
 						${
 							details.date
 								? `
-							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
-								<span class="text-gray-500 dark:text-gray-400">Date</span>
+							<div class="details-grid">
+								<span class="details-label">Date</span>
 								<span class="editable" data-field="date">${details.date}</span>
 							</div>
 						`
@@ -139,8 +139,8 @@ const UI = {
 						${
 							details.time
 								? `
-							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
-								<span class="text-gray-500 dark:text-gray-400">Time</span>
+							<div class="details-grid">
+								<span class="details-label">Time</span>
 								<span class="editable" data-field="time">${details.time}</span>
 							</div>
 						`
@@ -149,8 +149,8 @@ const UI = {
 						${
 							details.location
 								? `
-							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
-								<span class="text-gray-500 dark:text-gray-400">Location</span>
+							<div class="details-grid">
+								<span class="details-label">Location</span>
 								${
 									details.mapLink
 										? `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${details.location}</a>`
@@ -163,8 +163,8 @@ const UI = {
 						${
 							details.price
 								? `
-							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
-								<span class="text-gray-500 dark:text-gray-400">Price</span>
+							<div class="details-grid">
+								<span class="details-label">Price</span>
 								<span class="editable" data-field="price">${details.price}</span>
 							</div>
 						`
@@ -173,8 +173,8 @@ const UI = {
 						${
 							details.organizer
 								? `
-							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
-								<span class="text-gray-500 dark:text-gray-400">Organizer</span>
+							<div class="details-grid">
+								<span class="details-label">Organizer</span>
 								<span class="editable" data-field="organizer">${details.organizer}</span>
 							</div>
 						`
@@ -183,15 +183,15 @@ const UI = {
 						${
 							details.description
 								? `
-							<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
-								<span class="text-gray-500 dark:text-gray-400">Details</span>
+							<div class="details-grid">
+								<span class="details-label">Details</span>
 								<span class="editable" data-field="description">${details.description}</span>
 							</div>
 						`
 								: ''
 						}
-						<div class="grid grid-cols-[80px_1fr] gap-4 text-sm">
-							<span class="text-gray-500 dark:text-gray-400">Site</span>
+						<div class="details-grid">
+							<span class="details-label">Site</span>
 							<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
 						</div>
 						<div class="flex justify-end">
@@ -351,6 +351,9 @@ const UI = {
 		// Create header with count and actions
 		const header = document.createElement('div');
 		header.className = 'past-events-header';
+		header.tabIndex = 0; // Make header focusable
+		header.setAttribute('role', 'button'); // Indicate it acts like a button
+		header.setAttribute('aria-expanded', 'false'); // Initial state is collapsed
 		header.innerHTML = `
 			<span>Past Events (${pastEvents.length})</span>
 			<div class="past-events-actions">
@@ -392,10 +395,11 @@ const UI = {
 	 */
 	setupPastEventsSectionHandlers(header: HTMLElement, container: HTMLElement, pastEvents: LinkEntry[]) {
 		const toggleSection = () => {
-			container.classList.toggle('collapsed');
+			const isCollapsed = container.classList.toggle('collapsed');
+			header.setAttribute('aria-expanded', String(!isCollapsed));
 			const indicator = header.querySelector('.past-events-indicator') as HTMLElement | null;
 			if (indicator) {
-				indicator.textContent = container.classList.contains('collapsed') ? '→' : '↓';
+				indicator.textContent = isCollapsed ? '→' : '↓';
 			}
 		};
 
@@ -409,6 +413,14 @@ const UI = {
 		header.addEventListener('click', (e) => {
 			const target = e.target as HTMLElement;
 			if (!target.closest('.clear-past-btn') && !target.closest('.past-events-indicator')) {
+				toggleSection();
+			}
+		});
+
+		// Add keydown handler for Enter/Space on the header itself
+		header.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault(); // Prevent default space scroll / button click
 				toggleSection();
 			}
 		});
@@ -440,32 +452,6 @@ const UI = {
 		});
 	},
 
-	handleItemClick(event, url) {
-		const listItem = document.querySelector(`[data-url="${url}"]`);
-		if (!listItem) return;
-
-		const detailsElement = listItem.querySelector('.expandedDetails');
-		if (!detailsElement) return;
-
-		// Prevent click from triggering if clicking delete button
-		if (event.target.closest('.buttonGroup')) return;
-
-		const wasVisible = detailsElement.classList.contains('visible');
-
-		// If we're collapsing the card and it's in edit mode, cancel the edits
-		if (wasVisible && listItem.classList.contains('editing')) {
-			this.restoreFields(listItem);
-		}
-
-		// Hide all other details first
-		document.querySelectorAll('.expandedDetails.visible').forEach((el) => {
-			if (el !== detailsElement) el.classList.remove('visible');
-		});
-
-		// Toggle this one
-		detailsElement.classList.toggle('visible', !wasVisible);
-	},
-
 	showStatusMessage(message, isError = false) {
 		const statusBar = document.getElementById('statusBar');
 		if (!statusBar) return;
@@ -483,10 +469,6 @@ const UI = {
 
 	showError(message) {
 		this.showStatusMessage(message, true);
-	},
-
-	toggleLoading(element, isLoading) {
-		element.classList.toggle('loading', isLoading);
 	},
 
 	clearInput() {
@@ -507,39 +489,15 @@ const UI = {
 		}
 	},
 
-	toggleDate(event: MouseEvent) {
-		const target = event.target as HTMLElement;
-		const divider = target.closest('.day-divider');
-		if (!divider) return;
-
-		const container = divider.parentElement?.querySelector('.events-container');
-		if (!container) return;
-		const isCollapsed = container.classList.toggle('collapsed');
-		const eventCount = divider.querySelector('.event-count') as HTMLElement | null;
-
-		// Only show count when collapsed
-		if (eventCount) {
-			eventCount.style.display = isCollapsed ? 'inline' : 'none';
-		}
-	},
-
-	clearActiveEditor() {
-		if (this._activeEditor) {
-			const { element, originalText } = this._activeEditor;
-			if (element) {
-				element.innerHTML = originalText;
-				element.classList.remove('editing');
-			}
-			this._activeEditor = null;
-		}
-	},
-
 	// Simplified event delegation implementation
 	initEventDelegation() {
+		const listElement = document.getElementById('linkList');
+		if (!listElement) return;
+
 		// Single event listener for all list interactions
-		document.getElementById('linkList')?.addEventListener('click', (e) => {
+		listElement.addEventListener('click', (e) => {
 			const target = e.target as HTMLElement;
-			const listItem = target.closest('li[data-url]') as HTMLElement | null;
+			const listItem = target.closest('li[data-url][tabindex="0"]') as HTMLElement | null; // Ensure it's our focusable li
 			if (!listItem) return;
 
 			const url = listItem.dataset.url ? decodeURIComponent(listItem.dataset.url) : '';
@@ -681,18 +639,61 @@ const UI = {
 				return;
 			}
 
-			// Toggle details when clicking on the card header (except buttons)
+			// Toggle details when clicking on the card header (except buttons, input, textarea, a, .expandedDetails)
+			// This click listener handles mouse clicks
 			if (!target.closest('button, input, textarea, a, .expandedDetails')) {
-				const details = listItem.querySelector('.expandedDetails');
-				if (details) {
-					// Check if we're collapsing the card while in edit mode
-					if (!details.classList.contains('hidden') && listItem.classList.contains('editing')) {
-						this.restoreFields(listItem);
-					}
-					details.classList.toggle('hidden');
+				this.toggleItemExpansion(listItem);
+			}
+		});
+
+		// Add keydown listener for keyboard interaction (Enter/Space to toggle)
+		listElement.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				const target = e.target as HTMLElement;
+				// Check if the event target is one of our focusable list items
+				if (target.matches('li[data-url][tabindex="0"]')) {
+					e.preventDefault(); // Prevent default space bar scroll
+					this.toggleItemExpansion(target);
 				}
 			}
 		});
+	},
+
+	// Extracted logic for toggling item expansion to be reusable
+	toggleItemExpansion(listItem: HTMLElement) {
+		const targetDetails = listItem.querySelector('.expandedDetails');
+		if (!targetDetails) return;
+
+		const isCurrentlyVisible = !targetDetails.classList.contains('hidden');
+		const expandTarget = !isCurrentlyVisible; // True if we are about to expand this item
+
+		// First, collapse all *other* items
+		document.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]').forEach((expandedLi) => {
+			if (expandedLi !== listItem) {
+				const details = expandedLi.querySelector('.expandedDetails');
+				if (details) {
+					details.classList.add('hidden');
+					expandedLi.setAttribute('aria-expanded', 'false'); // Update ARIA state
+					if (expandedLi.classList.contains('editing')) {
+						this.restoreFields(expandedLi as HTMLElement); // Cast needed as querySelectorAll returns Element
+					}
+				}
+			}
+		});
+
+		// Now, handle the target item
+		if (expandTarget) {
+			// Expand the target one
+			targetDetails.classList.remove('hidden');
+			listItem.setAttribute('aria-expanded', 'true'); // Update ARIA state
+		} else {
+			// Collapse the target one (if it was already open)
+			if (listItem.classList.contains('editing')) {
+				this.restoreFields(listItem);
+			}
+			targetDetails.classList.add('hidden');
+			listItem.setAttribute('aria-expanded', 'false'); // Update ARIA state
+		}
 	},
 
 	// Simple helper to restore original fields
@@ -779,7 +780,6 @@ const UI = {
 			});
 		}
 
-		section.querySelector('.flex.items-center.my-6')?.addEventListener('click', (e) => this.toggleDate(e as MouseEvent));
 		return section;
 	},
 };

@@ -30,30 +30,43 @@
 }
 
 @layer components {
-	/* Emoji picker styles */
-	emoji-picker {
-		--category-emoji-size: 1rem;
-		--num-columns: 6;
-		width: 100%;
-		max-height: 300px;
+	/* --- General UI & utility --- */
+	.loading-placeholder {
+		@apply bg-neutral-200 dark:bg-neutral-700 rounded-sm animate-pulse;
 	}
 
-	/* Hidden emoji picker for preloading */
-	#preloaded-emoji-picker {
-		position: absolute;
-		visibility: hidden;
-		opacity: 0;
-		height: 0;
-		width: 0;
-		overflow: hidden;
+	.icon-button {
+		@apply p-1.5 text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 rounded-sm transition-colors cursor-pointer focus:outline-none focus:text-neutral-700 dark:focus:text-neutral-200 focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
 	}
 
-	/* Dialog with emoji picker needs to handle overflow properly */
-	#authDialog {
-		overflow: visible;
+	.text-link-button {
+		@apply text-sm text-neutral-500 px-4 py-2 rounded transition-colors hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 hover:underline focus:outline-none focus:underline focus:text-neutral-700 dark:focus:text-neutral-200 focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
 	}
 
-	/* Past events styling */
+	/* --- Header --- */
+	.header-icon-button {
+		@apply p-2 w-10 rounded-lg transition-colors opacity-80 hover:opacity-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+	}
+
+	/* --- Forms --- */
+	.form-adjacent-button {
+		@apply px-3 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+	}
+
+	/* --- Event cards & details --- */
+	.event-card {
+		@apply bg-neutral-200/20 dark:bg-neutral-800/20 border border-neutral-300/30 dark:border-neutral-700/30 rounded-md overflow-hidden transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:bg-black/[0.03] dark:focus:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+	}
+
+	.details-grid {
+		@apply grid grid-cols-[80px_1fr] gap-4 text-sm;
+	}
+
+	.details-label {
+		@apply text-gray-500 dark:text-gray-400;
+	}
+
+	/* --- Past events --- */
 	.past-event {
 		@apply opacity-50 grayscale transition-all duration-300;
 	}
@@ -127,7 +140,7 @@
 		@apply opacity-100 bg-black/[0.05] dark:bg-white/[0.05];
 	}
 
-	/* Base dialog styling */
+	/* --- Dialogs (base) --- */
 	dialog {
 		/* Positioning */
 		position: fixed;
@@ -198,7 +211,7 @@
 		@apply text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200;
 	}
 
-	/* Image dialog */
+	/* --- Image dialog --- */
 	.image-dialog {
 		@apply grid place-items-center;
 		width: clamp(280px, 95vw, 900px);
@@ -249,7 +262,7 @@
 		}
 	}
 
-	/* Dialog variants */
+	/* --- Info dialog --- */
 	#infoDialog div {
 		@apply mt-4 flex flex-col gap-4 text-sm text-neutral-600 dark:text-neutral-400;
 	}
@@ -258,7 +271,13 @@
 		@apply mt-6 w-full text-center text-sm py-2 px-4 rounded-lg bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600 transition-colors;
 	}
 
-	/* Auth tabs */
+	/* --- Auth dialog & emoji picker --- */
+	/* Specific dialog overrides */
+	#authDialog {
+		overflow: visible; /* Needed for emoji picker dropdown */
+	}
+
+	/* Auth tabs (if applicable, seemed unused currently) */
 	#authTabs button {
 		@apply transition-colors py-2 px-4 border-b-2 border-transparent;
 
@@ -271,12 +290,30 @@
 		}
 	}
 
-	/* Edit mode styling */
+	/* Emoji picker element styles */
+	emoji-picker {
+		--category-emoji-size: 1rem;
+		--num-columns: 6;
+		width: 100%;
+		max-height: 300px;
+	}
+
+	/* Hidden emoji picker for preloading */
+	#preloaded-emoji-picker {
+		position: absolute;
+		visibility: hidden;
+		opacity: 0;
+		height: 0;
+		width: 0;
+		overflow: hidden;
+	}
+
+	/* --- Edit mode --- */
 	.edit-mode-btn {
-		@apply text-sm px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded-sm transition-colors;
+		@apply text-sm px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded-sm transition-colors focus:outline-none focus:bg-neutral-200 dark:focus:bg-neutral-600 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
 	}
 	.cancel-edit {
-		@apply text-sm px-3 py-1.5 bg-neutral-100/30 dark:bg-neutral-800/30 rounded-sm ml-2;
+		@apply text-sm px-3 py-1.5 bg-neutral-100/30 dark:bg-neutral-800/30 rounded-sm ml-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600;
 	}
 	.edit-input {
 		@apply bg-transparent w-full resize-none border-0 p-0 focus:ring-0;
