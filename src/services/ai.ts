@@ -18,21 +18,21 @@ dayjs.extend(timezone);
 dayjs.extend(isToday);
 dayjs.extend(isBetween);
 
-export interface DateInfo {
-	type: 'single' | 'range' | 'series';
-	start: string;
-	end?: string;
-	dates?: string[];
-}
-
-export interface TimeInfo {
-	type: 'single' | 'range' | 'multiple';
-	start: string;
-	end?: string;
-	times?: string[];
-}
-
 export class EventParserService {
+	// Add formats as a static readonly member
+	private static readonly TIME_PARSE_FORMATS = [
+		'h:mm A Z',
+		'hh:mm A Z',
+		'h A Z',
+		'H:mm Z',
+		'HH:mm Z',
+		'h:mm A',
+		'hh:mm A',
+		'h A',
+		'H:mm',
+		'HH:mm',
+	];
+
 	constructor(
 		private apiKey: string,
 		private kv: KVNamespace,
@@ -40,133 +40,6 @@ export class EventParserService {
 		if (!this.apiKey) {
 			console.error('Missing GROQ API key');
 		}
-	}
-
-	/**
-	 * Parse time information into a standardized format
-	 * @param timeInfo - Time information as TimeInfo object or string
-	 * @returns Formatted time string
-	 */
-	private parseTime(timeInfo: TimeInfo | string | object): string {
-		// If there's no time info at all, return a simple message
-		if (!timeInfo) return 'No specific time';
-
-		// Handle string format directly
-		if (typeof timeInfo === 'string') {
-			return this.formatTimeString(timeInfo);
-		}
-
-		// Handle structured time format (checking for expected properties)
-		if (typeof timeInfo === 'object' && timeInfo !== null) {
-			// Check if it conforms to TimeInfo structure before accessing type
-			if ('type' in timeInfo && typeof timeInfo.type === 'string') {
-				switch (timeInfo.type) {
-					case 'single':
-						// Ensure start exists and is a string
-						return 'start' in timeInfo && typeof timeInfo.start === 'string' ? this.formatTimeString(timeInfo.start) : 'No specific time';
-
-					case 'range':
-						const startStr = 'start' in timeInfo && typeof timeInfo.start === 'string' ? timeInfo.start : null;
-						const endStr = 'end' in timeInfo && typeof timeInfo.end === 'string' ? timeInfo.end : null;
-
-						if (!startStr && !endStr) return 'No specific time';
-
-						// If start has a hyphen, it might already be a range
-						if (startStr && startStr.includes('-') && !endStr) {
-							return this.formatTimeString(startStr);
-						}
-
-						const start = startStr ? this.formatTimeString(startStr) : null;
-						const end = endStr ? this.formatTimeString(endStr) : null;
-
-						if (!start) return end || 'No specific time';
-						if (!end) return start;
-
-						return `${start} - ${end}`;
-
-					case 'multiple':
-						// Ensure times exists and is an array of strings
-						const times = ('times' in timeInfo && Array.isArray(timeInfo.times) ? timeInfo.times : [])
-							.filter((t): t is string => typeof t === 'string' && t.trim() !== '')
-							.map((t) => this.formatTimeString(t))
-							.filter((t) => t !== 'No specific time');
-
-						return times.length ? (times.length === 1 ? times[0] : times.join(', ')) : 'No specific time';
-
-					default:
-						return 'No specific time';
-				}
-			} else if ('start' in timeInfo && typeof timeInfo.start === 'string' && timeInfo.start === '') {
-				// Handle specific case where AI returns { type: 'single', start: '', end: '' }
-				return 'No specific time';
-			}
-		}
-
-		// Fallback if input is an unexpected object type or structure
-		return 'No specific time';
-	}
-
-	/**
-	 * Format a time string - handles both single times and ranges
-	 * @param timeStr - Time string to format
-	 */
-	private formatTimeString(timeStr: string): string {
-		if (!timeStr || !timeStr.trim()) return 'No specific time';
-
-		// If it's a range, split and format each part separately
-		if (timeStr.includes('-')) {
-			const parts = timeStr.split('-').map((part) => part.trim());
-			const formattedParts = parts.map((part) => this.formatSingleTimeString(part));
-			return formattedParts.join(' - ');
-		}
-
-		// Single time
-		return this.formatSingleTimeString(timeStr);
-	}
-
-	/**
-	 * Format a single time string (not a range)
-	 * @param timeStr - Individual time string to format
-	 */
-	private formatSingleTimeString(timeStr: string): string {
-		if (!timeStr || !timeStr.trim()) return 'No specific time';
-
-		// Extract timezone if present (to preserve it in output)
-		let timezone = '';
-		const timezoneMatch = timeStr.match(/\b([A-Z]{2,5})\b/);
-		if (timezoneMatch && timezoneMatch[1] !== 'AM' && timezoneMatch[1] !== 'PM') {
-			timezone = ` ${timezoneMatch[1]}`;
-		}
-
-		// Clean the string to just focus on the time part
-		let cleaned = timeStr
-			.replace(/\./g, '')
-			.trim()
-			.replace(/\b([A-Z]{2,5})\b/g, (match) => (match === 'AM' || match === 'PM' ? match : ''))
-			.trim();
-
-		// Extract the time components using regex
-		const timeRegex = /(\d{1,2})(?::(\d{2}))?(?:\s*([aApP][mM]))?/;
-		const match = cleaned.match(timeRegex);
-
-		if (!match) return 'No specific time';
-
-		// Parse the hour and minute
-		const hours = parseInt(match[1], 10);
-		const minutes = match[2] ? parseInt(match[2], 10) : 0;
-
-		// Determine if it's AM or PM
-		const hasExplicitPeriod = /\b[aApP][mM]\b/.test(cleaned);
-		const isPM = hasExplicitPeriod ? /\b[pP][mM]\b/.test(cleaned) : hours >= 1 && hours < 12;
-
-		// Create a dayjs object with the correct hours and minutes
-		const time = dayjs()
-			.hour(isPM && hours < 12 ? hours + 12 : hours === 12 && !isPM ? 0 : hours)
-			.minute(minutes)
-			.second(0);
-
-		// Always format with AM/PM indicator
-		return time.format('hh:mm A') + timezone;
 	}
 
 	/**
@@ -223,7 +96,6 @@ export class EventParserService {
 							break; // Found the first one, stop checking
 						}
 					}
-
 				} catch (e) {
 					console.warn('Failed to parse JSON-LD script content:', e);
 				}
@@ -267,7 +139,8 @@ export class EventParserService {
 			if (cached) {
 				const parsedCache = JSON.parse(cached);
 				// Also invalidate cache if the image is missing
-				if (!parsedCache.title || !parsedCache.date || !parsedCache.image) {
+				if (!parsedCache.title || !parsedCache.startDate || !parsedCache.image) {
+					// Check for startDate now
 					await this.kv.delete(cacheKey);
 				} else {
 					return parsedCache;
@@ -429,8 +302,9 @@ For Instagram Posts:
 
 			const details = this.parseResponse(text, image);
 
-			if (!details.title || !details.date) {
-				console.error('Missing required fields after parsing');
+			if (!details.title || !details.startDate) {
+				// Check startDate instead of date
+				console.error('Missing required fields (title or startDate) after parsing');
 				return this.getFallback(image);
 			}
 
@@ -454,48 +328,16 @@ For Instagram Posts:
 			console.log('Parsed AI Data:', data);
 			this.cleanAllTextFields(data);
 
-			// Get the start date for sorting/display
-			let displayDate = 'Date TBD';
-			let sortDateTime = '9999-12-31';
+			// Process Date and Time using refined helpers
+			const { startDate, endDate, displayDate } = this._processDateInfo(data.date);
+			const { startTime, endTime, displayTime, isAllDay } = this._processTimeInfo(data.time);
 
-			if (data.date?.start) {
-				const startDate = dayjs(data.date.start);
-				const endDate = data.date.end ? dayjs(data.date.end) : null;
+			// Calculate SortDateTime
+			const sortDateTime = startDate
+				? `${startDate}T${startTime ? dayjs(startTime, 'hh:mm A').format('HH:mm:ss') : '00:00:00'}`
+				: '9999-12-31T00:00:00';
 
-				displayDate = startDate.format('ddd, MMM D, YYYY');
-				if (endDate && !startDate.isSame(endDate, 'day')) {
-					displayDate += ` - ${endDate.format('ddd, MMM D, YYYY')}`;
-				}
-				sortDateTime = startDate.format('YYYY-MM-DD');
-			} else if (data.date?.dates?.[0]) {
-				const firstDate = dayjs(data.date.dates[0]);
-				displayDate = firstDate.format('ddd, MMM D, YYYY');
-				sortDateTime = firstDate.format('YYYY-MM-DD');
-			}
-
-			let timeForSort: string | null = null;
-			if (data.time) {
-				if (typeof data.time === 'string') {
-					timeForSort = data.time;
-				} else if (typeof data.time === 'object') {
-					if (data.time.start && typeof data.time.start === 'string') {
-						timeForSort = data.time.start;
-					} else if (Array.isArray(data.time.times) && data.time.times[0] && typeof data.time.times[0] === 'string') {
-						timeForSort = data.time.times[0];
-					}
-				}
-			}
-
-			// Add time to sortDateTime if a valid string was found
-			sortDateTime +=
-				timeForSort && timeForSort !== 'No specific time' && dayjs(timeForSort, timeForSort.includes('M') ? 'hh:mm A' : 'HH:mm').isValid()
-					? `T${dayjs(timeForSort, timeForSort.includes('M') ? 'hh:mm A' : 'HH:mm').format('HH:mm:ss')}`
-					: 'T00:00:00';
-
-			// Process time with our simplified approach
-			const formattedTime = this.parseTime(data.time || 'No specific time');
-
-			// Generate map link if location is available and AI determined it's physical
+			// Generate Map Link
 			const location = data.location || 'Location Unknown';
 			const isPhysical = data.is_physical_location === true;
 			const mapLink = location && isPhysical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : null;
@@ -503,8 +345,7 @@ For Instagram Posts:
 			return {
 				title: data.title || 'Untitled Event',
 				date: displayDate,
-				sortDateTime,
-				time: formattedTime,
+				time: displayTime,
 				location,
 				mapLink,
 				description: data.description || 'No description available',
@@ -512,14 +353,156 @@ For Instagram Posts:
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
 				image: image || this.extractImageUrl(text),
+
+				// Include structured data from helpers
+				startDate,
+				endDate,
+				startTime,
+				endTime,
+				sortDateTime,
 			};
 		} catch (error) {
 			console.error('Error during parseResponse processing:', error);
 			return {
-				...this.getFallback(image),
+				...this.getFallback(image), // Ensure fallback includes necessary fields
 				sortDateTime: '9999-12-31T23:59:59',
 			};
 		}
+	}
+
+	/**
+	 * Processes the date object from the AI response.
+	 */
+	private _processDateInfo(dateData: any): { startDate?: string; endDate?: string; displayDate: string } {
+		let startDate: string | undefined = undefined;
+		let endDate: string | undefined = undefined;
+		let displayDate = 'Date TBD';
+
+		if (!dateData) return { displayDate }; // Return default if no date data
+
+		try {
+			if (dateData.type === 'single' && dateData.start) {
+				const parsedStart = dayjs(dateData.start);
+				if (parsedStart.isValid()) {
+					startDate = parsedStart.format('YYYY-MM-DD');
+					displayDate = parsedStart.format('ddd, MMM D, YYYY');
+				}
+			} else if (dateData.type === 'range' && dateData.start && dateData.end) {
+				const parsedStart = dayjs(dateData.start);
+				const parsedEnd = dayjs(dateData.end);
+				// Ensure both dates are valid and end is not before start
+				if (parsedStart.isValid() && parsedEnd.isValid() && !parsedEnd.isBefore(parsedStart, 'day')) {
+					startDate = parsedStart.format('YYYY-MM-DD');
+					endDate = parsedEnd.format('YYYY-MM-DD');
+					const displayStart = parsedStart.format('ddd, MMM D, YYYY');
+					const displayEnd = parsedEnd.format('ddd, MMM D, YYYY');
+					// If it's a single day range, just show one date
+					displayDate = displayStart === displayEnd ? displayStart : `${displayStart} - ${displayEnd}`;
+				} else if (parsedStart.isValid()) {
+					// Fallback if end date is invalid/before start
+					startDate = parsedStart.format('YYYY-MM-DD');
+					displayDate = parsedStart.format('ddd, MMM D, YYYY');
+				}
+			} else if (dateData.type === 'series' && Array.isArray(dateData.dates) && dateData.dates.length > 0) {
+				const firstDate = dayjs(dateData.dates[0]);
+				if (firstDate.isValid()) {
+					startDate = firstDate.format('YYYY-MM-DD');
+					displayDate = `${firstDate.format('ddd, MMM D, YYYY')} (Series)`;
+				}
+			}
+		} catch (error) {
+			console.error('Error processing date info:', error, dateData);
+		}
+		return { startDate, endDate, displayDate };
+	}
+
+	/**
+	 * Processes the time object from the AI response.
+	 */
+	private _processTimeInfo(timeData: any): { startTime?: string; endTime?: string; displayTime: string; isAllDay: boolean } {
+		let startTime: string | undefined = undefined;
+		let endTime: string | undefined = undefined;
+		let displayTime = 'No specific time';
+		let isAllDay = true; // Assume all-day unless a specific time is found
+
+		if (!timeData) return { displayTime, isAllDay };
+
+		// Attempt to parse start and end times upfront
+		const parsedStart = timeData.start ? this.parseAndFormatSingleTime(timeData.start) : null;
+		const parsedEnd = timeData.end ? this.parseAndFormatSingleTime(timeData.end) : null;
+		let processedTime = false; // Flag to track if any valid time was processed
+
+		try {
+			const type = timeData.type;
+
+			if (type === 'single' && parsedStart) {
+				startTime = parsedStart.formatted;
+				displayTime = startTime;
+				processedTime = true;
+				// Check for valid end time that is after start
+				if (parsedEnd && parsedEnd.time.isAfter(parsedStart.time)) {
+					endTime = parsedEnd.formatted;
+					if (endTime !== startTime) {
+						// Only update display if end time is different
+						displayTime = `${startTime} - ${endTime}`;
+					}
+				}
+			} else if (type === 'range' && parsedStart && parsedEnd) {
+				// Check validity and ensure end is chronologically after start
+				if (parsedEnd.time.isAfter(parsedStart.time)) {
+					startTime = parsedStart.formatted;
+					endTime = parsedEnd.formatted;
+					displayTime = startTime === endTime ? startTime : `${startTime} - ${endTime}`;
+					processedTime = true;
+				} else {
+					// Fallback to just start time if end is invalid/not after
+					startTime = parsedStart.formatted;
+					displayTime = startTime;
+					processedTime = true;
+				}
+			} else if (type === 'multiple' && Array.isArray(timeData.times) && timeData.times.length > 0) {
+				// Try parsing the first time in the series
+				const firstTime = this.parseAndFormatSingleTime(timeData.times[0]);
+				if (firstTime) {
+					startTime = firstTime.formatted;
+					displayTime = `${firstTime.formatted} (Multiple Times)`;
+					processedTime = true;
+				}
+			} else if (!type && typeof timeData === 'string') {
+				// Handle plain string fallback if type is missing
+				const parsedTime = this.parseAndFormatSingleTime(timeData);
+				if (parsedTime) {
+					startTime = parsedTime.formatted;
+					displayTime = parsedTime.formatted;
+					processedTime = true;
+				}
+			}
+
+			// Update isAllDay based on whether any valid time was found
+			isAllDay = !processedTime;
+		} catch (error) {
+			console.error('Error processing time info:', error, timeData);
+		}
+		return { startTime, endTime, displayTime, isAllDay };
+	}
+
+	/**
+	 * Helper to parse and format a single time string consistently.
+	 * Returns null if invalid.
+	 * Returns object with formatted string and original dayjs object.
+	 */
+	private parseAndFormatSingleTime(timeStr: string): { formatted: string; time: dayjs.Dayjs } | null {
+		if (!timeStr || !timeStr.trim() || timeStr.toLowerCase() === 'no specific time') return null;
+
+		// Use the class constant
+		const parsedTime = dayjs(timeStr, EventParserService.TIME_PARSE_FORMATS, true); // Use strict parsing
+
+		if (parsedTime.isValid()) {
+			// Format consistently to hh:mm A
+			return { formatted: parsedTime.format('hh:mm A'), time: parsedTime };
+		}
+
+		return null;
 	}
 
 	/**
@@ -601,36 +584,13 @@ For Instagram Posts:
 			organizer: 'Organizer not specified',
 			image: image || null,
 			accessibility_caption: '',
+			// Ensure fallback includes new fields
+			startDate: undefined,
+			endDate: undefined,
+			startTime: undefined,
+			endTime: undefined,
+			sortDateTime: '9999-12-31T23:59:59',
 		};
-	}
-
-	/**
-	 * Check if a time string is valid
-	 */
-	private isValidTime(timeStr: string): boolean {
-		if (!timeStr || timeStr === 'No specific time') return false;
-
-		// Remove timezone if present
-		const withoutTimezone = timeStr.replace(/\b[A-Z]{2,5}\b/g, '').trim();
-
-		// For ranges, check each part
-		if (timeStr.includes('-')) {
-			return timeStr
-				.split('-')
-				.map((part) => part.trim())
-				.some((part) => dayjs(part, ['h:mm A', 'hh:mm A', 'h A', 'HH:mm']).isValid());
-		}
-
-		// For comma-separated list, check any part
-		if (timeStr.includes(',')) {
-			return timeStr
-				.split(',')
-				.map((part) => part.trim())
-				.some((part) => this.isValidTime(part));
-		}
-
-		// For single time
-		return dayjs(withoutTimezone, ['h:mm A', 'hh:mm A', 'h A', 'HH:mm']).isValid();
 	}
 
 	/**
@@ -638,14 +598,14 @@ For Instagram Posts:
 	 */
 	private extractImageUrl(text: string): string | null {
 		// Check for direct image property
-		const imageMatch = text.match(/"image":\\s*"([^"]*)"/);
+		const imageMatch = text.match(/"image":\s*"([^"]*)"/);
 		if (imageMatch && imageMatch[1]) {
 			return imageMatch[1];
 		}
 
 		// Check if this might be Instagram data with a nested media object
-		const originalText = text.replace(/\\\\"/g, '"'); // Fix potential escaping issues
-		const mediaMatch = originalText.match(/"media":\\s*\\[\\s*{\\s*"type":\\s*"[^"]*",\\s*"url":\\s*"([^"]*)"/);
+		const originalText = text.replace(/\\"/g, '"'); // Fix potential escaping issues
+		const mediaMatch = originalText.match(/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/);
 		if (mediaMatch && mediaMatch[1]) {
 			return mediaMatch[1];
 		}

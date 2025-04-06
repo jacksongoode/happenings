@@ -5,41 +5,6 @@ import { UI } from './ui';
 import ThemeManager from './theme';
 // Note: normalize-url is loaded via importmap in the HTML
 
-// Add new parser handling structure
-const Parsers = {
-	getParser(url) {
-		try {
-			const { hostname } = new URL(url);
-			return hostname.includes('instagram.com') ? 'instagram' : 'default';
-		} catch {
-			return 'default';
-		}
-	},
-
-	applyParser(parserType, data) {
-		switch (parserType) {
-			case 'instagram':
-				return this.instagramParser(data);
-			default:
-				return this.defaultParser(data);
-		}
-	},
-
-	instagramParser: (jsonData) => {
-		// Simplified version of the backend parser
-		const caption = jsonData.caption?.text || '';
-		return {
-			title: caption.split('\n')[0] || 'Instagram Event',
-			date: jsonData.taken_at ? new Date(jsonData.taken_at * 1000).toISOString().split('T')[0] : 'Date TBD',
-			location: (caption.match(/📍([^\n]+)/) || [])[1] || 'Location TBD',
-		};
-	},
-
-	defaultParser: (document) => {
-		// Existing default parsing logic
-	},
-};
-
 // Input validation handler - only disables the submit button, no error messages while typing
 function handleInputValidation() {
 	// Assert types for input and button
@@ -120,20 +85,13 @@ async function handleClearAll() {
 	if (!confirm('Are you sure you want to clear all events? This cannot be undone.')) return;
 
 	try {
-		UI.toggleLoading(btn, true);
 		UI.showStatusMessage('Clearing all events...');
-		// API.clearAll doesn't take forceClear argument
 		const entriesResponse = await API.clearAll();
-		// Assuming API.clearAll() returns LinkEntry[] | null
 		const entries: LinkEntry[] = Array.isArray(entriesResponse) ? entriesResponse : [];
 		UI.updateList(entries);
 		UI.showStatusMessage('All events cleared');
 	} catch (error: any) {
-		// Type the error
 		UI.showError(error?.message || 'Failed to clear all events');
-	} finally {
-		// btn is guaranteed to be non-null here if it passed the initial check
-		UI.toggleLoading(btn, false);
 	}
 }
 
@@ -145,21 +103,16 @@ async function handleForceClear() {
 	if (!confirm('Wipe the database?')) return;
 
 	try {
-		UI.toggleLoading(btn, true);
 		UI.showStatusMessage('Force clearing all events...');
-		// Need API.forceClear() - assumes it exists in API class based on backend
 		await API.forceClear(); // Assuming this returns void or some confirmation
 		UI.updateList([]); // Clear list locally after force clear
 
-		// Clear client-side user state and update UI
 		API._updateUserState(null);
 		updateUserInterface();
 
 		UI.showStatusMessage('Database FORCE cleared');
 	} catch (error: any) {
 		UI.showError(error?.message || 'Failed to force clear database');
-	} finally {
-		UI.toggleLoading(btn, false);
 	}
 }
 
@@ -690,6 +643,98 @@ function clearClientSessionState() {
 	updateUserInterface();
 }
 
+// Add function to handle showing the calendar subscription dialog
+async function showCalendarDialog() {
+	const dialog = document.getElementById('calendarDialog') as HTMLDialogElement | null;
+	const urlInput = document.getElementById('calendarUrlInput') as HTMLInputElement | null;
+	const copyBtn = document.getElementById('copyCalendarUrlBtn') as HTMLButtonElement | null;
+	const regenBtn = document.getElementById('regenerateTokenBtn') as HTMLButtonElement | null;
+	const closeBtn = document.getElementById('closeCalendarDialogBtn') as HTMLButtonElement | null;
+
+	if (!dialog || !urlInput || !copyBtn || !regenBtn || !closeBtn) {
+		console.error('Calendar dialog elements not found');
+		UI.showError('Could not open calendar dialog.');
+		return;
+	}
+
+	// Show loading state
+	urlInput.value = '';
+	urlInput.placeholder = 'Loading URL...';
+	copyBtn.disabled = true;
+	regenBtn.disabled = true;
+
+	const isDarkMode = document.documentElement.classList.contains('dark');
+	dialog.classList.toggle('dark', isDarkMode);
+	dialog.showModal();
+
+	const updateUrlDisplay = (url: string) => {
+		urlInput.value = url;
+		urlInput.placeholder = 'Failed to load URL'; // Fallback placeholder
+		copyBtn.disabled = false;
+		regenBtn.disabled = false;
+		copyBtn.textContent = '📋';
+	};
+
+	try {
+		const calendarUrl = await API.getCalendarUrl();
+		updateUrlDisplay(calendarUrl);
+	} catch (error: any) {
+		console.error('Failed to get calendar URL:', error);
+		UI.showError(error?.message || 'Failed to load calendar URL');
+		urlInput.placeholder = 'Error loading URL';
+		regenBtn.disabled = false;
+	}
+
+	// Setup button listeners
+	copyBtn.onclick = () => {
+		if (navigator.clipboard && urlInput.value) {
+			navigator.clipboard
+				.writeText(urlInput.value)
+				.then(() => {
+					copyBtn.textContent = '✅';
+					setTimeout(() => {
+						copyBtn.textContent = '📋';
+					}, 1500);
+				})
+				.catch((err) => {
+					console.error('Failed to copy URL:', err);
+					UI.showError('Failed to copy URL');
+				});
+		} else {
+			UI.showError('Clipboard not available or no URL to copy.');
+		}
+	};
+
+	regenBtn.onclick = async () => {
+		if (!confirm('Regenerating the URL will invalidate the old one. Continue?')) return;
+
+		copyBtn.disabled = true;
+		regenBtn.disabled = true;
+		urlInput.value = '';
+		urlInput.placeholder = 'Regenerating URL...';
+
+		try {
+			const newUrl = await API.regenerateCalendarToken();
+			updateUrlDisplay(newUrl);
+			UI.showStatusMessage('Calendar URL regenerated');
+		} catch (error: any) {
+			console.error('Failed to regenerate token:', error);
+			UI.showError(error?.message || 'Failed to regenerate URL');
+			urlInput.placeholder = 'Error regenerating URL';
+			regenBtn.disabled = false;
+		}
+	};
+
+	closeBtn.onclick = () => dialog.close();
+	dialog.onclick = (e) => {
+		if (e.target === dialog) dialog.close();
+	};
+	dialog.oncancel = (e) => {
+		e.preventDefault();
+		dialog.close();
+	};
+}
+
 // Initialize app
 document.addEventListener('DOMContentLoaded', () => {
 	// Initialize theme first - this is visual and should happen immediately
@@ -739,7 +784,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	setupAuthDialog();
 
 	// Set up info dialog
-	setupDialog('infoDialog', 'infoButton');
+	setupDialog('infoDialog', 'titleInfoButton');
 
 	// Set up image dialog
 	setupImageDialog();
@@ -756,6 +801,12 @@ document.addEventListener('DOMContentLoaded', () => {
 			const authDialog = document.getElementById('authDialog') as HTMLDialogElement | null;
 			if (authDialog) authDialog.showModal(); // Valid on HTMLDialogElement
 		});
+	}
+
+	// Set up calendar button
+	const calendarButton = document.getElementById('calendarButton') as HTMLButtonElement | null;
+	if (calendarButton) {
+		calendarButton.addEventListener('click', showCalendarDialog);
 	}
 
 	// Check authentication state and load data
