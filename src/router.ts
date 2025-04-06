@@ -33,7 +33,6 @@ export class Router {
 		);
 
 		if (!route) {
-			// console.log(`[Router] Route not found for ${method} ${pathname}`);
 			return null; // Route not found
 		}
 
