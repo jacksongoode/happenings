@@ -5,6 +5,28 @@ import { UI } from './ui';
 import ThemeManager from './theme';
 // Note: normalize-url is loaded via importmap in the HTML
 
+// Helper function for optimistic updates
+async function performOptimisticListUpdate<T>(
+	optimisticUpdateFn: () => void, // Function to update the UI optimistically
+	apiCallFn: () => Promise<T>, // Function that performs the API call
+	processResponseFn: (response: T) => LinkEntry[], // Function to extract entries from API response
+	successMessage: string,
+	errorMessagePrefix: string,
+) {
+	optimisticUpdateFn(); // Apply optimistic UI change
+
+	try {
+		const response = await apiCallFn();
+		const finalEntries = processResponseFn(response);
+		UI.updateList(sortEntries(finalEntries)); // Update UI with authoritative state
+		UI.showStatusMessage(successMessage);
+	} catch (error: any) {
+		UI.showError(`${errorMessagePrefix}: ${error?.message || 'Unknown error'}`);
+		// Revert optimistic change by fetching the actual state
+		await UI.refreshList();
+	}
+}
+
 // Input validation handler - only disables the submit button, no error messages while typing
 function handleInputValidation() {
 	// Assert types for input and button
@@ -37,43 +59,37 @@ async function handleSubmit(e: Event) {
 		return;
 	}
 
-	try {
-		// Get current entries
-		const response = await API.get();
-		// Assuming API.get() returns LinkEntry[] | { entries: LinkEntry[] } | null
-		const entries: LinkEntry[] = Array.isArray(response) ? response : response?.entries || [];
+	UI.clearInput();
+	const loadingEntry: LinkEntry = { url: normalizedUrl, details: null };
 
-		// Add loading entry to the top
-		UI.updateList(sortEntries([{ url: normalizedUrl, details: null }, ...entries]));
-		UI.showStatusMessage('Adding event...');
-
-		const analysisResponse = await API.analyze(normalizedUrl);
-		// Assuming API.analyze() returns LinkEntry[] | { entries: LinkEntry[] } | null
-		const newEntries: LinkEntry[] = Array.isArray(analysisResponse) ? analysisResponse : analysisResponse?.entries || [];
-
-		UI.updateList(sortEntries(newEntries));
-		UI.clearInput();
-		UI.showStatusMessage('Event added successfully');
-	} catch (error: any) {
-		// Type the error
-		UI.showError(error?.message || 'An unknown error occurred');
-	}
+	await performOptimisticListUpdate(
+		() => {
+			const currentEntries = UI.getCurrentEntries();
+			UI.updateList(sortEntries([loadingEntry, ...currentEntries]));
+			UI.showStatusMessage('Adding event...');
+		},
+		() => API.analyze(normalizedUrl),
+		(response) => (Array.isArray(response) ? response : response?.entries || []),
+		'Event added successfully',
+		'Failed to add event',
+	);
 }
 
 async function handleDelete(url: string) {
-	try {
-		UI.showStatusMessage('Deleting event...');
-		const response = await API.delete(url);
-		// Assuming API.delete() returns LinkEntry[] | { entries: LinkEntry[] } | null
-		const entries: LinkEntry[] = Array.isArray(response) ? response : response?.entries || [];
+	const urlToDelete = decodeURIComponent(url); // Ensure consistent comparison
 
-		UI.updateList(sortEntries(entries));
-		UI.showStatusMessage('Event deleted');
-	} catch (error: any) {
-		// Type the error
-		UI.showError(error?.message || 'An unknown error occurred');
-		await UI.refreshList();
-	}
+	await performOptimisticListUpdate(
+		() => {
+			const currentEntries = UI.getCurrentEntries();
+			const optimisticEntries = currentEntries.filter((entry) => entry.url !== urlToDelete);
+			UI.updateList(sortEntries(optimisticEntries));
+			UI.showStatusMessage('Deleting event...');
+		},
+		() => API.delete(url),
+		(response) => (Array.isArray(response) ? response : response?.entries || []),
+		'Event deleted',
+		'Failed to delete event',
+	);
 }
 
 // Replace the existing clearAllBtn onclick handler with this function

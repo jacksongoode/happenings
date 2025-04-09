@@ -83,78 +83,18 @@
 		@apply text-gray-500 dark:text-gray-400;
 	}
 
-	/* --- Past events --- */
-	.past-event {
-		@apply opacity-50 grayscale transition-all duration-300;
-	}
-	.past-event:hover {
-		@apply opacity-80 grayscale-[20%];
-	}
-	.past-events-section .mx-4 {
-		@apply italic;
+	/* Nested past events list styles */
+	.past-events-list {
+		/* Apply scroll fade mask */
+		mask-image: linear-gradient(transparent, black 1rem, black calc(100% - 1rem), transparent);
+		mask-size: 100% 100%;
+		mask-repeat: no-repeat;
 	}
 
-	/* Collapsible past events section */
-	.past-events-group {
-		@apply relative mb-6;
-	}
-
-	/* Apply fading only inside past events group */
-	.past-events-group .past-event {
-		@apply opacity-50 grayscale transition-all duration-300;
-	}
-
-	.past-events-group .past-event:hover {
-		@apply opacity-80 grayscale-[20%];
-	}
-
-	/* Reset opacity for past events outside group */
-	li:not(.past-events-group) .past-event {
-		@apply opacity-100 grayscale-0;
-	}
-
-	.past-events-group .events-container {
-		@apply overflow-hidden opacity-100;
-		max-height: 2000px;
-	}
-
-	.past-events-group .events-container.collapsed {
-		@apply max-h-0 opacity-0 my-0 hidden;
-	}
-
-	.past-events-group .past-events-header {
-		@apply cursor-pointer py-3 px-5 rounded-lg mb-4 transition-all duration-200
-               flex items-center justify-between text-sm border
-               bg-black/[0.02] text-black/65 border-black/[0.07]
-               dark:bg-white/[0.025] dark:text-white/65 dark:border-white/[0.07];
-	}
-
-	.past-events-group .past-events-header span:first-child {
-		@apply font-medium;
-	}
-
-	.past-events-group .past-events-header:hover {
-		@apply bg-black/[0.04] dark:bg-white/[0.04];
-	}
-
-	.past-events-indicator {
-		@apply inline-flex items-center justify-center w-5 h-5 transition-transform duration-300 text-base;
-	}
-
-	.collapsed .past-events-indicator {
-		@apply rotate-90;
-	}
-
-	.past-events-actions {
-		@apply flex items-center gap-3;
-	}
-
-	.clear-past-btn {
-		@apply text-xs opacity-70 transition-opacity duration-200 py-1 px-2 rounded;
-	}
-
-	.clear-past-btn:hover {
-		@apply opacity-100 bg-black/[0.05] dark:bg-white/[0.05];
+	.past-events-list .event-card {
+		/* Optionally add slightly different styling for nested cards */
+		/* e.g., reduced opacity or different border */
+		@apply opacity-90;
 	}
 
 	/* --- Dialogs (base) --- */
@@ -361,4 +301,11 @@
 
 .dark #statusBar.error {
 	@apply bg-red-500/90 text-white;
+}
+
+/* Scroll fade for link list */
+#linkList {
+	mask-image: linear-gradient(transparent, black 1rem, black calc(100% - 1rem), transparent);
+	mask-size: 100% 100%;
+	mask-repeat: no-repeat;
 }
