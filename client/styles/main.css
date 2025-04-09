@@ -43,6 +43,28 @@
 		@apply text-sm text-neutral-500 px-4 py-2 rounded transition-colors hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 hover:underline focus:outline-none focus:underline focus:text-neutral-700 dark:focus:text-neutral-200 focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
 	}
 
+	/* --- Authentication state handling --- */
+	/* Hide unauthenticated elements when authenticating or authenticated */
+	html.authenticating #signInPrompt,
+	html.authenticated #signInPrompt {
+		@apply hidden;
+	}
+
+	/* Hide main content when not authenticated */
+	html.unauthenticated #linkListContainer {
+		@apply hidden;
+	}
+
+	/* Show loading state when authenticating */
+	html.authenticating #linkListContainer {
+		@apply opacity-0 pointer-events-none transition-opacity duration-300;
+	}
+
+	/* Show content normally when authenticated */
+	html.authenticated #linkListContainer {
+		@apply opacity-100 pointer-events-auto transition-opacity duration-300;
+	}
+
 	/* --- Header --- */
 	.title-button {
 		@apply text-xl font-medium rounded-lg transition-colors

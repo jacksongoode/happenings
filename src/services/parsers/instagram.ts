@@ -1,5 +1,9 @@
 import { LinkEntry } from '../../../common/types';
 
+/**
+ * Implements the Parser interface for extracting data from Instagram posts.
+ * Handles fetching content with appropriate headers and parsing HTML/JSON structures.
+ */
 export class InstagramParser {
 	private readonly headers = {
 		'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
@@ -11,7 +15,13 @@ export class InstagramParser {
 	};
 
 	/**
-	 * Fetch Instagram content with mobile-first approach and fallback
+	 * Fetches the content of an Instagram URL.
+	 * Attempts fetching with a mobile user agent first, then falls back to a desktop user agent.
+	 * Uses exponential backoff for retries.
+	 * Extracts structured data (JSON) if possible, otherwise returns raw HTML.
+	 * @param url The Instagram URL to fetch.
+	 * @returns A promise resolving to an object containing the content and its type ('json' or 'html').
+	 * @throws Error if fetching fails after retries.
 	 */
 	async fetchContent(url: string): Promise<{ content: string | Record<string, any>; type: 'json' | 'html' }> {
 		console.log(`[Instagram] Fetching content from URL: ${url}`);
@@ -493,7 +503,10 @@ export class InstagramParser {
 	}
 
 	/**
-	 * Parse Instagram content for the AI service
+	 * Parses the content fetched from an Instagram URL to extract structured event details.
+	 * This method orchestrates fetching and parsing (JSON or HTML).
+	 * @param url The Instagram URL to parse.
+	 * @returns A promise resolving to the extracted EntryDetails object, potentially partial if parsing is incomplete.
 	 */
 	async parseURL(url: string): Promise<LinkEntry['details']> {
 		console.log(`[Instagram] Parsing URL: ${url}`);
@@ -563,9 +576,12 @@ export class InstagramParser {
 	}
 
 	/**
-	 * Legacy parse method that accepts string or object
+	 * Legacy parse method that accepts either raw HTML string or a pre-parsed JSON object.
+	 * Primarily used internally or for cases where content is already fetched.
+	 * @param content The HTML string or JSON object representing the Instagram post content.
+	 * @returns The extracted EntryDetails object.
 	 */
-	parse(content: string): LinkEntry['details'] {
+	parse(content: string | Record<string, any>): LinkEntry['details'] {
 		console.log(`[Instagram] Using legacy parse method`);
 		// Try to parse as JSON if string
 		if (typeof content === 'string') {
