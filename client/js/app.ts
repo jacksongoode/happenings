@@ -9,7 +9,17 @@ let localEntries: LinkEntry[] = [];
 
 // Helper function to update local state and UI
 const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
-	localEntries = sortEntries(newEntries);
+	// Enforce uniqueness based on ID before sorting and assigning
+	const uniqueEntriesMap = new Map<string, LinkEntry>();
+	newEntries.forEach((entry) => {
+		if (entry.id) {
+			// Only consider entries with an ID for uniqueness
+			uniqueEntriesMap.set(entry.id, entry);
+		}
+	});
+	const uniqueEntries = Array.from(uniqueEntriesMap.values());
+
+	localEntries = sortEntries(uniqueEntries); // Sort the unique entries
 	UI.updateList(localEntries);
 };
 
@@ -84,12 +94,13 @@ async function handleSubmit(e: Event) {
 		},
 		() => API.analyze(normalizedUrl), // API call
 		(response, optimisticEntry) => {
-			const finalEntry = response as LinkEntry;
+			// Fix for linter error: Directly use the response as the LinkEntry
+			const finalEntry = response;
 			if (finalEntry && finalEntry.id) {
 				const updatedEntries = localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry));
 				updateLocalStateAndUI(updatedEntries);
 			} else {
-				console.error('API analyze success response missing entry data');
+				console.warn('API analyze did not return a final entry, removing optimistic entry.');
 				updateLocalStateAndUI(localEntries.filter((entry) => entry.id !== optimisticEntry.id));
 			}
 		},
@@ -117,7 +128,7 @@ async function handleDelete(identifier: string, isUrl: boolean = true) {
 		return;
 	}
 
-	// Keep a copy of the entry for potential revert
+	// Keep a copy of the entry for potential rever
 	const deletedEntryData = { ...entryToDelete };
 	const originalIndex = localEntries.findIndex((e) => e.id === idToDelete);
 
@@ -222,7 +233,7 @@ function closeImageDialog() {
 	dialog.close();
 
 	if (img) {
-		// Slight delay to ensure dialog is closed first
+		// Slight delay to ensure dialog is closed firs
 		setTimeout(() => {
 			img.src = '';
 			img.style.opacity = '0';
@@ -271,21 +282,76 @@ async function handlePaste() {
 	}
 }
 
+// User state with localStorage suppor
+const CACHED_USERNAME_KEY = 'happenings_cachedUsername';
+
+// Helper functions for localStorage
+const getCachedUsername = (): string | null => localStorage.getItem(CACHED_USERNAME_KEY);
+const setCachedUsername = (username: string): void => localStorage.setItem(CACHED_USERNAME_KEY, username);
+const removeCachedUsername = (): void => localStorage.removeItem(CACHED_USERNAME_KEY);
+
+// Helper functions for managing auth state classes
+const setAuthState = (state: 'authenticating' | 'authenticated' | 'unauthenticated') => {
+	document.documentElement.classList.remove('authenticating', 'authenticated', 'unauthenticated');
+	document.documentElement.classList.add(state);
+};
+
 // User state
 type User = { username: string; isAuthenticated: boolean; id?: string };
 let currentUser: User = { username: 'anonymous', isAuthenticated: false };
 
-// Authentication functions
+// Function for initial synchronous state check
+function checkInitialAuthState() {
+	const cachedUsername = getCachedUsername();
+	if (cachedUsername) {
+		console.log('Optimistic auth: Found cached username', cachedUsername);
+		// Optimistically set user state
+		currentUser = { username: cachedUsername, isAuthenticated: true };
+		// Apply an 'authenticating' state class for CSS rules
+		setAuthState('authenticating');
+	} else {
+		console.log('Optimistic auth: No cached username found.');
+		currentUser = { username: 'anonymous', isAuthenticated: false };
+		setAuthState('unauthenticated');
+	}
+	// Update UI immediately based on optimistic state
+	updateUserInterface();
+}
+
+// Initialize authentication and verify state
 async function initializeAuth(): Promise<User> {
 	try {
 		const userResponse = await API.getUser();
 		currentUser = userResponse || { username: 'anonymous', isAuthenticated: false };
+
+		// Update UI based on *verified* state
 		updateUserInterface();
+
+		// Update root classes based on *verified* state
+		if (currentUser.isAuthenticated) {
+			setAuthState('authenticated');
+			console.log('Auth verified: Authenticated as', currentUser.username);
+			// Store username in localStorage for future optimistic checks
+			setCachedUsername(currentUser.username);
+			// Fetch data *only* if verified authenticated
+			await initializeData();
+		} else {
+			setAuthState('unauthenticated');
+			console.log('Auth verified: Unauthenticated.');
+			// Clear local storage if verification failed despite cache hi
+			removeCachedUsername();
+			// Ensure list is cleared if user is not authenticated
+			updateLocalStateAndUI([]);
+		}
+
 		return currentUser;
 	} catch (error) {
-		console.error('Error getting user info:', error);
+		console.error('InitializeAuth error:', error);
 		currentUser = { username: 'anonymous', isAuthenticated: false };
 		updateUserInterface();
+		setAuthState('unauthenticated');
+		removeCachedUsername(); // Clear cache on error too
+		updateLocalStateAndUI([]);
 		return currentUser;
 	}
 }
@@ -297,9 +363,16 @@ function updateUserInterface() {
 	userButton.textContent = currentUser.isAuthenticated ? currentUser.username.charAt(0).toUpperCase() : '👤';
 	userButton.title = currentUser.isAuthenticated ? `Signed in as ${currentUser.username}` : 'Sign In';
 	userButton.classList.toggle('authenticated-user', currentUser.isAuthenticated);
+}
 
-	document.documentElement.classList.remove('authenticated', 'unauthenticated');
-	document.documentElement.classList.add(currentUser.isAuthenticated ? 'authenticated' : 'unauthenticated');
+// Modified: Clear client state including localStorage
+function clearClientSessionState() {
+	removeCachedUsername(); // Clear localStorage cache
+	currentUser = { username: 'anonymous', isAuthenticated: false };
+	updateUserInterface();
+	setAuthState('unauthenticated');
+	updateLocalStateAndUI([]); // Clear the list data
+	console.log('Client session state cleared.');
 }
 
 // Handle auth dialog interactions
@@ -321,9 +394,9 @@ function setupAuthDialog() {
 	}
 
 	const resetAuthForm = () => {
-		authForm.reset(); // Valid on HTMLFormElement
+		authForm.reset(); // Valid on HTMLFormElemen
 		authForm.dataset.mode = 'login';
-		// Use standard 'if' checks before assignment
+		// Use standard 'if' checks before assignmen
 		if (authTitle) authTitle.textContent = 'Sign In';
 		if (submitAuthBtn) submitAuthBtn.textContent = 'Login';
 		if (authToggleBtn) authToggleBtn.textContent = 'New user? Create account';
@@ -399,14 +472,14 @@ function setupAuthDialog() {
 				authDialog.close();
 				resetAuthForm();
 
-				currentUser = {
-					username: response.username,
-					isAuthenticated: true,
-				};
+				// Store username in localStorage immediately for optimistic auth on next page load
+				setCachedUsername(response.username);
 
-				updateUserInterface();
-				UI.showStatusMessage(`Welcome, ${currentUser.username}!`);
-				fetchAndDisplayLinks();
+				// Close dialog and show welcome message
+				UI.showStatusMessage(`Welcome, ${response.username}!`);
+
+				// Re-run the auth flow to update the UI and fetch data
+				await initializeAuth();
 			} catch (error: any) {
 				showAuthError(error?.message || 'Authentication failed');
 			} finally {
@@ -613,12 +686,6 @@ async function handleDeleteAccount() {
 	}
 }
 
-function clearClientSessionState() {
-	API._updateUserState(null);
-	currentUser = { username: 'anonymous', isAuthenticated: false };
-	updateUserInterface();
-}
-
 async function showCalendarDialog() {
 	const dialog = document.getElementById('calendarDialog') as HTMLDialogElement | null;
 	const urlInput = document.getElementById('calendarUrlInput') as HTMLInputElement | null;
@@ -718,6 +785,9 @@ document.addEventListener('DOMContentLoaded', () => {
 	// Initialize UI event delegation
 	UI.initEventDelegation();
 
+	// Run the optimistic auth check *FIRST*
+	checkInitialAuthState();
+
 	// Set up input validation
 	// Assert type
 	const linkInput = document.getElementById('linkInput') as HTMLInputElement | null;
@@ -776,17 +846,11 @@ document.addEventListener('DOMContentLoaded', () => {
 		calendarButton.addEventListener('click', showCalendarDialog);
 	}
 
-	initializeAuth()
-		.then((user) => {
-			if (user.isAuthenticated) {
-				initializeData();
-			}
-		})
-		.catch((error) => {
-			console.error('Authentication check failed:', error);
-			document.documentElement.classList.remove('authenticated');
-			document.documentElement.classList.add('unauthenticated');
-		});
+	// Run full authentication check *AFTER* initial UI setup
+	initializeAuth().catch((error) => {
+		console.error('Authentication check failed:', error);
+		setAuthState('unauthenticated');
+	});
 });
 
 export { handleDelete, showImagePreview, closeImageDialog };
