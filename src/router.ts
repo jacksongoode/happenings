@@ -1,57 +1,158 @@
-type Handler = (request: Request, env: Env, user: ServerUser) => Promise<Response>;
-type Route = {
-	path: string;
-	method: string;
-	handler: Handler;
-	authRequired: boolean;
-};
-
 import type { ServerUser } from './utils/auth-utils';
+import type { Env } from './index'; // Assuming Env is defined in index.ts
 
+/**
+ * Handler function for processing route requests.
+ * @param request The incoming request object
+ * @param env Environment variables and bindings
+ * @param user The authenticated user information
+ * @param params Optional route parameters extracted from the URL
+ * @returns Promise resolving to a Response
+ */
+type Handler = (request: Request, env: Env, user: ServerUser, params?: Record<string, string>) => Promise<Response>;
+
+/**
+ * Represents a route configuration in the router.
+ */
+interface Route {
+	/** The route path pattern (e.g., '/api/items/:id') */
+	path: string;
+	/** HTTP method (GET, POST, PUT, DELETE, etc.) */
+	method: string;
+	/** Handler function to process matching requests */
+	handler: Handler;
+	/** Whether authentication is required for this route */
+	authRequired: boolean;
+	/** Parameter names extracted from the path pattern */
+	paramNames?: string[];
+	/** Compiled regular expression for matching URLs with parameters */
+	regex?: RegExp;
+}
+
+/**
+ * A simple HTTP router for handling API requests.
+ * Supports path parameters (e.g., '/api/items/:id') and authentication requirements.
+ */
 export class Router {
+	/** Collection of registered routes */
 	private routes: Route[] = [];
 
-	add(method: string, path: string, handler: Handler, authRequired = false) {
-		this.routes.push({ method, path, handler, authRequired });
+	/**
+	 * Adds a new route to the router.
+	 * @param method HTTP method for this route
+	 * @param path URL path pattern, can include parameters like '/:id'
+	 * @param handler Function to handle matching requests
+	 * @param authRequired Whether authentication is required
+	 * @returns The router instance for chaining
+	 */
+	add(method: string, path: string, handler: Handler, authRequired = false): Router {
+		const paramNames: string[] = [];
+
+		// Convert path segments like /:id into regex capture groups
+		const pathRegex = path.replace(/\/:([^\/]+)/g, (_, name) => {
+			paramNames.push(name);
+			return '/([^/]+)'; // Capture group for the parameter value
+		});
+
+		// Only create regex if the path contains parameters
+		const regex = paramNames.length > 0 ? new RegExp(`^${pathRegex}$`) : undefined;
+
+		this.routes.push({
+			method,
+			path,
+			handler,
+			authRequired,
+			regex,
+			paramNames: paramNames.length > 0 ? paramNames : undefined,
+		});
+
 		return this;
 	}
 
+	/**
+	 * Processes an incoming request and routes it to the appropriate handler.
+	 * @param request The incoming request object
+	 * @param env Environment variables and bindings
+	 * @param user The authenticated user information
+	 * @returns Promise resolving to a Response, or null if no route matches
+	 */
 	async handle(request: Request, env: Env, user: ServerUser): Promise<Response | null> {
 		const url = new URL(request.url);
 		const method = request.method;
 		const pathname = url.pathname;
 
-		// Regex for the calendar route
-		const calendarRouteRegex = /^\/api\/calendar\/(.+)\.ics$/;
+		// Try to find a matching route
+		for (const route of this.routes) {
+			// Skip routes with non-matching methods
+			if (route.method !== method) {
+				continue;
+			}
 
-		// Find a route that matches the method and path pattern
-		const route = this.routes.find(
-			(r) =>
-				r.method === method &&
-				(r.path === pathname || // Exact match OR
-					(r.path === '/api/calendar/:token.ics' && calendarRouteRegex.test(pathname))), // Calendar route pattern match
-		);
+			// Check for a match and extract any parameters
+			const params = this.matchRoute(route, pathname);
 
-		if (!route) {
-			return null; // Route not found
+			// If we have a match (params can be undefined for non-parameterized routes)
+			if (params !== null) {
+				// Check authentication if required
+				if (route.authRequired && (!user || user.id === 'anonymous')) {
+					return this.createAuthError();
+				}
+
+				// Execute the matched route's handler
+				return route.handler(request, env, user, params);
+			}
 		}
 
-		// Check authentication if required by the matched route
-		if (route.authRequired && (!user || user.id === 'anonymous')) {
-			// Return a standard JSON error response for API routes
-			const apiError = {
-				success: false,
-				error: { message: 'Authentication required' },
-				status: 401,
-			};
-			return new Response(JSON.stringify(apiError), {
-				status: 401,
-				headers: { 'Content-Type': 'application/json' },
-			});
+		// No matching route found
+		return null;
+	}
+
+	/**
+	 * Attempts to match a route against a pathname and extract parameters.
+	 * @param route The route to match against
+	 * @param pathname The URL pathname to match
+	 * @returns Record of parameters if matched, null if not matched
+	 */
+	private matchRoute(route: Route, pathname: string): Record<string, string> | undefined | null {
+		// If the route has a regex pattern, try to match with it
+		if (route.regex && route.paramNames && route.paramNames.length > 0) {
+			const match = pathname.match(route.regex);
+
+			if (match) {
+				// Extract parameters from the match
+				const params: Record<string, string> = {};
+				route.paramNames.forEach((name, index) => {
+					if (match[index + 1]) {
+						params[name] = decodeURIComponent(match[index + 1]);
+					}
+				});
+				return params;
+			}
 		}
 
-		// Pass user to the handler
-		// Note: Parameter extraction (like the token) still happens in the handler itself
-		return route.handler(request, env, user);
+		// Check for an exact path match (no parameters)
+		if (route.path === pathname) {
+			return undefined; // Match with no parameters
+		}
+
+		// No match found
+		return null;
+	}
+
+	/**
+	 * Creates a standardized authentication error response.
+	 * @returns Authentication error response
+	 */
+	private createAuthError(): Response {
+		const apiError = {
+			success: false,
+			error: { message: 'Authentication required' },
+			status: 401,
+		};
+
+		return new Response(JSON.stringify(apiError), {
+			status: 401,
+			headers: { 'Content-Type': 'application/json' },
+		});
 	}
 }
