@@ -40,6 +40,13 @@ function isInPast(dateStr: string | undefined): boolean {
 
 const UI = {
 	_statusTimeout: null as NodeJS.Timeout | null,
+	_currentEntries: [] as LinkEntry[],
+	// Constants for animation classes
+	_expandedDetailClassesStr: 'max-h-screen opacity-100 visible',
+	_collapsedDetailClassesStr: 'max-h-0 opacity-0 invisible',
+	_expandedDetailClassesArr: 'max-h-screen opacity-100 visible'.split(' '),
+	_collapsedDetailClassesArr: 'max-h-0 opacity-0 invisible'.split(' '),
+	_detailsBaseClasses: 'transition-all duration-300 ease-in-out overflow-hidden',
 
 	renderEventCard(entry: LinkEntry, isPast = false): HTMLElement {
 		const url = entry.url;
@@ -66,6 +73,11 @@ const UI = {
 
 		// Use the new .loading-placeholder component class
 		const placeholderClass = 'loading-placeholder';
+
+		// Base classes for the details container animation
+		const detailsBaseClasses = 'transition-all duration-300 ease-in-out overflow-hidden';
+		// Padding removed from expanded state, will be applied to inner div - use constant
+		// const detailsExpandedClasses = 'max-h-screen opacity-100 visible';
 
 		li.innerHTML = `
 			<div class="flex justify-between items-center p-4 cursor-pointer">
@@ -121,11 +133,12 @@ const UI = {
 					}
 				</div>
 			</div>
-			<div class="expandedDetails hidden bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
+			<div class="expandedDetails ${this._detailsBaseClasses} ${this._collapsedDetailClassesStr} bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
 				${
+					// Inner content
 					!isLoading
 						? `
-					<div class="p-4 space-y-3">
+					<div class="p-4 space-y-3"> ${/* Padding applied here */ ''}
 						${
 							details.date
 								? `
@@ -215,12 +228,33 @@ const UI = {
 		return li;
 	},
 
+	/** Helper to set the visual and ARIA state for card expansion */
+	_setExpansionState(item: HTMLElement, expand: boolean) {
+		const details = item.querySelector('.expandedDetails');
+		if (!details) return;
+
+		if (expand) {
+			details.classList.remove(...this._collapsedDetailClassesArr);
+			details.classList.add(...this._expandedDetailClassesArr);
+			item.setAttribute('aria-expanded', 'true');
+		} else {
+			details.classList.remove(...this._expandedDetailClassesArr);
+			details.classList.add(...this._collapsedDetailClassesArr);
+			item.setAttribute('aria-expanded', 'false');
+			if (item.classList.contains('editing')) {
+				this.restoreFields(item);
+			}
+		}
+	},
+
 	updateList(entries: LinkEntry[]) {
+		this._currentEntries = entries;
+
 		// Store expanded states before updating
 		const expandedUrls = new Set<string>();
-		// Select elements that do NOT have the 'hidden' class
-		document.querySelectorAll('.expandedDetails:not(.hidden)').forEach((details) => {
-			const listItem = details.closest('li[data-url]') as HTMLElement;
+		// Select elements based on aria-expanded attribute
+		document.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]').forEach((expandedLi) => {
+			const listItem = expandedLi as HTMLElement;
 			if (listItem && listItem.dataset.url) {
 				const decodedUrl = decodeURIComponent(listItem.dataset.url);
 				expandedUrls.add(decodedUrl);
@@ -344,89 +378,105 @@ const UI = {
 	 * @returns {HTMLElement} The past events section element
 	 */
 	createPastEventsSection(pastEvents: LinkEntry[], expandedUrls: Set<string>): HTMLElement {
-		// Create section container
-		const section = document.createElement('li');
-		section.className = 'past-events-group';
+		// Create main container like an event card
+		const sectionLi = document.createElement('li');
+		sectionLi.className = 'event-card';
+		sectionLi.tabIndex = 0;
+		sectionLi.setAttribute('role', 'button');
+		sectionLi.setAttribute('aria-expanded', 'false');
+		sectionLi.dataset.role = 'past-events-container'; // Identifier
 
-		// Create header with count and actions
-		const header = document.createElement('div');
-		header.className = 'past-events-header';
-		header.tabIndex = 0; // Make header focusable
-		header.setAttribute('role', 'button'); // Indicate it acts like a button
-		header.setAttribute('aria-expanded', 'false'); // Initial state is collapsed
-		header.innerHTML = `
-			<span>Past Events (${pastEvents.length})</span>
-			<div class="past-events-actions">
-				<button class="clear-past-btn">Clear All</button>
-				<span class="past-events-indicator">→</span>
-			</div>
-		`;
+		// Header content (inside the clickable card area)
+		const headerDiv = document.createElement('div');
+		headerDiv.className = 'flex justify-between items-center p-4 cursor-pointer'; // Standard card header padding
+		headerDiv.innerHTML = `
+            <div class="flex items-center gap-4 min-w-0">
+                ${/* Removed calendar icon span */ ''}
+                <div class="min-w-0">
+                    <h3 class="text-sm">Past Events (${pastEvents.length})</h3>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 ml-4">
+                 <button class="clear-past-btn text-xs opacity-70 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/[.05] dark:hover:bg-white/[.05]" aria-label="Clear all past events">Clear All</button>
+                 <span class="toggle-indicator text-lg transition-transform duration-300">→</span>
+             </div>
+        `;
 
-		// Create container for the past events
-		const container = document.createElement('ul');
-		container.className = 'events-container space-y-3 collapsed';
+		// Expanded details container (holds the scrollable list)
+		const detailsDiv = document.createElement('div');
+		detailsDiv.className = `expandedDetails ${this._detailsBaseClasses} ${this._collapsedDetailClassesStr} bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700`;
 
-		// Add past events to container
+		// Inner scrollable list container
+		const innerUl = document.createElement('ul');
+		// Set max-height to 1000px using arbitrary value
+		innerUl.className = 'past-events-list space-y-3 p-4 max-h-[1000px] overflow-y-auto';
+
+		// Add past event cards to the inner list
 		pastEvents.forEach((entry) => {
 			const card = this.renderEventCard(entry, true);
-			container.appendChild(card);
+			innerUl.appendChild(card);
 			const entryUrl = entry.url;
-			// Restore expanded state by removing 'hidden' class
+			// Restore expanded state of individual past events
 			if (entryUrl && expandedUrls.has(entryUrl)) {
-				card.querySelector('.expandedDetails')?.classList.remove('hidden');
+				this._setExpansionState(card, true);
 			}
 		});
 
-		// Set up event handlers
-		this.setupPastEventsSectionHandlers(header, container, pastEvents);
+		detailsDiv.appendChild(innerUl); // Add inner list to details container
 
 		// Assemble the section
-		section.appendChild(header);
-		section.appendChild(container);
+		sectionLi.appendChild(headerDiv);
+		sectionLi.appendChild(detailsDiv);
 
-		return section;
+		// Set up event handlers (modified for the new structure)
+		this.setupPastEventsSectionHandlers(sectionLi, pastEvents);
+
+		return sectionLi;
 	},
 
 	/**
-	 * Sets up event handlers for the past events section
-	 * @param {HTMLElement} header - The section header element
-	 * @param {HTMLElement} container - The container element for past events
+	 * Sets up event handlers for the NEW past events section structure
+	 * @param {HTMLElement} sectionLi - The main li element acting as the card
 	 * @param {LinkEntry[]} pastEvents - Array of past event entries
 	 */
-	setupPastEventsSectionHandlers(header: HTMLElement, container: HTMLElement, pastEvents: LinkEntry[]) {
+	setupPastEventsSectionHandlers(sectionLi: HTMLElement, pastEvents: LinkEntry[]) {
+		const toggleButton = sectionLi.querySelector('.toggle-indicator'); // Find the indicator again
+
 		const toggleSection = () => {
-			const isCollapsed = container.classList.toggle('collapsed');
-			header.setAttribute('aria-expanded', String(!isCollapsed));
-			const indicator = header.querySelector('.past-events-indicator') as HTMLElement | null;
-			if (indicator) {
-				indicator.textContent = isCollapsed ? '→' : '↓';
+			const isExpanding = sectionLi.getAttribute('aria-expanded') !== 'true';
+			this._setExpansionState(sectionLi, isExpanding);
+			if (toggleButton) {
+				toggleButton.classList.toggle('rotate-90', isExpanding);
 			}
 		};
 
-		// Add event listener to toggle indicator
-		header.querySelector('.past-events-indicator')?.addEventListener('click', (e) => {
+		// Toggle when clicking the indicator icon
+		toggleButton?.addEventListener('click', (e) => {
 			e.stopPropagation();
 			toggleSection();
 		});
 
-		// Add click handler for the header (excluding buttons)
-		header.addEventListener('click', (e) => {
+		// Toggle when clicking the main header area (excluding buttons)
+		sectionLi.addEventListener('click', (e) => {
 			const target = e.target as HTMLElement;
-			if (!target.closest('.clear-past-btn') && !target.closest('.past-events-indicator')) {
+			if (!target.closest('button') && !target.closest('.expandedDetails')) {
 				toggleSection();
 			}
 		});
 
-		// Add keydown handler for Enter/Space on the header itself
-		header.addEventListener('keydown', (e) => {
+		// Toggle with Enter/Space key
+		sectionLi.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault(); // Prevent default space scroll / button click
-				toggleSection();
+				// Ensure the event target is the main li itself, not an inner element
+				if (e.target === sectionLi) {
+					e.preventDefault();
+					toggleSection();
+				}
 			}
 		});
 
 		// Add clear all functionality
-		header.querySelector('.clear-past-btn')?.addEventListener('click', (e) => {
+		sectionLi.querySelector('.clear-past-btn')?.addEventListener('click', (e) => {
 			e.stopPropagation();
 
 			// Get all past event URLs
@@ -494,7 +544,6 @@ const UI = {
 		const listElement = document.getElementById('linkList');
 		if (!listElement) return;
 
-		// Single event listener for all list interactions
 		listElement.addEventListener('click', (e) => {
 			const target = e.target as HTMLElement;
 			const listItem = target.closest('li[data-url][tabindex="0"]') as HTMLElement | null; // Ensure it's our focusable li
@@ -639,9 +688,11 @@ const UI = {
 				return;
 			}
 
-			// Toggle details when clicking on the card header (except buttons, input, textarea, a, .expandedDetails)
-			// This click listener handles mouse clicks
-			if (!target.closest('button, input, textarea, a, .expandedDetails')) {
+			// Toggle details logic refined for nesting
+			// Check if the click is within the header area (first direct div child) of the identified listItem,
+			// and not on an interactive element within that header.
+			const headerDiv = listItem.querySelector(':scope > div:first-child'); // Assumes header is first div
+			if (headerDiv && headerDiv.contains(target) && !target.closest('button, a, input, textarea')) {
 				this.toggleItemExpansion(listItem);
 			}
 		});
@@ -664,36 +715,18 @@ const UI = {
 		const targetDetails = listItem.querySelector('.expandedDetails');
 		if (!targetDetails) return;
 
-		const isCurrentlyVisible = !targetDetails.classList.contains('hidden');
-		const expandTarget = !isCurrentlyVisible; // True if we are about to expand this item
+		const isCurrentlyVisible = listItem.getAttribute('aria-expanded') === 'true';
+		const expandTarget = !isCurrentlyVisible;
 
-		// First, collapse all *other* items
+		// First, collapse all *other* items using the helper
 		document.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]').forEach((expandedLi) => {
 			if (expandedLi !== listItem) {
-				const details = expandedLi.querySelector('.expandedDetails');
-				if (details) {
-					details.classList.add('hidden');
-					expandedLi.setAttribute('aria-expanded', 'false'); // Update ARIA state
-					if (expandedLi.classList.contains('editing')) {
-						this.restoreFields(expandedLi as HTMLElement); // Cast needed as querySelectorAll returns Element
-					}
-				}
+				this._setExpansionState(expandedLi as HTMLElement, false);
 			}
 		});
 
-		// Now, handle the target item
-		if (expandTarget) {
-			// Expand the target one
-			targetDetails.classList.remove('hidden');
-			listItem.setAttribute('aria-expanded', 'true'); // Update ARIA state
-		} else {
-			// Collapse the target one (if it was already open)
-			if (listItem.classList.contains('editing')) {
-				this.restoreFields(listItem);
-			}
-			targetDetails.classList.add('hidden');
-			listItem.setAttribute('aria-expanded', 'false'); // Update ARIA state
-		}
+		// Now, handle the target item using the helper
+		this._setExpansionState(listItem, expandTarget);
 	},
 
 	// Simple helper to restore original fields
@@ -773,14 +806,25 @@ const UI = {
 				const card = this.renderEventCard(entry);
 				container.appendChild(card);
 				const entryUrl = entry.url;
-				// Restore expanded state by removing 'hidden' class
+				// Restore expanded state by applying expanded classes
 				if (entryUrl && expandedUrls && expandedUrls.has(entryUrl)) {
-					card.querySelector('.expandedDetails')?.classList.remove('hidden');
+					const detailsElement = card.querySelector('.expandedDetails');
+					if (detailsElement) {
+						// Use shared class arrays
+						detailsElement.classList.remove(...this._collapsedDetailClassesArr);
+						detailsElement.classList.add(...this._expandedDetailClassesArr);
+						card.setAttribute('aria-expanded', 'true');
+					}
 				}
 			});
 		}
 
 		return section;
+	},
+
+	// Add method to retrieve cached entries
+	getCurrentEntries(): LinkEntry[] {
+		return this._currentEntries;
 	},
 };
 
