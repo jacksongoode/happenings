@@ -18,6 +18,11 @@ dayjs.extend(timezone);
 dayjs.extend(isToday);
 dayjs.extend(isBetween);
 
+/**
+ * Service class responsible for fetching content from a URL, using AI to parse
+ * event details, and formatting the results.
+ * Includes caching and handling for specific website parsers.
+ */
 export class EventParserService {
 	// Add formats as a static readonly member
 	private static readonly TIME_PARSE_FORMATS = [
@@ -33,6 +38,11 @@ export class EventParserService {
 		'HH:mm',
 	];
 
+	/**
+	 * Creates an instance of the EventParserService.
+	 * @param apiKey The API key for the Groq service.
+	 * @param kv The KVNamespace for caching results.
+	 */
 	constructor(
 		private apiKey: string,
 		private kv: KVNamespace,
@@ -118,9 +128,11 @@ export class EventParserService {
 	}
 
 	/**
-	 * Main method to fetch and parse event details from a URL
-	 * @param url - URL of the event to parse
-	 * @returns Parsed event details
+	 * Main method to fetch content from a URL, parse it using AI, and extract event details.
+	 * Uses caching to avoid re-parsing recently analyzed URLs.
+	 * Handles specific parsers (like Instagram) before falling back to general AI parsing.
+	 * @param url The URL of the event page to parse.
+	 * @returns A promise resolving to the extracted event details object, or a fallback object on failure.
 	 */
 	async parseEventDetails(url: string) {
 		if (!this.apiKey) {
@@ -564,7 +576,10 @@ For Instagram Posts:
 	}
 
 	/**
-	 * Public method for testing text decoding functionality
+	 * Public method specifically for testing the text decoding functionality.
+	 * Applies the same decoding logic used internally.
+	 * @param text The text string to decode.
+	 * @returns The decoded text string.
 	 */
 	testDecodeText(text: string): string {
 		return this.decodeAllEscapes(text);

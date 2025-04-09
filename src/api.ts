@@ -11,17 +11,18 @@ import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { decodeHTML } from 'entities';
 dayjs.extend(customParseFormat);
 
-// Define the expected request body types
 interface UrlRequest {
 	url: string;
 }
 
-// UpdateRequest no longer needs URL, ID comes from path
 interface UpdateRequest {
 	updates: Partial<EntryDetails>;
 }
 
-// Clean API Response Types
+interface BatchDeleteRequest {
+	ids: string[];
+}
+
 interface ApiErrorDetails {
 	message: string;
 	details?: string;
@@ -64,8 +65,12 @@ const createSuccessResponse = <T>(data: T): ApiSuccess<T> => ({
 	data,
 });
 
-// --- Removed validateUrlRequest as ID is preferred for targeting existing entries ---
-// We still need URL validation for adding new entries
+/**
+ * Validates the request body for adding a new link.
+ * Ensures the presence and validity of the 'url' property.
+ * @param request The incoming Request object.
+ * @returns A promise resolving to an object containing the decoded URL or an error object.
+ */
 const validateAddRequest = async (request: Request): Promise<{ url: string; error?: ApiErrorDetails & { status: number } }> => {
 	try {
 		const body = (await request.json()) as UrlRequest;
@@ -107,7 +112,13 @@ interface UserCredentials {
 	password: string;
 }
 
-// Helper function to generate ICS content using ical-generator and dayjs
+/**
+ * Generates an iCalendar (.ics) file content string from a list of LinkEntry objects.
+ * Filters entries to include only those with necessary details (title, startDate).
+ * Constructs calendar events with appropriate start/end times and details.
+ * @param entries An array of LinkEntry objects.
+ * @returns A string containing the generated iCalendar data.
+ */
 const generateICS = (entries: LinkEntry[]): string => {
 	const calendar = ical({
 		name: 'Happenings',
@@ -188,10 +199,18 @@ export interface Env {
 	ASSETS?: { fetch: typeof fetch };
 }
 
+/**
+ * Creates and configures the main API router.
+ * Defines all API endpoints, including handlers for happenings, analysis, authentication, proxy, and calendar feeds.
+ * @param env The environment bindings (KV namespace, API keys, etc.).
+ * @param user The authenticated user object derived from the request.
+ * @returns An instance of the configured Router.
+ */
 export function createApiRouter(env: Env, user: ServerUser): Router {
 	const links = new KVLinkService(env.HAPPENINGS, user);
 	const router = new Router();
 
+	/** Helper to create a standard Response object with CORS headers. */
 	const createResponse = (body: string | null, status = 200, contentType = 'application/json', extraHeaders = {}) =>
 		new Response(body, {
 			status,
@@ -202,6 +221,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			},
 		});
 
+	/** Helper to create a JSON response using the standardized ApiResponse format. */
 	const jsonResponse = <T>(response: ApiResponse<T>, createdStatus?: number) =>
 		createResponse(JSON.stringify(response), createdStatus ?? ('status' in response ? response.status : 200));
 
@@ -284,18 +304,22 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 	router.add(
 		'DELETE',
-		'/api/happenings/:id',
-		async (request: Request, _env: Env, _user: ServerUser, params: { id?: string } | undefined) => {
-			const id = params?.id;
-			if (!id) {
-				return jsonResponse(createErrorResponse('Missing happening ID', null, 400));
-			}
-
+		'/api/happenings',
+		async (request: Request) => {
 			try {
-				await links.deleteLink(id);
+				// Expect a body with an array of IDs
+				const body = (await request.json()) as BatchDeleteRequest;
+				const ids = body.ids;
+
+				if (!ids || !Array.isArray(ids) || ids.length === 0) {
+					return jsonResponse(createErrorResponse('Missing or invalid IDs array in request body', null, 400));
+				}
+
+				// Use the new batch delete method
+				await links.deleteLinks(ids);
 				return createResponse(null, 204, undefined); // Return 204 No Content
 			} catch (error) {
-				return jsonResponse(createErrorResponse('Failed to delete happening', error));
+				return jsonResponse(createErrorResponse('Failed to delete happenings', error));
 			}
 		},
 		true,
@@ -664,7 +688,10 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	return router;
 }
 
-// Helper function to add the session clearing cookie header
+/**
+ * Adds a Set-Cookie header to the given Response to clear the session cookie.
+ * @param response The Response object to modify.
+ */
 const addSessionClearCookie = (response: Response): void => {
 	response.headers.set('Set-Cookie', 'happenings_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
 };

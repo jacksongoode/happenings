@@ -15,12 +15,20 @@ const LINKS_KEY_PREFIX = 'links:';
 const USER_LINKS_KEY = (userId: string) => `${LINKS_KEY_PREFIX}${userId}`;
 const ANONYMOUS_LINKS_KEY = `${LINKS_KEY_PREFIX}anonymous`;
 
+/**
+ * Service class for managing LinkEntry data stored in Cloudflare KV Namespace.
+ * Handles operations based on the authenticated user context.
+ */
 export class KVLinkService {
 	private kv: KVNamespace;
-	// Use ServerUser type for the user property
 	private user: ServerUser;
 	private linksKey: string;
 
+	/**
+	 * Creates an instance of KVLinkService.
+	 * @param kv The KVNamespace instance.
+	 * @param user The authenticated user (optional, defaults to anonymous).
+	 */
 	constructor(kv: KVNamespace, user?: ServerUser) {
 		this.kv = kv;
 		// Default to anonymous user if none provided, matching index.ts logic
@@ -34,10 +42,21 @@ export class KVLinkService {
 		return linksJson ? JSON.parse(linksJson) : [];
 	}
 
+	/**
+	 * Retrieves all link entries for the current user.
+	 * @returns A promise resolving to an array of LinkEntry objects.
+	 */
 	async getLinks(): Promise<LinkEntry[]> {
 		return this.getAllLinksForUser();
 	}
 
+	/**
+	 * Adds a new link entry for the current user after normalization.
+	 * If the normalized URL already exists, returns the existing entry.
+	 * @param url The URL to add.
+	 * @returns A promise resolving to the newly added or existing LinkEntry.
+	 * @throws Error if the URL is invalid.
+	 */
 	async addLink(url: string): Promise<LinkEntry> {
 		if (!isValidUrl(url)) {
 			throw new Error('Invalid URL provided');
@@ -46,7 +65,7 @@ export class KVLinkService {
 		const currentLinks = await this.getAllLinksForUser();
 
 		// Check for duplicate URL (optional, maybe allow duplicates if IDs are primary keys)
-		const existingEntry = currentLinks.find(link => compareUrls(link.url, normalized));
+		const existingEntry = currentLinks.find((link) => compareUrls(link.url, normalized));
 		if (existingEntry) {
 			console.log(`Link already exists: ${normalized}. Returning existing entry.`);
 			// Depending on requirements, you might throw an error or return the existing one
@@ -62,9 +81,18 @@ export class KVLinkService {
 		return newEntry; // Return only the new entry
 	}
 
+	/**
+	 * Updates the details of an existing link entry by its ID.
+	 * Merges the provided partial details with the existing details.
+	 * Regenerates the mapLink if the location is updated.
+	 * @param id The ID of the link entry to update.
+	 * @param details A partial object containing the details to update.
+	 * @returns A promise resolving to the updated LinkEntry.
+	 * @throws Error if the link entry with the given ID is not found.
+	 */
 	async updateLinkDetails(id: string, details: Partial<EntryDetails>): Promise<LinkEntry> {
 		const currentLinks = await this.getAllLinksForUser();
-		const linkIndex = currentLinks.findIndex(link => link.id === id);
+		const linkIndex = currentLinks.findIndex((link) => link.id === id);
 
 		if (linkIndex === -1) {
 			throw new Error(`Link with ID ${id} not found for update`);
@@ -75,7 +103,8 @@ export class KVLinkService {
 
 		// Regenerate mapLink if location is being updated
 		let mapLink: string | undefined = entryToUpdate.details?.mapLink; // Preserve existing if not changed
-		if (details.hasOwnProperty('location')) { // Check if location is explicitly in the updates
+		if (details.hasOwnProperty('location')) {
+			// Check if location is explicitly in the updates
 			mapLink = details.location?.trim()
 				? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(details.location)}`
 				: undefined;
@@ -103,20 +132,52 @@ export class KVLinkService {
 		return updatedEntry; // Return the fully updated entry
 	}
 
+	/**
+	 * Deletes a link entry by its ID for the current user.
+	 * Does nothing if the link entry is not found.
+	 * @param id The ID of the link entry to delete.
+	 * @returns A promise that resolves when the deletion is complete.
+	 */
 	async deleteLink(id: string): Promise<void> {
 		const currentLinks = await this.getAllLinksForUser();
-		const updatedLinks = currentLinks.filter(link => link.id !== id);
+		const updatedLinks = currentLinks.filter((link) => link.id !== id);
 
 		if (updatedLinks.length === currentLinks.length) {
 			// Optionally throw error or just log if not found
 			console.warn(`Link with ID ${id} not found for deletion.`);
 			// throw new Error(`Link with ID ${id} not found for deletion`);
-			return; // No changes needed
+			return;
 		}
 
 		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
 	}
 
+	/**
+	 * Deletes multiple link entries by their IDs for the current user.
+	 * @param ids An array of IDs of the link entries to delete.
+	 * @returns A promise that resolves when the deletion is complete.
+	 */
+	async deleteLinks(ids: string[]): Promise<void> {
+		if (!ids || ids.length === 0) {
+			return; // Nothing to delete
+		}
+		const currentLinks = await this.getAllLinksForUser();
+		const idsToDeleteSet = new Set(ids);
+		const updatedLinks = currentLinks.filter((link) => !idsToDeleteSet.has(link.id));
+
+		// No need to check if length changed, just update if there's a difference
+		if (updatedLinks.length !== currentLinks.length) {
+			await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
+		} else {
+			// Log if none of the provided IDs were found
+			console.warn(`None of the provided IDs found for deletion: ${ids.join(', ')}`);
+		}
+	}
+
+	/**
+	 * Clears all link entries for the current user.
+	 * @returns A promise that resolves when all entries are cleared.
+	 */
 	async clearAll(): Promise<void> {
 		await this.kv.delete(this.linksKey);
 	}

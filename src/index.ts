@@ -14,6 +14,13 @@
 import { createApiRouter } from './api';
 import { verifySessionValue, type ServerUser } from './utils/auth-utils';
 
+/**
+ * Defines the environment variables and bindings expected by the Worker.
+ * - HAPPENINGS: KV Namespace for storing application data.
+ * - GROQ_API_KEY: API key for the Groq AI service.
+ * - AI: Binding for Cloudflare Workers AI (if used).
+ * - ASSETS: Fetcher binding for serving static assets.
+ */
 export interface Env {
 	HAPPENINGS: KVNamespace;
 	GROQ_API_KEY: string;
@@ -21,7 +28,13 @@ export interface Env {
 	ASSETS: Fetcher;
 }
 
-// Helper function to extract user information from the request cookies
+/**
+ * Extracts user information from the request's 'Cookie' header.
+ * Verifies the session cookie value and returns a ServerUser object.
+ * Defaults to an anonymous user if the cookie is missing or invalid.
+ * @param request The incoming Request object.
+ * @returns A ServerUser object representing the identified user.
+ */
 function getUserFromRequest(request: Request): ServerUser {
 	const cookieHeader = request.headers.get('Cookie');
 	const cookies = cookieHeader ? Object.fromEntries(cookieHeader.split(';').map((c) => c.trim().split('='))) : {};
@@ -33,6 +46,16 @@ function getUserFromRequest(request: Request): ServerUser {
 }
 
 export default {
+	/**
+	 * The main fetch handler for the Cloudflare Worker.
+	 * Routes requests starting with '/api/' to the API router.
+	 * Serves static assets for all other requests via the ASSETS fetcher.
+	 * Extracts user information for API routes.
+	 * @param request The incoming request.
+	 * @param env The environment bindings.
+	 * @param ctx The execution context.
+	 * @returns A Promise resolving to the Response.
+	 */
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 		const url = new URL(request.url);
 		const user = getUserFromRequest(request);

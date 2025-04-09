@@ -18,33 +18,51 @@ const defaultOptions = {
 let userCache: UserCacheData | null = null;
 
 /**
- * Gets a cookie value by name
- * @param {string} name - Cookie name
- * @returns {string|null} Cookie value or null if not found
- */
-const getCookie = (name: string): string | null => {
-	const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
-	return match ? match[3] : null;
-};
-
-/**
- * Handles API responses and extracts the data or throws an error
+ * Handles API response and converts to JSON or null for 204
  * @param {Response} response - The fetch Response object
- * @returns {Promise<any>} The response data
- * @throws {Error} If the response indicates an error
+ * @returns {Promise<any>} Parsed JSON response or null for 204
+ * @throws Will throw if response is not ok
  */
-const handleApiResponse = async (response: Response) => {
-	// Handle 204 No Content responses
+async function handleApiResponse(response: Response): Promise<any> {
+	// For 204 No Content, return null (successful delete/clear operations)
 	if (response.status === 204) {
-		return null; // Or return { success: true } if preferred
+		return null;
 	}
 
-	const data = await response.json();
-	if (!response.ok || data.success === false) {
-		throw new Error(data.error?.message || 'Request failed');
+	if (!response.ok) {
+		// Try to get the error JSON
+		let errorMessage: string;
+		try {
+			const errorData = await response.json();
+			errorMessage = errorData.message || `HTTP error ${response.status}`;
+		} catch (e) {
+			errorMessage = `HTTP error ${response.status}`;
+		}
+		throw new Error(errorMessage);
 	}
-	return data.data; // Return the actual data payload
-};
+
+	// Check if the response is JSON
+	const contentType = response.headers.get('content-type');
+	if (!contentType || !contentType.includes('application/json')) {
+		// If not JSON, return null (or potentially the text content if needed)
+		return null;
+	}
+
+	// Parse JSON and check for the common .data wrapper
+	try {
+		const body = await response.json();
+		// If body exists and has a 'data' property, return that
+		if (body && body.hasOwnProperty('data')) {
+			return body.data;
+		}
+		// Otherwise, return the whole body (handles cases without the wrapper)
+		return body;
+	} catch (e) {
+		// Handle JSON parsing error
+		console.error('Failed to parse JSON response', e);
+		throw new Error('Invalid JSON response from server');
+	}
+}
 
 /**
  * API client for interacting with the backend
@@ -82,7 +100,7 @@ const API = {
 		// Skip retries for auth-related endpoints
 		const authEndpoints = ['me', 'login', 'logout', 'register', 'account', 'me/calendar-url', 'me/regenerate-calendar-token'];
 		// Check if endpoint *starts* with any of these (to handle /account delete)
-		if (authEndpoints.some(authEp => endpoint.startsWith(authEp))) {
+		if (authEndpoints.some((authEp) => endpoint.startsWith(authEp))) {
 			return makeRequest();
 		}
 
@@ -96,9 +114,11 @@ const API = {
 	get: (): Promise<LinkEntry[]> =>
 		withRetries(async () => {
 			try {
-				// Endpoint remains the same for fetching all
-				return await API.request('happenings');
-			} catch (error) { // Specify error type
+				// API.request now returns the data array directly (or null)
+				const data = await API.request('happenings');
+				return data || []; // Return data or empty array if data is missing/null
+			} catch (error) {
+				// Specify error type
 				console.error('Error fetching events:', error);
 				return []; // Return empty array on failure
 			}
@@ -122,15 +142,24 @@ const API = {
 	 * @param {string} id - The ID of the happening to delete.
 	 * @returns {Promise<null>} Null on success.
 	 */
-	delete: async (id: string): Promise<null> => {
+	delete: async (idOrIds: string | string[]): Promise<null> => {
 		try {
-			// Construct endpoint with ID
-			return await API.request(`happenings/${id}`, {
+			// No need to construct endpoint with ID in path anymore
+			// Always send IDs in the body
+			const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
+			if (ids.length === 0) {
+				console.warn('API.delete called with empty ID array.');
+				return null; // Nothing to delete
+			}
+
+			return await API.request(`happenings`, {
 				method: 'DELETE',
-				// No body needed for DELETE by ID
+				// Send IDs in the body
+				body: JSON.stringify({ ids }),
 			});
 		} catch (error: any) {
-			console.error(`Error deleting event with ID ${id}:`, error);
+			const idString = Array.isArray(idOrIds) ? idOrIds.join(', ') : idOrIds;
+			console.error(`Error deleting event(s) with ID(s) ${idString}:`, error);
 			throw error; // Re-throw to allow UI handling
 		}
 	},
@@ -140,7 +169,7 @@ const API = {
 	 * @param {string} url - The URL to analyze.
 	 * @returns {Promise<LinkEntry>} The resulting happening entry (created or updated).
 	 */
-	analyze: async (url: string): Promise<LinkEntry> => {
+	analyze: (url: string): Promise<LinkEntry> => {
 		return API.request('happenings/analyze', {
 			method: 'POST',
 			body: JSON.stringify({ url }),
@@ -161,10 +190,11 @@ const API = {
 	 * Force clears the entire database (use with caution).
 	 * @returns {Promise<any>} Backend confirmation message.
 	 */
-	forceClear: (): Promise<{ message: string }> =>
-		API.request('happenings/force-clear', {
+	forceClear: (): Promise<{ message: string }> => {
+		return API.request('happenings/force-clear', {
 			method: 'POST',
-		}),
+		});
+	},
 
 	/**
 	 * Updates a happening's details by ID. Endpoint expects ID in path.
@@ -174,13 +204,10 @@ const API = {
 	 */
 	update: async (id: string, updates: Partial<EntryDetails>): Promise<LinkEntry> => {
 		try {
-			// Construct endpoint with ID
-			const response = await API.request(`happenings/${id}`, {
+			return await API.request(`happenings/${id}`, {
 				method: 'PATCH',
-				// Body only contains updates now
 				body: JSON.stringify({ updates }),
 			});
-			return response;
 		} catch (error: any) {
 			console.error(`Error updating event with ID ${id}:`, error);
 			throw error; // Re-throw for UI handling
@@ -191,53 +218,27 @@ const API = {
 	 * Gets current user info.
 	 * @returns {Promise<UserCacheData | { username: string, isAuthenticated: false }>} User info.
 	 */
-	getUser: async (): Promise<UserCacheData | { username: string, isAuthenticated: false }> => {
+	getUser: async (): Promise<UserCacheData | { username: string; isAuthenticated: false }> => {
 		// 1. Check in-memory cache
 		if (userCache) {
 			return userCache;
 		}
 
-		// 2. Check localStorage cache
-		const savedUser = localStorage.getItem('happenings_user');
-		if (savedUser) {
-			try {
-				const parsedUser = JSON.parse(savedUser);
-				if (parsedUser && parsedUser.id && parsedUser.username && parsedUser.hasOwnProperty('isAuthenticated')) {
-					userCache = parsedUser;
-					return userCache as UserCacheData;
-				} else {
-					localStorage.removeItem('happenings_user');
-					userCache = null;
-				}
-			} catch(e) {
-				// Consider logging parsing errors silently in production if desired
-				// console.warn('[API.getUser] localStorage parsing failed:', e);
-				localStorage.removeItem('happenings_user');
-				userCache = null;
-			}
-		}
-
-		// 3. If localStorage fails, ALWAYS try calling /api/me.
+		// 2. If not in memory, ALWAYS try calling /api/me.
 		try {
-			const userData = await API.request('me') as UserCacheData | null;
+			const userData = (await API.request('me')) as UserCacheData | null;
 
 			if (userData?.username && userData?.id) {
 				userCache = { id: userData.id, username: userData.username, isAuthenticated: true };
-				localStorage.setItem('happenings_user', JSON.stringify(userCache));
 				return userCache as UserCacheData;
 			} else {
-				localStorage.removeItem('happenings_user');
 				userCache = null;
 			}
 		} catch (error: any) {
-			// /api/me likely failed due to no/invalid cookie (e.g., 401/403)
-			// We can usually ignore this error client-side as it means the user isn't logged in.
-			// console.warn(`[API.getUser] /api/me request failed: ${error?.message}`);
-			localStorage.removeItem('happenings_user');
-				userCache = null;
+			userCache = null;
 		}
 
-		// 4. If all else fails, return anonymous user
+		// 3. If all else fails, return anonymous user
 		return { username: 'anonymous', isAuthenticated: false };
 	},
 
@@ -247,16 +248,14 @@ const API = {
 	 * @private
 	 */
 	_updateUserState: (userData: UserCacheData | null) => {
-		userCache = null;
 		if (userData && userData.id && userData.username) {
 			userCache = {
 				id: userData.id,
 				username: userData.username,
 				isAuthenticated: true,
 			};
-			localStorage.setItem('happenings_user', JSON.stringify(userCache));
 		} else {
-			localStorage.removeItem('happenings_user');
+			userCache = null;
 		}
 	},
 
@@ -266,25 +265,21 @@ const API = {
 	 * @param {string} password
 	 * @returns {Promise<UserCacheData>} Login result including user data.
 	 */
-	login: async (username: string, password: string): Promise<UserCacheData> => {
-		const result = await API.request('login', {
+	login: (username: string, password: string): Promise<UserCacheData> => {
+		return API.request('login', {
 			method: 'POST',
 			body: JSON.stringify({ username, password }),
-		}) as UserCacheData; // Assert response type
-		API._updateUserState(result);
-		return result;
+		});
 	},
 
 	/**
 	 * Logout current user.
 	 * @returns {Promise<any>} Logout result (structure depends on backend).
 	 */
-	logout: async (): Promise<any> => {
-		const result = await API.request('logout', {
+	logout: (): Promise<any> => {
+		return API.request('logout', {
 			method: 'POST',
 		});
-		API._updateUserState(null);
-		return result;
 	},
 
 	/**
@@ -293,25 +288,21 @@ const API = {
 	 * @param {string} password
 	 * @returns {Promise<UserCacheData>} Registration result including user data.
 	 */
-	register: async (username: string, password: string): Promise<UserCacheData> => {
-		const result = await API.request('register', {
+	register: (username: string, password: string): Promise<UserCacheData> => {
+		return API.request('register', {
 			method: 'POST',
 			body: JSON.stringify({ username, password }),
-		}) as UserCacheData; // Assert response type
-		API._updateUserState(result);
-		return result;
+		});
 	},
 
 	/**
 	 * Deletes the current user account.
 	 * @returns {Promise<any>} Result of account deletion.
 	 */
-	deleteAccount: async (): Promise<any> => {
-		const result = await API.request('account', {
+	deleteAccount: (): Promise<any> => {
+		return API.request('account', {
 			method: 'DELETE',
 		});
-		API._updateUserState(null);
-		return result;
 	},
 
 	/**
@@ -326,8 +317,8 @@ const API = {
 	 * @returns {Promise<string>} The calendar URL.
 	 */
 	getCalendarUrl: async (): Promise<string> => {
-		const result = await API.request('me/calendar-url') as { calendarUrl: string };
-		return result.calendarUrl;
+		const responseData = (await API.request('me/calendar-url')) as { calendarUrl: string };
+		return responseData.calendarUrl;
 	},
 
 	/**
@@ -335,10 +326,10 @@ const API = {
 	 * @returns {Promise<string>} The new calendar URL.
 	 */
 	regenerateCalendarToken: async (): Promise<string> => {
-		const result = await API.request('me/regenerate-calendar-token', {
+		const responseData = (await API.request('me/regenerate-calendar-token', {
 			method: 'POST',
-		}) as { calendarUrl: string };
-		return result.calendarUrl;
+		})) as { calendarUrl: string };
+		return responseData.calendarUrl;
 	},
 };
 
