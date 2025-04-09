@@ -26,6 +26,7 @@ export type EntryDetails = {
 };
 
 export type LinkEntry = {
+	id: string; // Add unique identifier
 	url: string; // Normalized URL as the key
 	details: EntryDetails | null; // Details can be null initially or if parsing fails
 	// Add metadata like addedAt, updatedAt if needed
@@ -33,7 +34,7 @@ export type LinkEntry = {
 
 // Define User structure if shared (adjust as needed)
 export type User = {
-	id: string; // e.g., username or a UUID
+	id?: string; // Optional user ID
 	username: string;
 	isAuthenticated: boolean;
 };

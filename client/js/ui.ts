@@ -1,7 +1,7 @@
 import { getFavicon, sortEntries } from './utils';
 import { handleDelete, showImagePreview } from './app';
 import { API } from './api';
-import type { LinkEntry } from '../../common/types';
+import type { LinkEntry, EntryDetails } from '../../common/types';
 
 function createLocalDate(dateStr: string | undefined): Date {
 	// Handle formatted dates like "Sat, Feb 1, 2025" or "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
@@ -63,7 +63,7 @@ const UI = {
 		li.className = `event-card ${isPastEvent ? 'past-event' : ''}`;
 		li.dataset.url = encodeURIComponent(url);
 		li.tabIndex = 0; // Make the list item focusable
-		li.setAttribute('role', 'button'); // Add role="button"
+		li.setAttribute('role', 'button');
 		li.setAttribute('aria-expanded', 'false'); // Initial state
 
 		// Store image URL in data attribute for easy access by event delegation
@@ -252,7 +252,6 @@ const UI = {
 
 		// Store expanded states before updating
 		const expandedUrls = new Set<string>();
-		// Select elements based on aria-expanded attribute
 		document.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]').forEach((expandedLi) => {
 			const listItem = expandedLi as HTMLElement;
 			if (listItem && listItem.dataset.url) {
@@ -260,6 +259,10 @@ const UI = {
 				expandedUrls.add(decodedUrl);
 			}
 		});
+
+		// Check and store the expanded state of the past events container
+		const pastEventsContainer = document.querySelector('li[data-role="past-events-container"]');
+		const wasPastEventsExpanded = pastEventsContainer?.getAttribute('aria-expanded') === 'true';
 
 		// Separate dated and undated entries
 		const datedEntries: LinkEntry[] = [];
@@ -357,6 +360,17 @@ const UI = {
 			list.appendChild(this.createSection('', group.entries, group.date, expandedUrls));
 		});
 
+		// Restore the expanded state of the past events container if it exists and was expanded
+		const newPastEventsContainer = list.querySelector('li[data-role="past-events-container"]') as HTMLElement | null;
+		if (newPastEventsContainer && wasPastEventsExpanded) {
+			this._setExpansionState(newPastEventsContainer, true);
+			// Also update the toggle indicator arrow
+			const toggleButton = newPastEventsContainer.querySelector('.toggle-indicator');
+			if (toggleButton) {
+				toggleButton.classList.add('rotate-90');
+			}
+		}
+
 		// Update clear all button visibility
 		const clearAllBtn = document.getElementById('clearAllBtn');
 		if (clearAllBtn) {
@@ -378,27 +392,25 @@ const UI = {
 	 * @returns {HTMLElement} The past events section element
 	 */
 	createPastEventsSection(pastEvents: LinkEntry[], expandedUrls: Set<string>): HTMLElement {
-		// Create main container like an event card
 		const sectionLi = document.createElement('li');
 		sectionLi.className = 'event-card';
 		sectionLi.tabIndex = 0;
 		sectionLi.setAttribute('role', 'button');
 		sectionLi.setAttribute('aria-expanded', 'false');
-		sectionLi.dataset.role = 'past-events-container'; // Identifier
+		sectionLi.dataset.role = 'past-events-container';
 
 		// Header content (inside the clickable card area)
 		const headerDiv = document.createElement('div');
-		headerDiv.className = 'flex justify-between items-center p-4 cursor-pointer'; // Standard card header padding
+		headerDiv.className = 'flex justify-between items-center py-2 px-4 cursor-pointer';
 		headerDiv.innerHTML = `
             <div class="flex items-center gap-4 min-w-0">
-                ${/* Removed calendar icon span */ ''}
                 <div class="min-w-0">
-                    <h3 class="text-sm">Past Events (${pastEvents.length})</h3>
+                    <h3 class="text-sm text-neutral-500 dark:text-neutral-400">Past Events (${pastEvents.length})</h3>
                 </div>
             </div>
             <div class="flex items-center gap-2 ml-4">
-                 <button class="clear-past-btn text-xs opacity-70 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/[.05] dark:hover:bg-white/[.05]" aria-label="Clear all past events">Clear All</button>
-                 <span class="toggle-indicator text-lg transition-transform duration-300">→</span>
+                 <button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/[.05] dark:hover:bg-white/[.05]" aria-label="Clear all past events">Clear All</button>
+                 <span class="toggle-indicator text-lg text-neutral-500 dark:text-neutral-400 transition-transform duration-300">→</span>
              </div>
         `;
 
@@ -408,7 +420,6 @@ const UI = {
 
 		// Inner scrollable list container
 		const innerUl = document.createElement('ul');
-		// Set max-height to 1000px using arbitrary value
 		innerUl.className = 'past-events-list space-y-3 p-4 max-h-[1000px] overflow-y-auto';
 
 		// Add past event cards to the inner list
@@ -422,9 +433,7 @@ const UI = {
 			}
 		});
 
-		detailsDiv.appendChild(innerUl); // Add inner list to details container
-
-		// Assemble the section
+		detailsDiv.appendChild(innerUl);
 		sectionLi.appendChild(headerDiv);
 		sectionLi.appendChild(detailsDiv);
 
@@ -479,24 +488,23 @@ const UI = {
 		sectionLi.querySelector('.clear-past-btn')?.addEventListener('click', (e) => {
 			e.stopPropagation();
 
-			// Get all past event URLs
-			const pastUrls = pastEvents.map((entry) => entry.url).filter((url): url is string => !!url);
+			// Get all past event IDs
+			const pastIds = pastEvents.map((entry) => entry.id).filter((id): id is string => !!id); // Get IDs instead of URLs
 
 			// If no past events, do nothing
-			if (pastUrls.length === 0) return;
+			if (pastIds.length === 0) return;
 
 			// Confirm before deleting
-			if (confirm(`Delete all ${pastUrls.length} past events?`)) {
-				// Delete each past event
-				Promise.all(pastUrls.map((url) => API.delete(url)))
+			if (confirm(`Delete all ${pastIds.length} past events?`)) {
+				Promise.all(pastIds.map((id) => API.delete(id)))
 					.then(() => {
-						this.showStatusMessage(`Deleted ${pastUrls.length} past events`);
+						this.showStatusMessage(`Deleted ${pastIds.length} past events`);
 						this.refreshList();
 					})
 					.catch((error) => {
 						console.error('Error deleting past events:', error);
 						this.showError('Failed to delete some past events');
-						this.refreshList();
+						this.refreshList(); // Refresh even on partial failure
 					});
 			}
 		});
@@ -530,8 +538,7 @@ const UI = {
 
 	async refreshList() {
 		try {
-			const response = await API.get();
-			const entries: LinkEntry[] = Array.isArray(response) ? response : response?.entries || [];
+			const entries: LinkEntry[] = await API.get();
 			this.updateList(entries);
 		} catch (error) {
 			console.error('Failed to refresh list:', error);
@@ -656,15 +663,24 @@ const UI = {
 						}
 					});
 
+					// Find the ID associated with the URL
+					const entryToUpdate = this._currentEntries.find((entry) => entry.url === url);
+					if (!entryToUpdate?.id) {
+						console.error('Cannot update entry, ID not found for URL:', url);
+						this.showError('Failed to save: Event ID missing');
+						return; // Exit if ID cannot be found
+					}
+					const entryId = entryToUpdate.id;
+
 					editBtn.disabled = true;
+					const cancelButton = listItem.querySelector('.cancel-edit') as HTMLButtonElement | null;
+					if (cancelButton) cancelButton.disabled = true;
 
 					const self = this; // Reference 'this' for use inside Promise
-					API.update(url, updates)
-						.then((response: LinkEntry[]) => {
+					API.update(entryId, updates as Partial<EntryDetails>)
+						.then((updatedEntry: LinkEntry) => {
 							self.showStatusMessage('Changes saved');
-							// Update the list with the response from the API
-							// The response now contains the correctly updated mapLink from the backend
-							self.updateList(sortEntries(response));
+							self.refreshList();
 						})
 						.catch((error) => {
 							console.error('Update error:', error);
@@ -673,10 +689,13 @@ const UI = {
 							self.restoreFields(listItem, true);
 						})
 						.finally(() => {
-							editBtn.disabled = false;
-							editBtn.textContent = 'Edit';
-							listItem.classList.remove('editing');
-							listItem.querySelector('.cancel-edit')?.remove();
+							if (!listItem.classList.contains('editing')) {
+								editBtn.disabled = false;
+								if (cancelButton) cancelButton.disabled = false;
+								editBtn.textContent = 'Edit';
+								listItem.classList.remove('editing');
+								listItem.querySelector('.cancel-edit')?.remove();
+							}
 						});
 				}
 				return;

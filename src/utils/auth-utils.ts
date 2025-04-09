@@ -38,7 +38,6 @@ export const isValidEmojiPassword = (password: string): boolean => {
  */
 export const createSessionValue = (user: CommonUser | ServerUser): string => {
 	// Simple approach: Use the username as the session identifier in the cookie
-	// You could add a prefix like "user:" if desired, but simplest is just the username
 	return user.username;
 };
 
@@ -66,4 +65,4 @@ export const verifySessionValue = (value: string | null | undefined): CommonUser
 
 	// If the value doesn't match the expected format
 	return null;
-}; 
+};
