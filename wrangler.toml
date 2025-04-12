@@ -1,5 +1,5 @@
 name = "happenings"
-main = "dist/worker.js"
+main = "src/index.ts"
 compatibility_date = "2025-02-04"
 
 # KV namespace binding

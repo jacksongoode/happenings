@@ -9,6 +9,7 @@ import timezone from 'dayjs/plugin/timezone';
 import isToday from 'dayjs/plugin/isToday';
 import isBetween from 'dayjs/plugin/isBetween';
 import { ParserRegistry } from './parsers';
+import eventPromptTemplate from './prompts/event.txt?raw';
 
 // Initialize Day.js plugins
 dayjs.extend(customParseFormat);
@@ -132,9 +133,10 @@ export class EventParserService {
 	 * Uses caching to avoid re-parsing recently analyzed URLs.
 	 * Handles specific parsers (like Instagram) before falling back to general AI parsing.
 	 * @param url The URL of the event page to parse.
+	 * @param visitorTimezone Optional: The IANA timezone string of the visitor (e.g., "America/Los_Angeles").
 	 * @returns A promise resolving to the extracted event details object, or a fallback object on failure.
 	 */
-	async parseEventDetails(url: string) {
+	async parseEventDetails(url: string, visitorTimezone?: string) {
 		if (!this.apiKey) {
 			console.error('No API key available');
 			return this.getFallback();
@@ -229,6 +231,13 @@ export class EventParserService {
 				// image remains null if not html or instagram
 			}
 
+			const currentYear = new Date().getFullYear();
+			// Use visitor's timezone if provided, otherwise default to server's timezone
+			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			const processedPrompt = eventPromptTemplate
+				.replace('{{CURRENT_YEAR}}', currentYear.toString())
+				.replace('{{TIMEZONE}}', currentTimezone);
+
 			const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
 				method: 'POST',
 				headers: {
@@ -241,51 +250,7 @@ export class EventParserService {
 					messages: [
 						{
 							role: 'system',
-							content: `You are a precise event detail extractor. Extract event information for each field, format with consistent and clear text, and return it in this exact JSON structure:
-
-{
-  "title": string, // Clear, short, and comprehensive title of the event as a whole - avoid being too specific
-  "date": {
-    "type": "single" | "range" | "series",
-    "start": string, // YYYY-MM-DD format for a specific date
-    "end"?: string, // Same format for end date
-    "dates"?: string[] // Array of multiple dates
-  },
-  "time": {
-    "type": "single" | "range" | "multiple",
-    "start": string, // Time in 12H format with AM/PM, like "7:30 PM"
-    "end"?: string, // Same format as start
-    "times"?: string[] // Array of times
-  },
-  "location": string, // Formatted physical address, venue or digital location/link
-  "is_physical_location": boolean, // true if 'location' is a specific, mappable physical address (street address, venue name + city, etc.), false otherwise (e.g., online, room number like 'AF 206B', 'TBD', general area like 'Downtown').
-  "description": string, // Brief event description, make sure it is well formatted and brief
-  "accessibility_caption": string, // For image descriptions, especially from social media posts
-  "price": string, // Price information including any fees
-  "organizer": string, // Event host/organization
-}
-
-Important Date Rules:
-1. ALWAYS use full numerical YYYY-MM-DD format for dates.
-2. For future dates without a year, use the current year (${new Date().getFullYear()}) If the date has already passed this year, assume next year.
-3. If a date is a range, use "range" type with "start" and "end" properties.
-4. If multiple specific dates, use "series" type with an array of dates.
-
-Time Handling Rules:
-1. Always preserve explicit timezone abbreviations (e.g PST, EST).
-2. If no timezone specified, assume ${Intl.DateTimeFormat().resolvedOptions().timeZone}.
-3. Convert all times to 12-hour format with AM/PM.
-4. Only use "range" time type for a single time range (e.g. "2:00 PM - 5:00 PM").
-5. Only use "multiple" time type when there are truly multiple distinct times.
-6. If time is unknown or not specified, return null or an empty string for the time value rather than guessing.
-
-Location Rules:
-1. Set 'is_physical_location' to true ONLY if the location is a specific, physical place that can be put on a map (e.g., street address, specific venue name with city).
-2. Set 'is_physical_location' to false for online events, room numbers (like 'Room 101', 'Building C'), general areas ('Downtown Berkeley'), or if the location is unknown/TBD.
-
-For Instagram Posts:
-1. Use description/caption AND the accessibility caption for the event details.
-`,
+							content: processedPrompt,
 						},
 						{
 							role: 'user',
