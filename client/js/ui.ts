@@ -53,8 +53,6 @@ const UI = {
 	// Constants for animation classes
 	_expandedDetailClassesStr: 'max-h-screen opacity-100 visible',
 	_collapsedDetailClassesStr: 'max-h-0 opacity-0 invisible',
-	_expandedDetailClassesArr: 'max-h-screen opacity-100 visible'.split(' '),
-	_collapsedDetailClassesArr: 'max-h-0 opacity-0 invisible'.split(' '),
 	_detailsBaseClasses: 'transition-all duration-300 ease-in-out overflow-hidden',
 
 	/**
@@ -223,13 +221,14 @@ const UI = {
 		if (!details) return;
 
 		if (expand) {
-			details.classList.remove(...this._collapsedDetailClassesArr);
-			details.classList.add(...this._expandedDetailClassesArr);
+			details.classList.remove(...this._collapsedDetailClassesStr.split(' '));
+			details.classList.add(...this._expandedDetailClassesStr.split(' '));
 			item.setAttribute('aria-expanded', 'true');
 		} else {
-			details.classList.remove(...this._expandedDetailClassesArr);
-			details.classList.add(...this._collapsedDetailClassesArr);
+			details.classList.remove(...this._expandedDetailClassesStr.split(' '));
+			details.classList.add(...this._collapsedDetailClassesStr.split(' '));
 			item.setAttribute('aria-expanded', 'false');
+			// If collapsing while editing, restore fields
 			if (item.classList.contains('editing')) {
 				this._restoreFields(item);
 			}
