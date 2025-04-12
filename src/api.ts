@@ -282,7 +282,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 				// 2. Parse details
 				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
-				const details: EntryDetails | null = await ai.parseEventDetails(validation.url);
+				const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
+				const details: EntryDetails | null = await ai.parseEventDetails(validation.url, visitorTimezone);
 
 				if (!details || !details.title || !details.date) {
 					// Return the basic entry if analysis fails

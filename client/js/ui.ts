@@ -77,6 +77,7 @@ const UI = {
 		const li = document.createElement('li');
 		li.className = `event-card ${isPastEvent ? 'past-event' : ''}`;
 		li.dataset.url = encodeURIComponent(url);
+		li.dataset.id = entry.id;
 		li.tabIndex = 0; // Make the list item focusable
 		li.setAttribute('role', 'button');
 		li.setAttribute('aria-expanded', 'false'); // Initial state
@@ -136,6 +137,7 @@ const UI = {
 						class="delete-btn icon-button"
 						style="cursor:pointer;"
 						aria-label="Delete event"
+						data-id="${entry.id}"
 					>
 						×
 					</button>`
@@ -587,10 +589,17 @@ const UI = {
 			const url = listItem.dataset.url ? decodeURIComponent(listItem.dataset.url) : '';
 			if (!url) return;
 
-			// Handle different actions based on click target
+			// Handle different actions based on click target within the list item
 			if (target.closest('.delete-btn')) {
-				// Call the external delete handler from app.js
-				handleDelete(url);
+				const idToDelete = listItem.dataset.id; // Get ID from the listItem
+
+				if (idToDelete) {
+					// Call handleDelete with the ID and isUrl = false
+					handleDelete(idToDelete, false);
+				} else {
+					console.error('Could not find ID on list item for URL:', url);
+					this.showError('Could not delete item: ID missing.');
+				}
 				return;
 			}
 
