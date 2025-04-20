@@ -44,8 +44,7 @@
 	}
 
 	/* --- Authentication state handling --- */
-	/* Hide unauthenticated elements when authenticating or authenticated */
-	html.authenticating #signInPrompt,
+	/* Hide sign-in prompt when authenticated */
 	html.authenticated #signInPrompt {
 		@apply hidden;
 	}
@@ -55,12 +54,7 @@
 		@apply hidden;
 	}
 
-	/* Show loading state when authenticating */
-	html.authenticating #linkListContainer {
-		@apply opacity-0 pointer-events-none transition-opacity duration-300;
-	}
-
-	/* Show content normally when authenticated */
+	/* Show content normally when authenticated, with transition */
 	html.authenticated #linkListContainer {
 		@apply opacity-100 pointer-events-auto transition-opacity duration-300;
 	}

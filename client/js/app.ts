@@ -9,17 +9,15 @@ let localEntries: LinkEntry[] = [];
 
 // Helper function to update local state and UI
 const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
-	// Enforce uniqueness based on ID before sorting and assigning
 	const uniqueEntriesMap = new Map<string, LinkEntry>();
 	newEntries.forEach((entry) => {
 		if (entry.id) {
-			// Only consider entries with an ID for uniqueness
 			uniqueEntriesMap.set(entry.id, entry);
 		}
 	});
 	const uniqueEntries = Array.from(uniqueEntriesMap.values());
 
-	localEntries = sortEntries(uniqueEntries); // Sort the unique entries
+	localEntries = sortEntries(uniqueEntries);
 	UI.updateList(localEntries);
 };
 
@@ -45,23 +43,21 @@ async function performOptimisticListUpdate<T>(
 
 	try {
 		const response = await apiCallFn();
-		processSuccessFn(response, optimisticData); // Update local state with final data
+		processSuccessFn(response, optimisticData);
 		UI.showStatusMessage(successMessage);
 	} catch (error: any) {
 		UI.showError(`${errorMessagePrefix}: ${error?.message || 'Unknown error'}`);
 		console.warn('Optimistic update failed, reverting with full refresh.');
-		await initializeData(); // Fetch full list to recover state
+		await initializeData();
 	}
 }
 
-// Input validation handler - only disables the submit button, no error messages while typing
+// Input validation handler
 function handleInputValidation() {
-	// Assert types for input and button
 	const input = document.getElementById('linkInput') as HTMLInputElement | null;
 	const submitBtn = document.querySelector('form button[type="submit"]') as HTMLButtonElement | null;
 	if (!input || !submitBtn) return;
 
-	// Access properties safely
 	submitBtn.disabled = !isValidUrl(input.value.trim());
 }
 
@@ -90,11 +86,10 @@ async function handleSubmit(e: Event) {
 		() => {
 			updateLocalStateAndUI([loadingEntry, ...localEntries]);
 			UI.showStatusMessage('Adding event...');
-			return loadingEntry; // Return the optimistic entry
+			return loadingEntry;
 		},
-		() => API.analyze(normalizedUrl), // API call
+		() => API.analyze(normalizedUrl),
 		(response, optimisticEntry) => {
-			// Fix for linter error: Directly use the response as the LinkEntry
 			const finalEntry = response;
 			if (finalEntry && finalEntry.id) {
 				const updatedEntries = localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry));
@@ -128,7 +123,6 @@ async function handleDelete(identifier: string, isUrl: boolean = true) {
 		return;
 	}
 
-	// Keep a copy of the entry for potential rever
 	const deletedEntryData = { ...entryToDelete };
 	const originalIndex = localEntries.findIndex((e) => e.id === idToDelete);
 
@@ -139,18 +133,14 @@ async function handleDelete(identifier: string, isUrl: boolean = true) {
 			UI.showStatusMessage('Deleting event...');
 			return { deletedEntryData, originalIndex };
 		},
-		() => API.delete(idToDelete as string), // Assert idToDelete is string here
+		() => API.delete(idToDelete as string),
 		(response, optimisticData) => {
-			// Process success: No action needed on local state, already removed.
-			// `response` should be null on successful 204 from API.delete
-			// Optional: Add logging or verification if needed.
 			if (response !== null) {
 				console.warn('API.delete success response was not null:', response);
 			}
 		},
 		'Event deleted',
 		'Failed to delete event',
-		// TODO: Implement precise revert for deletion failure
 	);
 }
 
@@ -173,11 +163,9 @@ async function handleClearAll() {
 		},
 		'All events cleared',
 		'Failed to clear all events',
-		// TODO: Implement precise revert for clearAll failure
 	);
 }
 
-// Add handleForceClear function
 async function handleForceClear() {
 	const btn = document.getElementById('forceClearBtn') as HTMLButtonElement | null;
 	if (!btn) return;
@@ -224,7 +212,6 @@ function showImagePreview(imageUrl: string, title?: string) {
 	img.src = `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
 }
 
-// Function to properly close the image dialog
 function closeImageDialog() {
 	const dialog = document.querySelector('.image-dialog') as HTMLDialogElement | null;
 	const img = dialog?.querySelector('img') as HTMLImageElement | null;
@@ -233,7 +220,6 @@ function closeImageDialog() {
 	dialog.close();
 
 	if (img) {
-		// Slight delay to ensure dialog is closed firs
 		setTimeout(() => {
 			img.src = '';
 			img.style.opacity = '0';
@@ -241,7 +227,6 @@ function closeImageDialog() {
 	}
 }
 
-// Setup dialog
 function setupDialog(dialogId: string, triggerButtonId: string) {
 	const dialog = document.getElementById(dialogId) as HTMLDialogElement | null;
 	const trigger = document.getElementById(triggerButtonId) as HTMLButtonElement | null;
@@ -263,7 +248,6 @@ function setupDialog(dialogId: string, triggerButtonId: string) {
 	});
 }
 
-// Paste handling
 async function handlePaste() {
 	try {
 		if (navigator.clipboard?.readText) {
@@ -282,75 +266,105 @@ async function handlePaste() {
 	}
 }
 
-// User state with localStorage suppor
-const CACHED_USERNAME_KEY = 'happenings_cachedUsername';
+const USER_STORAGE_KEY = 'happenings_user';
 
-// Helper functions for localStorage
-const getCachedUsername = (): string | null => localStorage.getItem(CACHED_USERNAME_KEY);
-const setCachedUsername = (username: string): void => localStorage.setItem(CACHED_USERNAME_KEY, username);
-const removeCachedUsername = (): void => localStorage.removeItem(CACHED_USERNAME_KEY);
-
-// Helper functions for managing auth state classes
-const setAuthState = (state: 'authenticating' | 'authenticated' | 'unauthenticated') => {
-	document.documentElement.classList.remove('authenticating', 'authenticated', 'unauthenticated');
-	document.documentElement.classList.add(state);
-};
-
-// User state
 type User = { username: string; isAuthenticated: boolean; id?: string };
 let currentUser: User = { username: 'anonymous', isAuthenticated: false };
 
-// Function for initial synchronous state check
+const getUserFromStorage = (): User | null => {
+	try {
+		const userData = localStorage.getItem(USER_STORAGE_KEY);
+		if (userData) {
+			const parsed = JSON.parse(userData);
+			if (parsed && parsed.isAuthenticated && parsed.username) {
+				return parsed as User;
+			}
+		}
+	} catch (e) {
+		console.error('Error retrieving user from storage:', e);
+	}
+	return null;
+};
+
+const saveUserToStorage = (user: User | null): void => {
+	try {
+		if (user && user.isAuthenticated) {
+			localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+		} else {
+			localStorage.removeItem(USER_STORAGE_KEY);
+		}
+	} catch (e) {
+		console.error('Error saving user to storage:', e);
+	}
+};
+
+const setAuthState = (state: 'authenticated' | 'unauthenticated') => {
+	document.documentElement.classList.remove('authenticated', 'unauthenticated');
+	document.documentElement.classList.add(state);
+};
+
 function checkInitialAuthState() {
-	const cachedUsername = getCachedUsername();
-	if (cachedUsername) {
-		console.log('Optimistic auth: Found cached username', cachedUsername);
-		// Optimistically set user state
-		currentUser = { username: cachedUsername, isAuthenticated: true };
-		// Apply an 'authenticating' state class for CSS rules
-		setAuthState('authenticating');
+	const hasAuthClass = document.documentElement.classList.contains('authenticated');
+
+	const storedUser = getUserFromStorage();
+	if (storedUser) {
+		console.log('Optimistic auth: Found stored user data for', storedUser.username);
+		currentUser = storedUser;
+
+		if (!hasAuthClass) {
+			setAuthState('authenticated');
+		}
+
+		initializeData().catch((error) => {
+			console.error('Failed to load initial data during optimistic auth:', error);
+		});
+	} else if (hasAuthClass) {
+		setAuthState('unauthenticated');
+		console.log('Optimistic auth: Resetting incorrect authenticated state.');
 	} else {
-		console.log('Optimistic auth: No cached username found.');
 		currentUser = { username: 'anonymous', isAuthenticated: false };
 		setAuthState('unauthenticated');
+		console.log('Optimistic auth: No user data found.');
 	}
-	// Update UI immediately based on optimistic state
+
 	updateUserInterface();
 }
 
-// Initialize authentication and verify state
 async function initializeAuth(): Promise<User> {
 	try {
 		const userResponse = await API.getUser();
-		currentUser = userResponse || { username: 'anonymous', isAuthenticated: false };
 
-		// Update UI based on *verified* state
-		updateUserInterface();
-
-		// Update root classes based on *verified* state
-		if (currentUser.isAuthenticated) {
+		if (userResponse && userResponse.isAuthenticated) {
+			currentUser = userResponse;
+			saveUserToStorage(currentUser);
 			setAuthState('authenticated');
 			console.log('Auth verified: Authenticated as', currentUser.username);
-			// Store username in localStorage for future optimistic checks
-			setCachedUsername(currentUser.username);
-			// Fetch data *only* if verified authenticated
 			await initializeData();
 		} else {
+			currentUser = { username: 'anonymous', isAuthenticated: false };
 			setAuthState('unauthenticated');
 			console.log('Auth verified: Unauthenticated.');
-			// Clear local storage if verification failed despite cache hi
-			removeCachedUsername();
-			// Ensure list is cleared if user is not authenticated
+			saveUserToStorage(null);
 			updateLocalStateAndUI([]);
 		}
 
+		updateUserInterface();
 		return currentUser;
 	} catch (error) {
 		console.error('InitializeAuth error:', error);
+
+		const storedUser = getUserFromStorage();
+		if (storedUser && storedUser.isAuthenticated) {
+			console.log('Auth verification failed, but maintaining authenticated state for better UX');
+			currentUser = storedUser;
+			updateUserInterface();
+			return currentUser;
+		}
+
 		currentUser = { username: 'anonymous', isAuthenticated: false };
 		updateUserInterface();
 		setAuthState('unauthenticated');
-		removeCachedUsername(); // Clear cache on error too
+		saveUserToStorage(null);
 		updateLocalStateAndUI([]);
 		return currentUser;
 	}
@@ -365,17 +379,15 @@ function updateUserInterface() {
 	userButton.classList.toggle('authenticated-user', currentUser.isAuthenticated);
 }
 
-// Modified: Clear client state including localStorage
 function clearClientSessionState() {
-	removeCachedUsername(); // Clear localStorage cache
+	saveUserToStorage(null);
 	currentUser = { username: 'anonymous', isAuthenticated: false };
 	updateUserInterface();
 	setAuthState('unauthenticated');
-	updateLocalStateAndUI([]); // Clear the list data
+	updateLocalStateAndUI([]);
 	console.log('Client session state cleared.');
 }
 
-// Handle auth dialog interactions
 function setupAuthDialog() {
 	const authDialog = document.getElementById('authDialog') as HTMLDialogElement | null;
 	const userButton = document.getElementById('userButton') as HTMLButtonElement | null;
@@ -386,34 +398,31 @@ function setupAuthDialog() {
 	const emojiPickerBtn = document.getElementById('emojiPickerBtn') as HTMLButtonElement | null;
 	const emojiPickerContainer = document.getElementById('emojiPickerContainer') as HTMLElement | null;
 	const passwordField = document.getElementById('password') as HTMLInputElement | null;
-	const authError = document.getElementById('authError') as HTMLElement | null;
+	const usernameInput = document.getElementById('username') as HTMLInputElement | null;
 
-	if (!authDialog || !userButton || !authForm) {
+	if (!authDialog || !userButton || !authForm || !usernameInput || !passwordField) {
 		console.error('Auth dialog essential elements not found.');
 		return;
 	}
 
 	const resetAuthForm = () => {
-		authForm.reset(); // Valid on HTMLFormElemen
+		authForm.reset();
 		authForm.dataset.mode = 'login';
-		// Use standard 'if' checks before assignmen
 		if (authTitle) authTitle.textContent = 'Sign In';
 		if (submitAuthBtn) submitAuthBtn.textContent = 'Login';
 		if (authToggleBtn) authToggleBtn.textContent = 'New user? Create account';
 		if (emojiPickerBtn) emojiPickerBtn.textContent = '😀';
 		if (emojiPickerContainer) emojiPickerContainer.classList.add('hidden');
-		hideAuthError(); // Assumes hideAuthError handles potential nulls internally
+		hideAuthError();
+		passwordField.value = '';
 	};
 
-	// Initialize form mode
 	authForm.dataset.mode = 'login';
 
-	// Show dialog on user button click
 	userButton.addEventListener('click', () => {
 		currentUser.isAuthenticated ? showUserDialog() : authDialog.showModal();
 	});
 
-	// Close dialog when clicking outside
 	authDialog.addEventListener('click', (e: MouseEvent) => {
 		if (e.target === authDialog) {
 			authDialog.close();
@@ -421,14 +430,25 @@ function setupAuthDialog() {
 		}
 	});
 
-	// Handle ESC key for cancel
 	authDialog.addEventListener('cancel', (e: Event) => {
 		e.preventDefault();
 		authDialog.close();
 		resetAuthForm();
 	});
 
-	// Setup mode toggle
+	// Clear validation errors when username changes
+	usernameInput.addEventListener('input', () => {
+		// Clear errors on any username input
+		hideAuthError();
+	});
+
+	// Clear validation errors when emoji password changes via the picker
+	const clearPasswordValidation = () => {
+		// We clear the error when password changes, as that's the action the user has just taken
+		// This is smooth for the user experience - they fix one field, the error goes away
+		hideAuthError();
+	};
+
 	if (authToggleBtn && submitAuthBtn && authTitle) {
 		authToggleBtn.addEventListener('click', () => {
 			const isLogin = authForm.dataset.mode === 'login';
@@ -448,18 +468,28 @@ function setupAuthDialog() {
 		});
 	}
 
-	// Handle form submission
 	if (submitAuthBtn) {
 		authForm.addEventListener('submit', async (e: SubmitEvent) => {
 			e.preventDefault();
-			hideAuthError();
+			hideAuthError(); // Clear previous validation messages
 
-			const usernameInput = document.getElementById('username') as HTMLInputElement | null;
 			const username = usernameInput?.value;
 			const password = passwordField?.value;
 
+			// Field validation
 			if (!username || !password) {
-				return showAuthError('Username and password are required');
+				if (!username) {
+					usernameInput.setCustomValidity('Username is required');
+					authForm.reportValidity();
+					return;
+				}
+
+				if (!password) {
+					// We attach the message to username field since password field is hidden
+					usernameInput.setCustomValidity('Please select an emoji as your password');
+					authForm.reportValidity();
+					return;
+				}
 			}
 
 			try {
@@ -472,16 +502,30 @@ function setupAuthDialog() {
 				authDialog.close();
 				resetAuthForm();
 
-				// Store username in localStorage immediately for optimistic auth on next page load
-				setCachedUsername(response.username);
+				saveUserToStorage(response);
 
-				// Close dialog and show welcome message
 				UI.showStatusMessage(`Welcome, ${response.username}!`);
 
-				// Re-run the auth flow to update the UI and fetch data
 				await initializeAuth();
 			} catch (error: any) {
-				showAuthError(error?.message || 'Authentication failed');
+				let errorMessage = 'Authentication failed. Please try again.';
+				const rawMessage = error?.message?.toLowerCase() || '';
+
+				if (error?.response?.status === 401) {
+					errorMessage = 'Invalid username or password. Please check your credentials.';
+				} else if (authForm.dataset.mode === 'login') {
+					if (rawMessage.includes('user not found') || rawMessage.includes('no user')) {
+						errorMessage = 'Account does not exist. Please check the username or register.';
+					} else if (rawMessage.includes('invalid credentials') || rawMessage.includes('incorrect password')) {
+						errorMessage = 'Incorrect password. Please try again.';
+					}
+				} else {
+					// Register mode
+					if (rawMessage.includes('username already exists') || rawMessage.includes('user exists')) {
+						errorMessage = 'Username is already taken. Please choose another.';
+					}
+				}
+				showAuthError(errorMessage); // Use the updated showAuthError
 			} finally {
 				submitAuthBtn.disabled = false;
 				submitAuthBtn.textContent = authForm.dataset.mode === 'register' ? 'Register' : 'Login';
@@ -489,13 +533,10 @@ function setupAuthDialog() {
 		});
 	}
 
-	// Emoji picker setup
 	if (emojiPickerBtn && emojiPickerContainer && passwordField) {
-		// Only create the picker once when needed
 		let picker: any;
 		let pickerVisible = false;
 
-		// Function to update picker theme based on app theme
 		const updatePickerTheme = () => {
 			if (!picker) return;
 
@@ -522,6 +563,9 @@ function setupAuthDialog() {
 					emojiPickerBtn.textContent = event.detail.unicode;
 					emojiPickerContainer.classList.add('hidden');
 					pickerVisible = false;
+
+					// Clear validation errors when an emoji is selected
+					hideAuthError();
 				});
 
 				emojiPickerContainer.appendChild(picker);
@@ -559,17 +603,18 @@ function setupAuthDialog() {
 }
 
 function showAuthError(message: string) {
-	const authError = document.getElementById('authError') as HTMLElement | null;
-	if (authError) {
-		authError.textContent = message;
-		authError.classList.remove('hidden');
+	const usernameInput = document.getElementById('username') as HTMLInputElement | null;
+	const authForm = document.getElementById('authForm') as HTMLFormElement | null;
+	if (usernameInput && authForm) {
+		usernameInput.setCustomValidity(message);
+		authForm.reportValidity();
 	}
 }
 
 function hideAuthError() {
-	const authError = document.getElementById('authError') as HTMLElement | null;
-	if (authError) {
-		authError.classList.add('hidden');
+	const usernameInput = document.getElementById('username') as HTMLInputElement | null;
+	if (usernameInput) {
+		usernameInput.setCustomValidity('');
 	}
 }
 
@@ -621,7 +666,6 @@ function setupImageDialog() {
 	});
 }
 
-// Setup user dialog
 function setupUserDialog() {
 	const userDialog = document.getElementById('userDialog') as HTMLDialogElement | null;
 	const accountUsername = document.getElementById('accountUsername') as HTMLElement | null;
@@ -630,7 +674,6 @@ function setupUserDialog() {
 
 	if (!userDialog || !accountUsername || !logoutBtn || !deleteAccountBtn) return;
 
-	// Close dialog when clicking outside
 	userDialog.addEventListener('click', (e: MouseEvent) => {
 		if (e.target === userDialog) userDialog.close();
 	});
@@ -640,13 +683,11 @@ function setupUserDialog() {
 		userDialog.close();
 	});
 
-	// Setup logout button
 	logoutBtn.addEventListener('click', () => {
 		userDialog.close();
 		handleLogout();
 	});
 
-	// Setup delete account button
 	deleteAccountBtn.addEventListener('click', () => {
 		if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
 			handleDeleteAccount();
@@ -655,7 +696,6 @@ function setupUserDialog() {
 	});
 }
 
-// Show user dialog with current username
 function showUserDialog() {
 	const userDialog = document.getElementById('userDialog') as HTMLDialogElement | null;
 	const accountUsername = document.getElementById('accountUsername') as HTMLElement | null;
@@ -670,7 +710,6 @@ function showUserDialog() {
 	userDialog.showModal();
 }
 
-// Handle account deletion
 async function handleDeleteAccount() {
 	try {
 		UI.showStatusMessage('Deleting account...');
@@ -699,7 +738,6 @@ async function showCalendarDialog() {
 		return;
 	}
 
-	// Show loading state
 	urlInput.value = '';
 	urlInput.placeholder = 'Loading URL...';
 	copyBtn.disabled = true;
@@ -711,7 +749,7 @@ async function showCalendarDialog() {
 
 	const updateUrlDisplay = (url: string) => {
 		urlInput.value = url;
-		urlInput.placeholder = 'Failed to load URL'; // Fallback placeholder
+		urlInput.placeholder = 'Failed to load URL';
 		copyBtn.disabled = false;
 		regenBtn.disabled = false;
 		copyBtn.textContent = '📋';
@@ -727,7 +765,6 @@ async function showCalendarDialog() {
 		regenBtn.disabled = false;
 	}
 
-	// Setup button listeners
 	copyBtn.onclick = () => {
 		if (navigator.clipboard && urlInput.value) {
 			navigator.clipboard
@@ -779,58 +816,38 @@ async function showCalendarDialog() {
 
 // Initialize app
 document.addEventListener('DOMContentLoaded', () => {
-	// Initialize theme first - this is visual and should happen immediately
 	ThemeManager.init();
-
-	// Initialize UI event delegation
 	UI.initEventDelegation();
-
-	// Run the optimistic auth check *FIRST*
 	checkInitialAuthState();
 
-	// Set up input validation
-	// Assert type
 	const linkInput = document.getElementById('linkInput') as HTMLInputElement | null;
 	if (linkInput) {
 		linkInput.addEventListener('input', handleInputValidation);
-		handleInputValidation(); // Set initial state
+		handleInputValidation();
 	}
 
-	// Set up form submission
-	// Assert type
 	const linkForm = document.getElementById('linkForm') as HTMLFormElement | null;
 	if (linkForm) {
 		linkForm.addEventListener('submit', handleSubmit);
 	}
 
-	// Set up paste button
-	// Assert type
 	const pasteButton = document.getElementById('pasteButton') as HTMLButtonElement | null;
 	if (pasteButton) {
 		pasteButton.addEventListener('click', handlePaste);
 	}
 
-	// Set up clear all button
-	// Assert type
 	const clearAllBtn = document.getElementById('clearAllBtn') as HTMLButtonElement | null;
 	if (clearAllBtn) {
-		// Pass the function reference directly
 		clearAllBtn.addEventListener('click', handleClearAll);
 	}
-	// Set up force clear button
-	// Assert type
 	const forceClearBtn = document.getElementById('forceClearBtn') as HTMLButtonElement | null;
 	if (forceClearBtn) {
-		// Pass the function reference directly
 		forceClearBtn.addEventListener('click', handleForceClear);
 	}
 
 	setupAuthDialog();
-
 	setupDialog('infoDialog', 'titleInfoButton');
-
 	setupImageDialog();
-
 	setupUserDialog();
 
 	const signInPromptBtn = document.getElementById('signInPromptBtn') as HTMLButtonElement | null;
@@ -846,7 +863,6 @@ document.addEventListener('DOMContentLoaded', () => {
 		calendarButton.addEventListener('click', showCalendarDialog);
 	}
 
-	// Run full authentication check *AFTER* initial UI setup
 	initializeAuth().catch((error) => {
 		console.error('Authentication check failed:', error);
 		setAuthState('unauthenticated');

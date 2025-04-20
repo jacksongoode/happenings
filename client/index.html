@@ -14,20 +14,19 @@
 					document.documentElement.classList.add('dark');
 				}
 			})();
-			// Initial auth state detection - simplified check
+			// Minimal auth check - just enough to prevent UI flash
 			(function () {
-				// Set initial unauthenticated class - JS will update once loaded
-				document.documentElement.classList.add('unauthenticated');
-
-				// Check if we have cached user data
 				try {
+					// Check for user data in storage
 					const userData = localStorage.getItem('happenings_user');
 					if (userData && JSON.parse(userData).isAuthenticated) {
-						document.documentElement.classList.remove('unauthenticated');
 						document.documentElement.classList.add('authenticated');
+					} else {
+						document.documentElement.classList.add('unauthenticated');
 					}
 				} catch (e) {
-					// Fail silently - JS will handle proper auth state soon
+					// Fail safely to unauthenticated state
+					document.documentElement.classList.add('unauthenticated');
 				}
 			})();
 		</script>
@@ -46,6 +45,11 @@
 
 			.unauthenticated .auth-message {
 				display: block;
+			}
+
+			/* Smooth transitions for auth state changes */
+			#linkList {
+				transition: opacity 0.3s ease;
 			}
 		</style>
 		<link href="/styles.css" rel="stylesheet" />
@@ -187,9 +191,7 @@
 					</div>
 				</div>
 
-				<div id="authError" class="text-red-500 dark:text-red-400 text-sm hidden"></div>
-
-				<div class="flex flex-col gap-4 mt-6">
+				<div class="flex flex-col gap-4">
 					<button
 						type="submit"
 						id="submitAuthBtn"
