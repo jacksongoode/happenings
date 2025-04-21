@@ -3,11 +3,9 @@ import type { LinkEntry } from '../../common/types';
 import { API } from './api';
 import { UI } from './ui';
 import ThemeManager from './theme';
-// Note: normalize-url is loaded via importmap in the HTML
 
 let localEntries: LinkEntry[] = [];
 
-// Helper function to update local state and UI
 const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 	const uniqueEntriesMap = new Map<string, LinkEntry>();
 	newEntries.forEach((entry) => {
@@ -21,7 +19,6 @@ const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 	UI.updateList(localEntries);
 };
 
-// Fetch initial data and populate local state
 const initializeData = async () => {
 	try {
 		const entries: LinkEntry[] = await API.get();
@@ -52,7 +49,6 @@ async function performOptimisticListUpdate<T>(
 	}
 }
 
-// Input validation handler
 function handleInputValidation() {
 	const input = document.getElementById('linkInput') as HTMLInputElement | null;
 	const submitBtn = document.querySelector('form button[type="submit"]') as HTMLButtonElement | null;
@@ -61,7 +57,6 @@ function handleInputValidation() {
 	submitBtn.disabled = !isValidUrl(input.value.trim());
 }
 
-// Update the analysis flow to use parsers
 async function handleSubmit(e: Event) {
 	e.preventDefault();
 	const input = document.getElementById('linkInput') as HTMLInputElement | null;
@@ -92,8 +87,7 @@ async function handleSubmit(e: Event) {
 		(response, optimisticEntry) => {
 			const finalEntry = response;
 			if (finalEntry && finalEntry.id) {
-				const updatedEntries = localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry));
-				updateLocalStateAndUI(updatedEntries);
+				updateLocalStateAndUI(localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
 			} else {
 				console.warn('API analyze did not return a final entry, removing optimistic entry.');
 				updateLocalStateAndUI(localEntries.filter((entry) => entry.id !== optimisticEntry.id));
@@ -134,10 +128,8 @@ async function handleDelete(identifier: string, isUrl: boolean = true) {
 			return { deletedEntryData, originalIndex };
 		},
 		() => API.delete(idToDelete as string),
-		(response, optimisticData) => {
-			if (response !== null) {
-				console.warn('API.delete success response was not null:', response);
-			}
+		(_response, _optimisticData) => {
+			// Already handled by optimistic update
 		},
 		'Event deleted',
 		'Failed to delete event',
@@ -156,10 +148,8 @@ async function handleClearAll() {
 			return originalEntries;
 		},
 		() => API.clearAll(),
-		(response, _optimisticData) => {
-			if (response !== null) {
-				console.warn('API.clearAll success response was not null:', response);
-			}
+		(_response, _optimisticData) => {
+			// Already handled by optimistic update
 		},
 		'All events cleared',
 		'Failed to clear all events',
@@ -186,7 +176,6 @@ async function handleForceClear() {
 	}
 }
 
-// Image preview handling
 function showImagePreview(imageUrl: string, title?: string) {
 	const dialog = document.querySelector('.image-dialog') as HTMLDialogElement | null;
 	const img = dialog?.querySelector('img') as HTMLImageElement | null;
@@ -303,70 +292,65 @@ const setAuthState = (state: 'authenticated' | 'unauthenticated') => {
 	document.documentElement.classList.add(state);
 };
 
-function checkInitialAuthState() {
-	const hasAuthClass = document.documentElement.classList.contains('authenticated');
+async function initializeAppAuth(): Promise<void> {
+	let initialLoadUser: User | null = null;
 
-	const storedUser = getUserFromStorage();
-	if (storedUser) {
-		console.log('Optimistic auth: Found stored user data for', storedUser.username);
-		currentUser = storedUser;
-
-		if (!hasAuthClass) {
-			setAuthState('authenticated');
-		}
-
-		initializeData().catch((error) => {
-			console.error('Failed to load initial data during optimistic auth:', error);
-		});
-	} else if (hasAuthClass) {
-		setAuthState('unauthenticated');
-		console.log('Optimistic auth: Resetting incorrect authenticated state.');
-	} else {
-		currentUser = { username: 'anonymous', isAuthenticated: false };
-		setAuthState('unauthenticated');
-		console.log('Optimistic auth: No user data found.');
-	}
-
-	updateUserInterface();
-}
-
-async function initializeAuth(): Promise<User> {
 	try {
-		const userResponse = await API.getUser();
-
-		if (userResponse && userResponse.isAuthenticated) {
-			currentUser = userResponse;
-			saveUserToStorage(currentUser);
+		initialLoadUser = getUserFromStorage();
+		if (initialLoadUser) {
+			console.log('Optimistic auth: Found stored user data for', initialLoadUser.username);
+			currentUser = initialLoadUser;
 			setAuthState('authenticated');
-			console.log('Auth verified: Authenticated as', currentUser.username);
-			await initializeData();
+			updateUserInterface();
+			initializeData().catch((error) => {
+				console.error('Failed to load initial data during optimistic auth:', error);
+			});
 		} else {
+			console.log('Optimistic auth: No user data found.');
 			currentUser = { username: 'anonymous', isAuthenticated: false };
 			setAuthState('unauthenticated');
-			console.log('Auth verified: Unauthenticated.');
-			saveUserToStorage(null);
+			updateUserInterface();
 			updateLocalStateAndUI([]);
 		}
-
-		updateUserInterface();
-		return currentUser;
-	} catch (error) {
-		console.error('InitializeAuth error:', error);
-
-		const storedUser = getUserFromStorage();
-		if (storedUser && storedUser.isAuthenticated) {
-			console.log('Auth verification failed, but maintaining authenticated state for better UX');
-			currentUser = storedUser;
-			updateUserInterface();
-			return currentUser;
-		}
-
+	} catch (e) {
+		console.error('Error during optimistic auth setup:', e);
 		currentUser = { username: 'anonymous', isAuthenticated: false };
-		updateUserInterface();
 		setAuthState('unauthenticated');
-		saveUserToStorage(null);
+		updateUserInterface();
 		updateLocalStateAndUI([]);
-		return currentUser;
+	}
+
+	try {
+		const serverUser = await API.getUser();
+
+		if (serverUser && serverUser.isAuthenticated) {
+			if (!currentUser.isAuthenticated || currentUser.username !== serverUser.username) {
+				console.log('Auth state corrected by server: Authenticated as', serverUser.username);
+				currentUser = serverUser;
+				saveUserToStorage(currentUser);
+				setAuthState('authenticated');
+				updateUserInterface();
+				if (!initialLoadUser) {
+					initializeData().catch(console.error);
+				}
+			} else {
+				console.log('Auth verified: Server confirmed state for', currentUser.username);
+			}
+		} else {
+			if (currentUser.isAuthenticated) {
+				console.log('Auth state corrected by server: Unauthenticated.');
+				clearClientSessionState();
+			} else {
+				console.log('Auth verified: Server confirmed unauthenticated state.');
+			}
+		}
+	} catch (error) {
+		console.error('API auth verification failed:', error);
+		if (initialLoadUser) {
+			console.warn('Maintaining optimistic authenticated state despite API error.');
+		} else {
+			clearClientSessionState();
+		}
 	}
 }
 
@@ -382,8 +366,8 @@ function updateUserInterface() {
 function clearClientSessionState() {
 	saveUserToStorage(null);
 	currentUser = { username: 'anonymous', isAuthenticated: false };
-	updateUserInterface();
 	setAuthState('unauthenticated');
+	updateUserInterface();
 	updateLocalStateAndUI([]);
 	console.log('Client session state cleared.');
 }
@@ -436,16 +420,11 @@ function setupAuthDialog() {
 		resetAuthForm();
 	});
 
-	// Clear validation errors when username changes
 	usernameInput.addEventListener('input', () => {
-		// Clear errors on any username input
 		hideAuthError();
 	});
 
-	// Clear validation errors when emoji password changes via the picker
 	const clearPasswordValidation = () => {
-		// We clear the error when password changes, as that's the action the user has just taken
-		// This is smooth for the user experience - they fix one field, the error goes away
 		hideAuthError();
 	};
 
@@ -471,12 +450,11 @@ function setupAuthDialog() {
 	if (submitAuthBtn) {
 		authForm.addEventListener('submit', async (e: SubmitEvent) => {
 			e.preventDefault();
-			hideAuthError(); // Clear previous validation messages
+			hideAuthError();
 
 			const username = usernameInput?.value;
 			const password = passwordField?.value;
 
-			// Field validation
 			if (!username || !password) {
 				if (!username) {
 					usernameInput.setCustomValidity('Username is required');
@@ -485,7 +463,6 @@ function setupAuthDialog() {
 				}
 
 				if (!password) {
-					// We attach the message to username field since password field is hidden
 					usernameInput.setCustomValidity('Please select an emoji as your password');
 					authForm.reportValidity();
 					return;
@@ -506,7 +483,7 @@ function setupAuthDialog() {
 
 				UI.showStatusMessage(`Welcome, ${response.username}!`);
 
-				await initializeAuth();
+				await initializeAppAuth();
 			} catch (error: any) {
 				let errorMessage = 'Authentication failed. Please try again.';
 				const rawMessage = error?.message?.toLowerCase() || '';
@@ -520,12 +497,11 @@ function setupAuthDialog() {
 						errorMessage = 'Incorrect password. Please try again.';
 					}
 				} else {
-					// Register mode
 					if (rawMessage.includes('username already exists') || rawMessage.includes('user exists')) {
 						errorMessage = 'Username is already taken. Please choose another.';
 					}
 				}
-				showAuthError(errorMessage); // Use the updated showAuthError
+				showAuthError(errorMessage);
 			} finally {
 				submitAuthBtn.disabled = false;
 				submitAuthBtn.textContent = authForm.dataset.mode === 'register' ? 'Register' : 'Login';
@@ -564,7 +540,6 @@ function setupAuthDialog() {
 					emojiPickerContainer.classList.add('hidden');
 					pickerVisible = false;
 
-					// Clear validation errors when an emoji is selected
 					hideAuthError();
 				});
 
@@ -624,10 +599,12 @@ function handleLogout() {
 	clearClientSessionState();
 
 	API.logout()
-		.then(() => UI.showStatusMessage('Logged out successfully'))
+		.then(() => {
+			UI.showStatusMessage('Logged out successfully');
+		})
 		.catch((error) => {
-			console.error('Logout failed:', error);
-			UI.showError('Logout failed, but local session cleared');
+			console.error('Logout API call failed:', error);
+			UI.showError('Logout failed on server, but you are logged out locally.');
 		});
 }
 
@@ -717,8 +694,6 @@ async function handleDeleteAccount() {
 		UI.showStatusMessage('Account deleted successfully');
 
 		clearClientSessionState();
-
-		setTimeout(() => window.location.reload(), 300);
 	} catch (error: any) {
 		console.error('Account deletion failed:', error);
 		UI.showError(error?.message || 'Failed to delete account');
@@ -814,11 +789,15 @@ async function showCalendarDialog() {
 	};
 }
 
-// Initialize app
 document.addEventListener('DOMContentLoaded', () => {
 	ThemeManager.init();
 	UI.initEventDelegation();
-	checkInitialAuthState();
+
+	initializeAppAuth().catch((error) => {
+		console.error('Critical error during app initialization:', error);
+		clearClientSessionState();
+		UI.showError('App failed to initialize properly.');
+	});
 
 	const linkInput = document.getElementById('linkInput') as HTMLInputElement | null;
 	if (linkInput) {
@@ -862,11 +841,6 @@ document.addEventListener('DOMContentLoaded', () => {
 	if (calendarButton) {
 		calendarButton.addEventListener('click', showCalendarDialog);
 	}
-
-	initializeAuth().catch((error) => {
-		console.error('Authentication check failed:', error);
-		setAuthState('unauthenticated');
-	});
 });
 
 export { handleDelete, showImagePreview, closeImageDialog };
