@@ -502,12 +502,12 @@ const UI = {
 					// Single API call for batch deletion
 					await API.delete(uniquePastIds as string[]);
 					// Since API.delete throws on error, we can assume success here
-					this.showStatusMessage(`Deleted ${uniquePastIds.length} past events`);
+					this.showStatusMessage(`Deleted ${uniquePastIds.length} past event(s)`);
 				} catch (error) {
 					console.error('Error during batch delete:', error);
 					// Safely get error message
 					const errorMessage = error instanceof Error ? error.message : String(error);
-					this.showError(`Error deleting past events: ${errorMessage}`);
+					this.showError(`Error deleting past event(s): ${errorMessage}`);
 				} finally {
 					this.refreshList(); // Always refresh
 					clearPastBtn.disabled = false;
