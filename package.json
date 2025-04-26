@@ -3,6 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"scripts": {
+		"start": "bun run dev",
 		"dev": "concurrently \"bun run dev:css\" \"bun run watch:bundle\" \"bun run watch:client\" \"wrangler dev\"",
 		"dev:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --watch",
 		"watch:bundle": "bun build client/js/app.ts --watch --bundle --outfile=./dist/client/bundle.js --format=esm",

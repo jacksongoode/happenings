@@ -293,50 +293,23 @@
 	}
 }
 
-/* Status bar animation keyframes */
-@keyframes statusBarIn {
-	from {
-		opacity: 0;
-		transform: translateX(-50%) translateY(2rem);
-	}
-	to {
-		opacity: 1;
-		transform: translateX(-50%) translateY(0);
-	}
-}
-@keyframes statusBarOut {
-	from {
-		opacity: 1;
-		transform: translateX(-50%) translateY(0);
-	}
-	to {
-		opacity: 0;
-		transform: translateX(-50%) translateY(2rem);
-	}
-}
-
 #statusBar {
-	display: none;
-	@apply opacity-0 transition-none fixed bottom-16 left-1/2 z-50
-		backdrop-blur-sm text-center pointer-events-none
+	@apply fixed bottom-16 left-1/2 z-50
+		backdrop-blur-sm text-center
 		bg-black/90 text-white dark:bg-white/90 dark:text-black
 		px-4 py-2 rounded-full text-sm max-w-[90%];
-	transition: none;
-	/* Start hidden and out of view */
-	opacity: 0;
+
+	@apply opacity-0 pointer-events-none;
 	transform: translateX(-50%) translateY(2rem);
-	animation: statusBarOut var(--transition-standard) forwards;
+
+	transition:
+		opacity var(--transition-standard),
+		transform var(--transition-standard);
 }
 
 #statusBar.visible {
-	display: block;
 	@apply opacity-100 pointer-events-auto;
-	animation: statusBarIn var(--transition-standard) forwards;
-}
-
-#statusBar:not(.visible) {
-	@apply pointer-events-none;
-	animation: statusBarOut var(--transition-standard) forwards;
+	transform: translateX(-50%) translateY(0);
 }
 
 #statusBar.error {
