@@ -526,6 +526,10 @@ const UI = {
 		statusBar.classList.toggle('error', isError);
 		statusBar.classList.add('visible');
 
+		if (this._statusTimeout) {
+			clearTimeout(this._statusTimeout);
+		}
+
 		this._statusTimeout = setTimeout(() => {
 			statusBar.classList.remove('visible');
 		}, 3000);
