@@ -369,13 +369,6 @@ const UI = {
 		if (clearAllBtn) {
 			clearAllBtn.style.display = entries.length ? 'block' : 'none';
 		}
-
-		// Update force clear button visibility (only show on localhost)
-		const forceClearBtn = document.getElementById('forceClearBtn');
-		if (forceClearBtn) {
-			const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-			forceClearBtn.style.display = isLocalhost ? 'block' : 'none';
-		}
 	},
 
 	/**
