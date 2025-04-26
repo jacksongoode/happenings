@@ -156,26 +156,6 @@ async function handleClearAll() {
 	);
 }
 
-async function handleForceClear() {
-	const btn = document.getElementById('forceClearBtn') as HTMLButtonElement | null;
-	if (!btn) return;
-
-	if (!confirm('Wipe the database?')) return;
-
-	try {
-		UI.showStatusMessage('Force clearing all events...');
-		await API.forceClear();
-		UI.updateList([]);
-
-		API._updateUserState(null);
-		updateUserInterface();
-
-		UI.showStatusMessage('Database FORCE cleared');
-	} catch (error: any) {
-		UI.showError(error?.message || 'Failed to force clear database');
-	}
-}
-
 function showImagePreview(imageUrl: string, title?: string) {
 	const dialog = document.querySelector('.image-dialog') as HTMLDialogElement | null;
 	const img = dialog?.querySelector('img') as HTMLImageElement | null;
@@ -818,10 +798,6 @@ document.addEventListener('DOMContentLoaded', () => {
 	const clearAllBtn = document.getElementById('clearAllBtn') as HTMLButtonElement | null;
 	if (clearAllBtn) {
 		clearAllBtn.addEventListener('click', handleClearAll);
-	}
-	const forceClearBtn = document.getElementById('forceClearBtn') as HTMLButtonElement | null;
-	if (forceClearBtn) {
-		forceClearBtn.addEventListener('click', handleForceClear);
 	}
 
 	setupAuthDialog();
