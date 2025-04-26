@@ -51,34 +51,44 @@ export class KVLinkService {
 	}
 
 	/**
-	 * Adds a new link entry for the current user after normalization.
-	 * If the normalized URL already exists, returns the existing entry.
-	 * @param url The URL to add.
-	 * @returns A promise resolving to the newly added or existing LinkEntry.
-	 * @throws Error if the URL is invalid.
+	 * Adds a new link entry with pre-fetched details for the current user.
+	 * Checks for duplicates based on the normalized URL before adding.
+	 * Generates mapLink if location is present in details.
+	 * @param url The URL of the event.
+	 * @param details The pre-fetched event details.
+	 * @returns A promise resolving to the newly created LinkEntry.
+	 * @throws Error if the URL is invalid or if a link with the same normalized URL already exists.
 	 */
-	async addLink(url: string): Promise<LinkEntry> {
+	async addLink(url: string, details: EntryDetails): Promise<LinkEntry> {
 		if (!isValidUrl(url)) {
 			throw new Error('Invalid URL provided');
 		}
 		const normalized = normalizeEventUrl(url);
 		const currentLinks = await this.getAllLinksForUser();
 
-		// Check for duplicate URL (optional, maybe allow duplicates if IDs are primary keys)
+		// Check for duplicate URL
 		const existingEntry = currentLinks.find((link) => compareUrls(link.url, normalized));
 		if (existingEntry) {
-			console.log(`Link already exists: ${normalized}. Returning existing entry.`);
-			// Depending on requirements, you might throw an error or return the existing one
-			// For now, let's return the existing one to avoid silent failures
-			return existingEntry;
-			// throw new Error('Link already exists');
+			throw new Error('Link already exists');
 		}
 
+		const mapLink = details.location?.trim()
+			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(details.location)}`
+			: undefined;
+
+		const completeDetails: EntryDetails = {
+			...details,
+			mapLink,
+		};
+
 		const newId = uuidv4(); // Generate unique ID
-		const newEntry: LinkEntry = { id: newId, url: normalized, details: null };
+		const newEntry: LinkEntry = { id: newId, url: normalized, details: completeDetails };
+
+		// Add the new entry to the list (prepend for chronological order in KV, though retrieval sorts)
 		const updatedLinks = [newEntry, ...currentLinks];
 		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
-		return newEntry; // Return only the new entry
+
+		return newEntry;
 	}
 
 	/**

@@ -41,10 +41,23 @@ async function performOptimisticListUpdate<T>(
 	try {
 		const response = await apiCallFn();
 		processSuccessFn(response, optimisticData);
-		UI.showStatusMessage(successMessage);
+
+		// Only show success message if the API call didn't throw
+		if (response !== undefined) {
+			UI.showStatusMessage(successMessage);
+		}
 	} catch (error: any) {
 		UI.showError(`${errorMessagePrefix}: ${error?.message || 'Unknown error'}`);
-		console.warn('Optimistic update failed, reverting with full refresh.');
+		console.warn('Optimistic update failed, removing temporary entry and reverting with full refresh.');
+
+		if (optimisticData && typeof optimisticData === 'object' && 'id' in optimisticData) {
+			const tempEntryId = optimisticData.id;
+			const cleanedEntries = localEntries.filter((entry) => entry.id !== tempEntryId);
+			updateLocalStateAndUI(cleanedEntries);
+		} else {
+			console.warn('Could not identify temporary entry ID for immediate removal.');
+		}
+
 		await initializeData();
 	}
 }
@@ -76,21 +89,31 @@ async function handleSubmit(e: Event) {
 	UI.clearInput();
 	const tempId = `temp-${Date.now()}`;
 	const loadingEntry: LinkEntry = { id: tempId, url: normalizedUrl, details: null };
+	const ANALYSIS_TIMEOUT_MS = 10000;
 
 	await performOptimisticListUpdate(
 		() => {
 			updateLocalStateAndUI([loadingEntry, ...localEntries]);
-			UI.showStatusMessage('Adding event...');
+			UI.showStatusMessage('Analyzing event...');
 			return loadingEntry;
 		},
-		() => API.analyze(normalizedUrl),
+		async () => {
+			const timeoutPromise = new Promise<never>((_, reject) =>
+				setTimeout(() => reject(new Error(`Analysis timed out`)), ANALYSIS_TIMEOUT_MS),
+			);
+
+			try {
+				// Use the renamed API.addLink method
+				return await Promise.race([API.addLink(normalizedUrl), timeoutPromise]);
+			} catch (error) {
+				throw error;
+			}
+		},
 		(response, optimisticEntry) => {
 			const finalEntry = response;
+			// Only update the UI if the API call was successful and returned a valid entry
 			if (finalEntry && finalEntry.id) {
 				updateLocalStateAndUI(localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
-			} else {
-				console.warn('API analyze did not return a final entry, removing optimistic entry.');
-				updateLocalStateAndUI(localEntries.filter((entry) => entry.id !== optimisticEntry.id));
 			}
 		},
 		'Event added successfully',
