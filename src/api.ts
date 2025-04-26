@@ -243,32 +243,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 	router.add(
 		'POST',
-		'/api/happenings',
-		async (request) => {
-			const validation = await validateAddRequest(request); // Use validation for adding
-			if (validation.error) {
-				return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
-			}
-
-			try {
-				const cleanedUrl = normalizeEventUrl(validation.url);
-				// addLink now returns the single new LinkEntry
-				const newEntry = await links.addLink(cleanedUrl);
-				return jsonResponse(createSuccessResponse(newEntry), 201); // Return 201 Created
-			} catch (error) {
-				// Handle potential duplicate error if addLink throws it
-				const errorMessage = error instanceof Error ? error.message : String(error);
-				if (errorMessage === 'Link already exists') {
-					return jsonResponse(createErrorResponse(errorMessage, error, 409)); // 409 Conflict
-				}
-				return jsonResponse(createErrorResponse('Failed to add happening', error, 400));
-			}
-		},
-		true,
-	);
-
-	router.add(
-		'POST',
 		'/api/happenings/analyze',
 		async (request) => {
 			const validation = await validateAddRequest(request);
@@ -277,27 +251,31 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			}
 
 			try {
-				// 1. Add link or get existing - addLink now returns the entry
-				const entry = await links.addLink(validation.url);
-
-				// 2. Parse details
+				// 1. Parse details first
 				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
 				const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
 				const details: EntryDetails | null = await ai.parseEventDetails(validation.url, visitorTimezone);
 
+				// 2. Validate details - Fail if insufficient before creating DB entry
 				if (!details || !details.title || !details.date) {
-					// Return the basic entry if analysis fails
-					console.warn('Analysis partially failed, returning basic entry', { url: validation.url });
-					return jsonResponse(createSuccessResponse(entry));
+					console.warn('Analysis failed or returned insufficient details, no entry created.', { url: validation.url, details });
+					// Return a specific error indicating analysis failure
+					return jsonResponse(createErrorResponse('Failed to analyze event details sufficiently', null, 422)); // 422 Unprocessable Entity
 				}
 
-				// 3. Update with parsed details using the ID
-				const updatedEntry = await links.updateLinkDetails(entry.id, details);
+				// 3. Add link with details only if analysis succeeded
+				// It should handle duplicate checks internally based on URL.
+				const newEntry = await links.addLink(validation.url, details);
 
-				return jsonResponse(createSuccessResponse(updatedEntry)); // Return updated entry
+				return jsonResponse(createSuccessResponse(newEntry), 201); // Return 201 Created with the new entry
 			} catch (error) {
-				// Handle potential duplicate error from addLink if needed
-				return jsonResponse(createErrorResponse('Analysis process failed', error));
+				// Handle potential duplicate error from addLink or other errors
+				const errorMessage = error instanceof Error ? error.message : String(error);
+				if (errorMessage === 'Link already exists') {
+					return jsonResponse(createErrorResponse(errorMessage, error, 409)); // 409 Conflict
+				}
+				// Handle other potential errors during analysis or DB write
+				return jsonResponse(createErrorResponse('Analysis or event creation failed', error));
 			}
 		},
 		true,

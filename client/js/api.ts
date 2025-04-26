@@ -125,18 +125,6 @@ const API = {
 		}),
 
 	/**
-	 * Adds a new happening via URL. Endpoint now returns the single created entry.
-	 * @param {string} url - The URL to add.
-	 * @returns {Promise<LinkEntry>} The newly created happening entry.
-	 */
-	post: (url: string): Promise<LinkEntry> => {
-		return API.request('happenings', {
-			method: 'POST',
-			body: JSON.stringify({ url }),
-		});
-	},
-
-	/**
 	 * Deletes a happening by its ID. Endpoint now expects ID in path.
 	 * Returns null on successful deletion (204 No Content).
 	 * @param {string} id - The ID of the happening to delete.
@@ -165,11 +153,12 @@ const API = {
 	},
 
 	/**
-	 * Analyzes a URL. Endpoint now adds/updates and returns the single entry.
-	 * @param {string} url - The URL to analyze.
-	 * @returns {Promise<LinkEntry>} The resulting happening entry (created or updated).
+	 * Analyzes a URL and adds the event to the database if successful.
+	 * @param {string} url - The URL to add and analyze.
+	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
-	analyze: (url: string): Promise<LinkEntry> => {
+	addLink: (url: string): Promise<LinkEntry> => {
+		// Calls the backend endpoint that performs analysis *before* adding.
 		return API.request('happenings/analyze', {
 			method: 'POST',
 			body: JSON.stringify({ url }),
