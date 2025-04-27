@@ -4,17 +4,22 @@ compatibility_date = "2025-02-04"
 
 # KV namespace binding
 kv_namespaces = [
-  { binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4" },
+  { binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4", preview_id = "22350bfd054640ac9efb880b14fb4461" },
 ]
+
+[vars]
+PUBLIC_WORKER_URL = "https://happenings.jacksongoode.workers.dev" # Replace with your actual deployed worker URL
+
+[[r2_buckets]]
+binding = "IMAGE_BUCKET"          # Binding name used in the worker code (e.g., env.IMAGE_BUCKET)
+bucket_name = "happenings-images" # Name of the R2 bucket in production
+preview_bucket_name = "happenings-images-preview" # Use this bucket for local dev/preview
 
 [observability]
 enabled = true
 
 [ai]
 binding = "AI"
-
-[env.development]
-kv_namespaces = [{ binding = "HAPPENINGS", preview_id = "happenings-kv" }]
 
 # Configure Workers Static Assets (replaces [site])
 [assets]

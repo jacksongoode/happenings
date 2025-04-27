@@ -10,6 +10,8 @@ import isToday from 'dayjs/plugin/isToday';
 import isBetween from 'dayjs/plugin/isBetween';
 import { ParserRegistry } from './parsers';
 import eventPromptTemplate from './prompts/event.txt?raw';
+import eventPhotoPromptTemplate from './prompts/event_photo.txt?raw'; // New prompt for photos
+import { isValidUrl } from '../../common/utils/url-utils'; // Import the missing function
 
 // Initialize Day.js plugins
 dayjs.extend(customParseFormat);
@@ -52,6 +54,278 @@ export class EventParserService {
 			console.error('Missing GROQ API key');
 		}
 	}
+
+	/**
+	 * Parses event details from a photo URL using a vision model.
+	 * @param photoUrl The publicly accessible URL of the photo (e.g., R2 public URL).
+	 * @param filename Optional filename for context.
+	 * @param visitorTimezone Optional visitor timezone.
+	 * @returns A promise resolving to the extracted event details object.
+	 */
+	async parseEventDetailsFromPhotoUrl(photoUrl: string, filename?: string, visitorTimezone?: string) {
+		if (!this.apiKey) {
+			console.error('No API key available for photo URL analysis');
+			return this.getFallback(photoUrl); // Use photoUrl as potential image fallback
+		}
+		if (!isValidUrl(photoUrl)) {
+			console.error('Invalid photo URL provided for analysis:', photoUrl);
+			return this.getFallback(photoUrl);
+		}
+
+		// Caching based on URL might be feasible here if URLs are stable (e.g., R2 keys)
+		// const cacheKey = `analysis:photo-url:${photoUrl}`;
+		// const cached = await this.kv.get(cacheKey);
+		// if (cached) { /* ... return cached ... */ }
+
+		try {
+			const currentYear = new Date().getFullYear();
+			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			const processedPrompt = eventPhotoPromptTemplate
+				.replace('{{CURRENT_YEAR}}', currentYear.toString())
+				.replace('{{TIMEZONE}}', currentTimezone);
+
+			// Prepare messages for Groq Vision API using the photo URL
+			const messages = [
+				{
+					role: 'system',
+					content: processedPrompt,
+				},
+				{
+					role: 'user',
+					content: [
+						{
+							type: 'text',
+							text: `Extract event details from the following image. Provide the response in the requested JSON format.`,
+						},
+						{
+							type: 'image_url',
+							image_url: {
+								url: photoUrl, // Pass the R2 public URL
+							},
+						},
+					],
+				},
+			];
+
+			console.log('Sending photo URL to Groq Vision API:', photoUrl);
+			let groqResponse: Response;
+			try {
+				groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+					method: 'POST',
+					headers: {
+						Authorization: 'Bearer ' + this.apiKey,
+						'Content-Type': 'application/json',
+					},
+					body: JSON.stringify({
+						model: 'meta-llama/llama-4-maverick-17b-128e-instruct', // Or scout
+						messages: messages,
+						temperature: 0.1,
+						max_completion_tokens: 2048,
+						// response_format: { type: 'json_object' }, // Keep this commented out for now
+					}),
+				});
+			} catch (fetchError) {
+				console.error('!!! Groq Vision API fetch failed (URL method):', fetchError);
+				if (fetchError instanceof Error) {
+					console.error('Fetch Error Name:', fetchError.name);
+					console.error('Fetch Error Message:', fetchError.message);
+					console.error('Fetch Error Stack:', fetchError.stack);
+				}
+				return this.getFallback(photoUrl);
+			}
+
+			if (!groqResponse.ok) {
+				const errorText = await groqResponse.text();
+				console.error('Groq Vision API error (URL method):', errorText);
+				return this.getFallback(photoUrl);
+			}
+
+			let result: Record<string, any>;
+			try {
+				result = (await groqResponse.json()) as Record<string, any>;
+			} catch (jsonError) {
+				console.error('!!! Failed to parse Groq Vision API JSON response (URL method):', jsonError);
+				if (jsonError instanceof Error) {
+					console.error('JSON Parse Error Name:', jsonError.name);
+					console.error('JSON Parse Error Message:', jsonError.message);
+					console.error('JSON Parse Error Stack:', jsonError.stack);
+				}
+				try {
+					const errorBodyText = await groqResponse.text();
+					console.error('Groq Response Body (Text):', errorBodyText);
+				} catch (textError) {
+					console.error('Could not read Groq response body as text:', textError);
+				}
+				return this.getFallback(photoUrl);
+			}
+
+			const text = result.choices?.[0]?.message?.content;
+			console.log('Raw AI Photo URL Response Text:', text);
+
+			if (!text) {
+				console.error('No content in Groq Vision response (URL method)');
+				return this.getFallback(photoUrl);
+			}
+
+			// Use the existing parseResponse, passing the photoUrl as the image source
+			const details = this.parseResponse(text, photoUrl);
+
+			if (!details.title || !details.startDate) {
+				console.error('Missing required fields (title or startDate) after photo URL parsing');
+				return this.getFallback(photoUrl);
+			}
+
+			console.log('Photo URL Details:', details);
+
+			// await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 }); // Add caching if desired
+
+			return details;
+		} catch (error) {
+			console.error('Photo URL parse error:', error);
+			return this.getFallback(photoUrl);
+		}
+	}
+
+	/**
+	 * Parses event details from an uploaded photo using a vision model.
+	 * @param dataUrl The base64 encoded image data URL.
+	 * @param filename Optional filename for context.
+	 * @param visitorTimezone Optional visitor timezone.
+	 * @returns A promise resolving to the extracted event details object.
+	 * @deprecated Use parseEventDetailsFromPhotoUrl instead. This method might fail due to Worker/Groq base64 handling.
+	 */
+	async parseEventDetailsFromPhotoBase64(dataUrl: string, filename?: string, visitorTimezone?: string) {
+		if (!this.apiKey) {
+			console.error('No API key available for photo analysis (Base64)');
+			return this.getFallback(dataUrl);
+		}
+
+		// Use filename in cache key if available, otherwise hash part of dataUrl?
+		// For simplicity, let's not cache photo analysis for now, as content might be the same but details differ.
+		// If caching is desired, a hash of the dataUrl (excluding prefix) would be needed.
+		// const cacheKey = `analysis:photo:${filename || dataUrl.substring(0, 50)}`;
+
+		try {
+			// No fetching needed, we have the data URL
+
+			const currentYear = new Date().getFullYear();
+			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			// Use the new photo-specific prompt template
+			const processedPrompt = eventPhotoPromptTemplate
+				.replace('{{CURRENT_YEAR}}', currentYear.toString())
+				.replace('{{TIMEZONE}}', currentTimezone);
+
+			// Prepare messages for Groq Vision API
+			const messages = [
+				{
+					role: 'system',
+					content: processedPrompt,
+				},
+				{
+					role: 'user',
+					content: [
+						{
+							type: 'text',
+							// Simplify prompt: Remove filename context
+							text: `Extract event details from the following image. Provide the response in the requested JSON format.`,
+						},
+						{
+							type: 'image_url',
+							image_url: {
+								// Pass the base64 data URL directly
+								url: dataUrl,
+							},
+						},
+					],
+				},
+			];
+
+			console.log('Sending photo to Groq Vision API...');
+			let groqResponse: Response;
+			try {
+				groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+					method: 'POST',
+					headers: {
+						Authorization: 'Bearer ' + this.apiKey, // Explicitly construct the header string
+						'Content-Type': 'application/json',
+					},
+					body: JSON.stringify({
+						// Try the other vision model
+						model: 'meta-llama/llama-4-maverick-17b-128e-instruct',
+						messages: messages,
+						temperature: 0.1,
+						max_completion_tokens: 2048, // Explicitly set a higher token limit
+						// response_format: { type: 'json_object' }, // Remove response_format forcing
+					}),
+				});
+			} catch (fetchError) {
+				console.error('!!! Groq Vision API fetch failed:', fetchError);
+				// Log the specific fetch error
+				if (fetchError instanceof Error) {
+					console.error('Fetch Error Name:', fetchError.name);
+					console.error('Fetch Error Message:', fetchError.message);
+					console.error('Fetch Error Stack:', fetchError.stack);
+				}
+				return this.getFallback(dataUrl);
+			}
+
+
+			if (!groqResponse.ok) {
+				const errorText = await groqResponse.text();
+				console.error('Groq Vision API error:', errorText);
+				// Attempt to return fallback with the original dataUrl as image
+				return this.getFallback(dataUrl);
+			}
+
+			let result: Record<string, any>;
+			try {
+				result = (await groqResponse.json()) as Record<string, any>;
+			} catch (jsonError) {
+				console.error('!!! Failed to parse Groq Vision API JSON response:', jsonError);
+				// Log the specific JSON parsing error
+				if (jsonError instanceof Error) {
+					console.error('JSON Parse Error Name:', jsonError.name);
+					console.error('JSON Parse Error Message:', jsonError.message);
+					console.error('JSON Parse Error Stack:', jsonError.stack);
+				}
+				// Attempt to read the response body as text for more context
+				try {
+					const errorBodyText = await groqResponse.text(); // Use the original response object
+					console.error('Groq Response Body (Text):', errorBodyText);
+				} catch (textError) {
+					console.error('Could not read Groq response body as text:', textError);
+				}
+				return this.getFallback(dataUrl);
+			}
+
+			const text = result.choices?.[0]?.message?.content;
+			console.log('Raw AI Photo Response Text:', text);
+
+			if (!text) {
+				console.error('No content in Groq Vision response');
+				return this.getFallback(dataUrl);
+			}
+
+			// Use the existing parseResponse, passing the original dataUrl as the image source
+			const details = this.parseResponse(text, dataUrl);
+
+			if (!details.title || !details.startDate) {
+				console.error('Missing required fields (title or startDate) after photo parsing');
+				return this.getFallback(dataUrl);
+			}
+
+			console.log('Photo Details:', details);
+
+			// No caching for photos for now
+			// await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
+
+			return details;
+		} catch (error) {
+			console.error('Photo parse error:', error);
+			return this.getFallback(dataUrl);
+		}
+	}
+
 
 	/**
 	 * Clean HTML text for processing - removes scripts, styles, and HTML tags
@@ -271,12 +545,13 @@ export class EventParserService {
 			const result = (await groqResponse.json()) as Record<string, any>;
 
 			const text = result.choices?.[0]?.message?.content;
-			console.log('Raw AI Response Text:', text);
+			console.log('Raw AI URL Response Text:', text); // Differentiate log
 			if (!text) {
-				console.error('No content in Groq response');
+				console.error('No content in Groq URL response');
 				return this.getFallback(image);
 			}
 
+			// Pass the potentially extracted metadata image to parseResponse
 			const details = this.parseResponse(text, image);
 
 			if (!details.title || !details.startDate) {
@@ -317,7 +592,8 @@ export class EventParserService {
 			// Generate Map Link
 			const location = data.location || 'Location Unknown';
 			const isPhysical = data.is_physical_location === true;
-			const mapLink = location && isPhysical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : null;
+			// Ensure mapLink is string | undefined
+			const mapLink = location && isPhysical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : undefined;
 
 			return {
 				title: data.title || 'Untitled Event',
@@ -329,7 +605,8 @@ export class EventParserService {
 				accessibility_caption: data.accessibility_caption || '',
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
-				image: image || this.extractImageUrl(text),
+				// Ensure image is string | undefined
+				image: image || this.extractImageUrl(text) || undefined,
 
 				// Include structured data from helpers
 				startDate,
@@ -551,18 +828,23 @@ export class EventParserService {
 	}
 
 	/**
-	 * Get default fallback values when parsing fails
+	 * Get default fallback values when parsing fails. Accepts an optional image URL/Data URL.
+	 * Returns image as string | undefined.
 	 */
 	private getFallback(image: string | null = null) {
+		// Determine if the fallback title should indicate URL or Photo failure
+		const isPhoto = image?.startsWith('data:image');
+		const title = isPhoto ? 'Unable to Parse Photo' : 'Unable to Parse Event URL';
+
 		return {
-			title: 'Unable to Parse Event',
+			title: title,
 			date: 'Date TBD',
 			time: 'No specific time',
 			location: 'Location Unknown',
 			description: 'No description available',
 			price: 'Price not specified',
 			organizer: 'Organizer not specified',
-			image: image || null,
+			image: image || undefined, // Return undefined instead of null
 			accessibility_caption: '',
 			// Ensure fallback includes new fields
 			startDate: undefined,
@@ -574,9 +856,10 @@ export class EventParserService {
 	}
 
 	/**
-	 * Extract image URL from AI response text
+	 * Extract image URL from AI response text.
+	 * Returns string | undefined.
 	 */
-	private extractImageUrl(text: string): string | null {
+	private extractImageUrl(text: string): string | undefined {
 		// Check for direct image property
 		const imageMatch = text.match(/"image":\s*"([^"]*)"/);
 		if (imageMatch && imageMatch[1]) {
@@ -590,6 +873,6 @@ export class EventParserService {
 			return mediaMatch[1];
 		}
 
-		return null;
+		return undefined; // Return undefined instead of null
 	}
 }
