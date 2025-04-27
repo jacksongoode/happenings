@@ -101,7 +101,9 @@ const UI = {
 							${
 								isLoading
 									? `<div class="h-5 w-48 ${placeholderClass}"></div>`
-									: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`
+									: url.startsWith('photo://')
+										? `<a href="#" class="photo-link-text hover:underline" aria-label="Preview photo">${details.title || url}</a>` // Make photo title clickable
+										: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>` // Regular title
 							}
 						</h3>
 						<div class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
@@ -597,6 +599,15 @@ const UI = {
 					this.showError('Could not delete item: ID missing.');
 				}
 				return;
+			}
+
+			// Handle clicking the photo link text
+			if (target.closest('.photo-link-text')) {
+				e.preventDefault(); // Prevent the anchor link default behavior
+				const imgUrl = listItem.dataset.imageUrl;
+				const title = target.textContent; // Use the link text as title
+				if (imgUrl) showImagePreview(imgUrl, title || undefined);
+				return; // Stop further processing for this click
 			}
 
 			if (target.closest('.preview-btn')) {

@@ -26,6 +26,8 @@ export interface Env {
 	GROQ_API_KEY: string;
 	AI: Ai;
 	ASSETS: Fetcher;
+	IMAGE_BUCKET: R2Bucket;
+	PUBLIC_WORKER_URL: string; // Add the public URL variable
 }
 
 /**
@@ -73,10 +75,36 @@ export default {
 				return response; // Return the API response
 			}
 
+			// Handle image serving from R2
+			const imageMatch = url.pathname.match(/^\/images\/(.+)/);
+			if (imageMatch && imageMatch[1]) {
+				const objectKey = imageMatch[1];
+				try {
+					const object = await env.IMAGE_BUCKET.get(objectKey);
+
+					if (object === null) {
+						return new Response('Image not found', { status: 404 });
+					}
+
+					// Set appropriate headers
+					const headers = new Headers();
+					object.writeHttpMetadata(headers); // Copies metadata like Content-Type, Cache-Control etc.
+					headers.set('etag', object.httpEtag); // Set ETag for caching
+
+					// Return the image data
+					return new Response(object.body, {
+						headers,
+					});
+				} catch (r2Error: any) {
+					console.error(`[Worker] R2 Get Error for key ${objectKey}: ${r2Error.message}`);
+					return new Response('Error retrieving image', { status: 500 });
+				}
+			}
+
 			// Fallback to serving static assets for non-API routes
 			return await env.ASSETS.fetch(request);
 		} catch (err: any) {
-			// Log any errors that occur during API handling or asset fetching
+			// Log any errors that occur during API handling, R2 fetching, or asset fetching
 			console.error(`[Worker] Fetch Error: ${err instanceof Error ? err.stack : String(err)}`);
 			return new Response('Internal Server Error', { status: 500 });
 		}

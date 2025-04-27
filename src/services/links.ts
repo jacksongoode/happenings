@@ -57,13 +57,15 @@ export class KVLinkService {
 	 * @param url The URL of the event.
 	 * @param details The pre-fetched event details.
 	 * @returns A promise resolving to the newly created LinkEntry.
-	 * @throws Error if the URL is invalid or if a link with the same normalized URL already exists.
+	 * @throws Error if the URL is invalid (and not a photo pseudo-URL) or if a link with the same normalized URL already exists.
 	 */
 	async addLink(url: string, details: EntryDetails): Promise<LinkEntry> {
-		if (!isValidUrl(url)) {
+		// Skip URL validation for internal photo pseudo-URLs
+		if (!url.startsWith('photo://') && !isValidUrl(url)) {
 			throw new Error('Invalid URL provided');
 		}
-		const normalized = normalizeEventUrl(url);
+		// Normalize only if it's not a photo URL, otherwise use the pseudoUrl directly
+		const normalized = url.startsWith('photo://') ? url : normalizeEventUrl(url);
 		const currentLinks = await this.getAllLinksForUser();
 
 		// Check for duplicate URL
