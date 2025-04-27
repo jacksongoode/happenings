@@ -12,7 +12,10 @@ import { decodeHTML } from 'entities';
 dayjs.extend(customParseFormat);
 
 interface UrlRequest {
-	url: string;
+	url?: string; // Make url optional for photo uploads
+	dataUrl?: string; // Add dataUrl for photo uploads
+	filename?: string; // Add filename for photo uploads
+	key?: string; // Add key for R2 object analysis trigger
 }
 
 interface UpdateRequest {
@@ -197,6 +200,8 @@ export interface Env {
 	HAPPENINGS: KVNamespace;
 	GROQ_API_KEY: string;
 	ASSETS?: { fetch: typeof fetch };
+	IMAGE_BUCKET: R2Bucket; // Add R2 bucket binding
+	PUBLIC_WORKER_URL: string; // Add the public URL variable
 }
 
 /**
@@ -241,9 +246,138 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		true,
 	);
 
+	// Endpoint to upload image blob to R2
 	router.add(
 		'POST',
-		'/api/happenings/analyze',
+		'/api/happenings/upload-image',
+		async (request, env) => {
+			try {
+				const filenameHeader = request.headers.get('X-Filename');
+				const filename = filenameHeader ? decodeURIComponent(filenameHeader) : `upload-${uuidv4()}`;
+				const contentType = request.headers.get('Content-Type') || 'application/octet-stream';
+
+				if (!request.body) {
+					return jsonResponse(createErrorResponse('Missing image data in request body', null, 400));
+				}
+
+				// Generate a unique key for R2
+				const fileExtension = filename.split('.').pop() || 'jpg'; // Default to jpg if no extension
+				const objectKey = `uploads/${uuidv4()}.${fileExtension}`;
+
+				// Upload to R2
+				const r2Object = await env.IMAGE_BUCKET.put(objectKey, request.body, {
+					httpMetadata: { contentType },
+					// Add custom metadata if needed, e.g., original filename
+					customMetadata: { filename },
+				});
+
+				console.log(`Uploaded ${filename} to R2 with key: ${objectKey}`);
+
+				// Return the key to the client
+				return jsonResponse(createSuccessResponse({ key: objectKey }), 201);
+			} catch (error) {
+				return jsonResponse(createErrorResponse('Failed to upload image', error));
+			}
+		},
+		true, // Requires authentication
+	);
+
+	// New endpoint to serve images directly from R2
+	router.add(
+		'GET',
+		'/api/images/:key',
+		async (request, env, _user, params) => {
+			const key = params?.key;
+			if (!key) {
+				return new Response('Missing image key', { status: 400 });
+			}
+
+			try {
+				const object = await env.IMAGE_BUCKET.get(key);
+
+				if (object === null) {
+					return new Response('Image not found', { status: 404 });
+				}
+
+				// Set appropriate headers for the image response
+				const headers = new Headers();
+				object.writeHttpMetadata(headers); // Copies Content-Type, etc. from R2 metadata
+				headers.set('etag', object.httpEtag);
+				headers.set('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
+
+				return new Response(object.body, {
+					headers,
+				});
+			} catch (error) {
+				console.error(`Failed to fetch image with key ${key}:`, error);
+				return new Response('Error fetching image', { status: 500 });
+			}
+		},
+		false, // Publicly accessible endpoint to serve images
+	);
+
+	// Endpoint to trigger analysis of an image stored in R2 (using its key)
+	router.add(
+		'POST',
+		'/api/happenings/analyze-photo', // Keep endpoint name, but change functionality
+		async (request, env) => {
+			try {
+				const body = (await request.json()) as UrlRequest;
+				const { key, filename } = body; // Expect R2 key now
+
+				if (!key) {
+					return jsonResponse(createErrorResponse('Missing R2 object key', null, 400));
+				}
+
+				// Construct the URL pointing to our new image serving endpoint
+				const requestUrl = new URL(request.url);
+				// Use the public URL if running locally, otherwise use the request's origin
+				const baseUrl = requestUrl.hostname === 'localhost' ? env.PUBLIC_WORKER_URL : requestUrl.origin;
+				const imageUrl = `${baseUrl}/api/images/${key}`; // Use public or request origin
+
+				console.log(`[analyze-photo] Constructed Image URL for Groq: ${imageUrl}`); // Add logging
+
+				// Use filename for the pseudo-URL in the database
+				const pseudoUrl = `photo://${filename || key}`; // Use key if filename missing
+
+				// 1. Parse details using the R2 URL
+				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
+				const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
+				// We need to modify parseEventDetailsFromPhotoUrl to accept a URL
+				const details: EntryDetails | null = await ai.parseEventDetailsFromPhotoUrl(imageUrl, filename, visitorTimezone);
+
+				// 2. Validate details
+				if (!details || !details.title || !details.date) { // Keep validation
+					console.warn('Photo analysis failed or returned insufficient details', { r2Key: key, filename, details });
+					// Optionally delete the failed R2 object here?
+					// await env.IMAGE_BUCKET.delete(key);
+					return jsonResponse(createErrorResponse('Failed to analyze photo details sufficiently', null, 422));
+				}
+
+				// 3. Add link using the pseudo-URL and parsed details
+				// The 'image' field in details should now contain the R2 public URL
+				const newEntry = await links.addLink(pseudoUrl, details);
+
+				// Optionally delete the R2 object after successful analysis and DB entry?
+				// ctx.waitUntil(env.IMAGE_BUCKET.delete(key)); // Use waitUntil for background deletion
+
+				return jsonResponse(createSuccessResponse(newEntry), 201); // Return 201 Created
+			} catch (error) {
+				const errorMessage = error instanceof Error ? error.message : String(error);
+				// Handle potential duplicate error from addLink or other errors
+				if (errorMessage === 'Link already exists') {
+					return jsonResponse(createErrorResponse('This photo appears to be a duplicate', error, 409));
+				}
+				return jsonResponse(createErrorResponse('Photo analysis or event creation failed', error));
+			}
+		},
+		true, // Requires authentication
+	);
+
+
+	router.add(
+		'POST',
+		'/api/happenings/analyze', // Keep the original endpoint for URLs
 		async (request) => {
 			const validation = await validateAddRequest(request);
 			if (validation.error) {

@@ -1,10 +1,30 @@
 import { normalizeEventUrl, isValidUrl, sortEntries, compareUrls } from './utils';
-import type { LinkEntry } from '../../common/types';
+import type { LinkEntry, EntryDetails } from '../../common/types'; // Import EntryDetails
 import { API } from './api';
 import { UI } from './ui';
 import ThemeManager from './theme';
+// Import Photon WASM parts - use the 'others' entry point for browser compatibility
+import { initPhoton, PhotonImage, resize, SamplingFilter } from '@cf-wasm/photon/others';
 
 let localEntries: LinkEntry[] = [];
+let photonInitialized = false; // Flag to track Photon initialization
+
+// Initialize Photon WASM - must be done before using Photon functions
+async function initializePhoton() {
+	if (photonInitialized) return;
+	try {
+		// Provide the path to the WASM file relative to the built JS bundle
+		// Load the correctly named wasm file (copied by the build script)
+		await initPhoton({
+			module_or_path: new URL('/photon_rs_bg.wasm', window.location.origin), // Match the copied filename
+		});
+		photonInitialized = true;
+		console.log('Photon WASM initialized successfully.');
+	} catch (error) {
+		console.error('Failed to initialize Photon WASM:', error);
+		UI.showError('Image processing library failed to load. Uploads may not work.');
+	}
+}
 
 const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 	const uniqueEntriesMap = new Map<string, LinkEntry>();
@@ -87,9 +107,11 @@ async function handleSubmit(e: Event) {
 	}
 
 	UI.clearInput();
+	handleInputValidation(); // Re-validate after clearing
+
 	const tempId = `temp-${Date.now()}`;
 	const loadingEntry: LinkEntry = { id: tempId, url: normalizedUrl, details: null };
-	const ANALYSIS_TIMEOUT_MS = 10000;
+	const ANALYSIS_TIMEOUT_MS = 15000; // Increased timeout slightly
 
 	await performOptimisticListUpdate(
 		() => {
@@ -116,10 +138,101 @@ async function handleSubmit(e: Event) {
 				updateLocalStateAndUI(localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
 			}
 		},
-		'Event added successfully',
-		'Failed to add event',
+		'Event added successfully from link',
+		'Failed to add event from link',
 	);
 }
+
+// New function to handle photo upload and submission
+async function handlePhotoUpload(file: File) {
+	if (!photonInitialized) {
+		UI.showError('Image processing library not ready. Please wait or refresh.');
+		return;
+	}
+	if (!file) return UI.showError('No photo selected');
+
+	UI.clearInput(); // Clear link input if a photo is uploaded
+	handleInputValidation(); // Update button states
+
+	const tempId = `temp-photo-${Date.now()}`;
+	// Create a temporary URL for the preview image
+	const tempImageUrl = URL.createObjectURL(file);
+	const loadingEntry: LinkEntry = {
+		id: tempId,
+		url: `photo://${file.name}`, // Use a pseudo-protocol for photos
+		details: {
+			// Provide minimal details for the loading state
+			title: `Processing ${file.name}...`,
+			image: tempImageUrl, // Use the blob URL for immediate display
+			date: '...',
+			time: '...',
+			location: '...',
+			description: 'Analyzing photo...',
+			price: '...',
+			organizer: '...',
+			accessibility_caption: '',
+			startDate: undefined,
+			endDate: undefined,
+			startTime: undefined,
+			endTime: undefined,
+			sortDateTime: new Date().toISOString(), // Sort new uploads to top initially
+		},
+	};
+	const ANALYSIS_TIMEOUT_MS = 20000; // Longer timeout for photo analysis + upload
+
+	await performOptimisticListUpdate(
+		() => {
+			updateLocalStateAndUI([loadingEntry, ...localEntries]);
+			UI.showStatusMessage(`Compressing ${file.name}...`);
+			return loadingEntry;
+		},
+		async () => {
+			const timeoutPromise = new Promise<never>((_, reject) =>
+				setTimeout(() => reject(new Error(`Photo analysis timed out`)), ANALYSIS_TIMEOUT_MS),
+			);
+
+			try {
+				// --- Bypassing Photon Compression ---
+				const MAX_FILE_SIZE_MB = 10; // Increase limit slightly for raw uploads, adjust as needed
+
+				// 1. Check original file size
+				if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+					throw new Error(`Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${MAX_FILE_SIZE_MB}MB allowed.`);
+				}
+
+				// 2. Upload the original file blob directly
+				UI.showStatusMessage(`Uploading ${file.name}...`);
+				// Pass the original 'file' object (which is a Blob)
+				const uploadResult = await API.uploadPhoto(file, file.name);
+				const r2Key = uploadResult.key;
+
+				// 3. Trigger analysis using the R2 key
+				UI.showStatusMessage(`Analyzing ${file.name}...`);
+				return await Promise.race([API.analyzePhotoByKey(r2Key, file.name), timeoutPromise]);
+			} catch (error) {
+				// Clean up blob URL if processing or upload fails
+				URL.revokeObjectURL(tempImageUrl);
+				throw error; // Re-throw to be caught by performOptimisticListUpdate
+			}
+		},
+		(response, optimisticEntry) => {
+			const finalEntry = response;
+			// Clean up the temporary blob URL after success or failure handled
+			URL.revokeObjectURL(optimisticEntry.details?.image || '');
+
+			if (finalEntry && finalEntry.id) {
+				// Replace the temporary entry with the final one from the API
+				updateLocalStateAndUI(localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
+			} else {
+				// If API failed but didn't throw (e.g., analysis failure), remove temp entry
+				updateLocalStateAndUI(localEntries.filter((entry) => entry.id !== optimisticEntry.id));
+			}
+		},
+		'Photo added successfully',
+		'Failed to add photo',
+	);
+}
+
 
 async function handleDelete(identifier: string, isUrl: boolean = true) {
 	let entryToDelete: LinkEntry | undefined;
@@ -795,6 +908,7 @@ async function showCalendarDialog() {
 document.addEventListener('DOMContentLoaded', () => {
 	ThemeManager.init();
 	UI.initEventDelegation();
+	initializePhoton(); // Initialize Photon on load
 
 	initializeAppAuth().catch((error) => {
 		console.error('Critical error during app initialization:', error);
@@ -805,11 +919,12 @@ document.addEventListener('DOMContentLoaded', () => {
 	const linkInput = document.getElementById('linkInput') as HTMLInputElement | null;
 	if (linkInput) {
 		linkInput.addEventListener('input', handleInputValidation);
-		handleInputValidation();
+		handleInputValidation(); // Initial validation check
 	}
 
 	const linkForm = document.getElementById('linkForm') as HTMLFormElement | null;
 	if (linkForm) {
+		// Handle direct link submission
 		linkForm.addEventListener('submit', handleSubmit);
 	}
 
@@ -817,6 +932,26 @@ document.addEventListener('DOMContentLoaded', () => {
 	if (pasteButton) {
 		pasteButton.addEventListener('click', handlePaste);
 	}
+
+	// --- Photo Upload Handling ---
+	const uploadPhotoButton = document.getElementById('uploadPhotoButton') as HTMLButtonElement | null;
+	const photoInput = document.getElementById('photoInput') as HTMLInputElement | null;
+
+	if (uploadPhotoButton && photoInput) {
+		uploadPhotoButton.addEventListener('click', () => {
+			photoInput.click(); // Trigger hidden file input
+		});
+
+		photoInput.addEventListener('change', (event) => {
+			const files = (event.target as HTMLInputElement).files;
+			if (files && files.length > 0) {
+				handlePhotoUpload(files[0]);
+				// Reset file input to allow uploading the same file again if needed
+				photoInput.value = '';
+			}
+		});
+	}
+	// --- End Photo Upload Handling ---
 
 	const clearAllBtn = document.getElementById('clearAllBtn') as HTMLButtonElement | null;
 	if (clearAllBtn) {

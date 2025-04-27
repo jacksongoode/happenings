@@ -166,6 +166,57 @@ const API = {
 	},
 
 	/**
+	 * Uploads a compressed photo blob to the server for temporary storage in R2.
+	 * @param {Blob} blob - The compressed image blob (likely JPEG).
+	 * @param {string} filename - The original filename.
+	 * @returns {Promise<{ key: string }>} Promise resolving to an object containing the R2 object key.
+	 */
+	uploadPhoto: async (blob: Blob, filename: string): Promise<{ key: string }> => {
+		// We need to send raw binary data, not JSON
+		const headers = {
+			'Content-Type': blob.type || 'image/jpeg', // Send the blob's MIME type
+			'X-Filename': encodeURIComponent(filename), // Send filename via header
+		};
+		// Use fetch directly here as API.request assumes JSON request/response
+		const response = await fetch('/api/happenings/upload-image', {
+			method: 'POST',
+			headers: headers,
+			body: blob,
+		});
+		// Handle response manually as it's not the standard API structure
+		if (!response.ok) {
+			let errorMessage = `Image upload failed: ${response.status}`;
+			try {
+				const errorData = await response.json();
+				errorMessage = errorData?.error?.message || errorMessage;
+			} catch (e) {
+				// Ignore JSON parsing error if response is not JSON
+			}
+			throw new Error(errorMessage);
+		}
+		// Expecting { success: true, data: { key: '...' } }
+		const result = await response.json();
+		if (!result.success || !result.data?.key) {
+			throw new Error('Image upload succeeded but server did not return a valid key.');
+		}
+		return result.data; // Should be { key: '...' }
+	},
+
+	/**
+	 * Triggers analysis of a photo already uploaded to R2.
+	 * @param {string} key - The R2 object key for the uploaded photo.
+	 * @param {string} filename - The original filename (for context).
+	 * @returns {Promise<LinkEntry>} The resulting happening entry.
+	 */
+	analyzePhotoByKey: (key: string, filename: string): Promise<LinkEntry> => {
+		// This endpoint now expects the R2 key, not the data URL
+		return API.request('happenings/analyze-photo', {
+			method: 'POST',
+			body: JSON.stringify({ key, filename }),
+		});
+	},
+
+	/**
 	 * Clears all happenings for the user. Returns null on success (204 No Content).
 	 * @returns {Promise<null>} Null on success.
 	 */

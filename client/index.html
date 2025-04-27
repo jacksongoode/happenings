@@ -103,12 +103,21 @@
 				<input
 					type="url"
 					id="linkInput"
-					placeholder="Add an event link here"
+					placeholder="Add an event link or upload a photo"
 					class="flex-1 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden placeholder-neutral-500 dark:placeholder-neutral-400"
 				/>
+				<input type="file" id="photoInput" accept="image/*" class="hidden" />
+				<button
+					type="button"
+					id="uploadPhotoButton"
+					title="Upload photo"
+					class="form-adjacent-button hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
+				>
+					📷
+				</button>
 				<button
 					type="submit"
-					title="Add event"
+					title="Add event link"
 					class="form-adjacent-button disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
 				>
 					➕
