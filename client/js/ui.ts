@@ -94,7 +94,9 @@ const UI = {
 					${
 						isLoading
 							? `<div class="w-6 h-6 ${placeholderClass} shrink-0"></div>`
-							: `<img src="${faviconUrl}" alt="" class="w-6 h-6 rounded-sm object-contain shrink-0">`
+							: url.includes('/images/') // Check if it's an R2 image URL
+								? `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>` // Display emoji
+								: `<img src="${faviconUrl}" alt="" class="w-6 h-6 rounded-sm object-contain shrink-0">` // Display regular favicon
 					}
 					<div class="min-w-0">
 						<h3 class="text-sm truncate">
@@ -128,7 +130,7 @@ const UI = {
 					>
 						📷
 					</button>`
-							: ''
+							: '' // No preview button if no image or loading
 					}
 					${
 						!isLoading
