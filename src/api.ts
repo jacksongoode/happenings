@@ -395,7 +395,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				// 3. Ensure the public image URL is used for the event's main URL and thumbnail
 				details.url = imageUrl; // Use the direct R2 public URL
 				details.previewThumbnail = imageUrl; // Use the same URL for the thumbnail
-				details.timezone = visitorTimezone; // Store the timezone used for parsing
+				// Prioritize AI-detected timezone, fallback to visitor's timezone
+				details.timezone = details.timezone || visitorTimezone;
 
 				// 4. Add link using the image URL and parsed/updated details
 				const newEntry = await links.addLink(imageUrl, details); // Use imageUrl as the key
@@ -435,8 +436,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('Failed to analyze event details sufficiently', null, 422)); // 422 Unprocessable Entity
 				}
 
-				// 3. Add the timezone used for parsing to the details
-				details.timezone = visitorTimezone; // Store the timezone
+				// 3. Prioritize AI-detected timezone, fallback to visitor's timezone
+				details.timezone = details.timezone || visitorTimezone;
 
 				// 4. Add link with details only if analysis succeeded
 				// It should handle duplicate checks internally based on URL.
