@@ -414,6 +414,69 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		true, // Requires authentication
 	);
 
+	// New endpoint for filtered deletion (e.g., by date)
+	router.add(
+		'DELETE',
+		'/api/happenings/filtered',
+		async (request: Request) => {
+			try {
+				const url = new URL(request.url);
+				const beforeDateStr = url.searchParams.get('beforeDate'); // Expect YYYY-MM-DD
+
+				if (!beforeDateStr) {
+					return jsonResponse(createErrorResponse('Missing required filter parameter (e.g., beforeDate)', null, 400));
+				}
+
+				// Validate and parse the beforeDate
+				const beforeDate = dayjs.utc(beforeDateStr, 'YYYY-MM-DD');
+				if (!beforeDate.isValid()) {
+					return jsonResponse(createErrorResponse('Invalid beforeDate format. Use YYYY-MM-DD.', null, 400));
+				}
+
+				// Fetch all links for the user
+				const allEntries = await links.getLinks();
+
+				const idsToDelete: string[] = [];
+
+				allEntries.forEach((entry) => {
+					if (!entry.details || !entry.id) return; // Skip if no details or ID
+
+					// Determine the date to compare against (prefer end date, fallback to start date)
+					// Use the raw YYYY-MM-DD startDate/endDate from details
+					const dateStrToCompare = entry.details.endDate || entry.details.startDate;
+
+					if (!dateStrToCompare) return; // Skip if no date info
+
+					// Parse the event date string (assuming YYYY-MM-DD format stored in details)
+					// We compare dates only, ignoring time and timezone for 'beforeDate' logic
+					const eventDate = dayjs.utc(dateStrToCompare, 'YYYY-MM-DD');
+
+					if (!eventDate.isValid()) {
+						console.warn(`[deleteFiltered] Skipping entry ${entry.id} due to invalid date: ${dateStrToCompare}`);
+						return; // Skip invalid dates
+					}
+
+					// Check if the event date is strictly before the filter date
+					if (eventDate.isBefore(beforeDate, 'day')) {
+						idsToDelete.push(entry.id);
+					}
+				});
+
+				if (idsToDelete.length > 0) {
+					await links.deleteLinks(idsToDelete);
+					console.log(`[deleteFiltered] Deleted ${idsToDelete.length} events before ${beforeDateStr}`);
+				} else {
+					console.log(`[deleteFiltered] No events found to delete before ${beforeDateStr}`);
+				}
+
+				return createResponse(null, 204, undefined); // Return 204 No Content
+			} catch (error) {
+				return jsonResponse(createErrorResponse('Failed to delete filtered happenings', error));
+			}
+		},
+		true,
+	);
+
 	router.add(
 		'POST',
 		'/api/happenings/analyze', // Keep the original endpoint for URLs
