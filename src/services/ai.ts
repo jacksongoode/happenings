@@ -613,6 +613,8 @@ export class EventParserService {
 				startTime,
 				endTime,
 				sortDateTime,
+				// Extract timezone from AI response, fallback to undefined if null/missing
+				timezone: data.timezone || undefined,
 			};
 		} catch (error) {
 			console.error('Error during parseResponse processing:', error);
