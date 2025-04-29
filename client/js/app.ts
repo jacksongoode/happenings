@@ -26,7 +26,8 @@ async function initializePhoton() {
 	}
 }
 
-const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
+// Export this function so it can be called from ui.ts
+export const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 	const uniqueEntriesMap = new Map<string, LinkEntry>();
 	newEntries.forEach((entry) => {
 		if (entry.id) {
@@ -39,7 +40,8 @@ const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 	UI.updateList(localEntries);
 };
 
-const initializeData = async () => {
+// Export this function so it can be called from ui.ts
+export const initializeData = async () => {
 	try {
 		const entries: LinkEntry[] = await API.get();
 		updateLocalStateAndUI(entries);

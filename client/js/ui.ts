@@ -1,5 +1,5 @@
 import { getFavicon, sortEntries } from './utils';
-import { handleDelete, showImagePreview } from './app';
+import { handleDelete, showImagePreview, updateLocalStateAndUI } from './app';
 import { API } from './api';
 import type { LinkEntry, EntryDetails } from '../../common/types';
 
@@ -496,17 +496,28 @@ const UI = {
 				clearPastBtn.textContent = 'Clearing...';
 
 				try {
-					// Single API call for batch deletion
-					await API.delete(uniquePastIds as string[]);
-					// Since API.delete throws on error, we can assume success here
-					this.showStatusMessage(`Deleted ${uniquePastIds.length} past event(s)`);
+					// Get today's date in YYYY-MM-DD format for the filter
+					const today = new Date();
+					const year = today.getFullYear();
+					const month = String(today.getMonth() + 1).padStart(2, '0'); // Months are 0-indexed
+					const day = String(today.getDate()).padStart(2, '0');
+					const beforeDate = `${year}-${month}-${day}`;
+
+					await API.deleteFiltered({ beforeDate });
+					this.showStatusMessage(`Deleted past events`);
+
+					// Update local state directly instead of full refresh
+					const remainingEntries = this.getCurrentEntries().filter((entry) => !entry.details?.date || !isInPast(entry.details.date));
+					updateLocalStateAndUI(remainingEntries);
 				} catch (error) {
-					console.error('Error during batch delete:', error);
+					console.error('Error deleting past events via filtered endpoint:', error);
 					// Safely get error message
 					const errorMessage = error instanceof Error ? error.message : String(error);
 					this.showError(`Error deleting past event(s): ${errorMessage}`);
+					// If deletion failed, refresh from server to ensure consistency
+					this.refreshList();
 				} finally {
-					this.refreshList(); // Always refresh
+					// No refresh needed on success, state updated directly
 					clearPastBtn.disabled = false;
 					clearPastBtn.textContent = 'Clear All';
 				}
