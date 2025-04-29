@@ -8,8 +8,12 @@ import { v4 as uuidv4 } from 'uuid';
 import ical from 'ical-generator';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
+import utc from 'dayjs/plugin/utc';
+import timezonePlugin from 'dayjs/plugin/timezone';
 import { decodeHTML } from 'entities';
 dayjs.extend(customParseFormat);
+dayjs.extend(utc);
+dayjs.extend(timezonePlugin);
 
 interface UrlRequest {
 	url?: string; // Make url optional for photo uploads
@@ -134,17 +138,26 @@ const generateICS = (entries: LinkEntry[]): string => {
 			Boolean(entry.details?.title && entry.details?.startDate),
 		)
 		.forEach((entry) => {
+			// Retrieve timezone, default to UTC if missing
+			const eventTimezone = entry.details.timezone || 'UTC';
 			const { startDate, startTime, endDate, endTime } = entry.details;
 			let startDateTime: Date | null = null;
 			let endDateTime: Date | null = null;
 			let isAllDay = true;
 
 			// --- Construct Start Date/Time ---
+			// Define formats for parsing
+			const dateTimeFormat = 'YYYY-MM-DD hh:mm A';
+			const dateFormat = 'YYYY-MM-DD';
+
 			const startStringToParse = startTime ? `${startDate} ${startTime}` : startDate;
-			const parsedStart = dayjs(startStringToParse);
+			const startFormat = startTime ? dateTimeFormat : dateFormat;
+
+			// Parse using the specific event timezone
+			const parsedStart = dayjs.tz(startStringToParse, startFormat, eventTimezone);
 
 			if (parsedStart.isValid()) {
-				startDateTime = parsedStart.toDate();
+				startDateTime = parsedStart.toDate(); // Convert timezone-aware Dayjs object to standard Date (UTC)
 				isAllDay = !startTime;
 			} else {
 				console.warn(`[generateICS] Failed to parse start date/time for ${entry.url}: Date='${startDate}', Time='${startTime}'`);
@@ -154,22 +167,30 @@ const generateICS = (entries: LinkEntry[]): string => {
 			// --- Construct End Date/Time (if applicable) ---
 			if (endDate || endTime) {
 				const datePartForEnd = endDate || startDate;
-				let timePartForEnd = endTime || (isAllDay ? null : startTime);
+				let timePartForEnd = endTime || (isAllDay ? null : startTime); // Use startTime if endTime missing for non-all-day
 
 				if (datePartForEnd && timePartForEnd && !isAllDay) {
 					const endStringToParse = `${datePartForEnd} ${timePartForEnd}`;
-					const parsedEnd = dayjs(endStringToParse);
+					// Parse end time using the event's timezone
+					const parsedEnd = dayjs.tz(endStringToParse, dateTimeFormat, eventTimezone);
+					// Ensure end is valid AND after start
 					if (parsedEnd.isValid() && parsedEnd.isAfter(parsedStart)) {
-						endDateTime = parsedEnd.toDate();
+						endDateTime = parsedEnd.toDate(); // Convert to standard Date
 					} else {
 						console.warn(
 							`[generateICS] Invalid or non-chronological end time for ${entry.url}. EndDateTime will be omitted. Start: '${startStringToParse}', End Attempted: '${endStringToParse}'`,
 						);
 					}
 				} else if (datePartForEnd && isAllDay) {
-					const parsedEnd = dayjs(datePartForEnd).add(1, 'day');
-					if (parsedEnd.isValid() && parsedEnd.isAfter(parsedStart)) {
-						endDateTime = parsedEnd.toDate();
+					// For all-day events, the end date is exclusive. Parse in the event's timezone.
+					// Add 1 day to the *end* date specified (or start date if end date is missing)
+					const parsedEndDateOnly = dayjs.tz(datePartForEnd, dateFormat, eventTimezone);
+					if (parsedEndDateOnly.isValid()) {
+						const exclusiveEnd = parsedEndDateOnly.add(1, 'day');
+						// Ensure the calculated end is after the start
+						if (exclusiveEnd.isAfter(parsedStart)) {
+							endDateTime = exclusiveEnd.toDate(); // Convert to standard Date
+						}
 					}
 				}
 			}
@@ -251,31 +272,47 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		'POST',
 		'/api/happenings/upload-image',
 		async (request, env) => {
+			const startTime = Date.now();
+			console.log(`[upload-image] Received request: ${request.method} ${request.url}`);
+			console.log(
+				`[upload-image] Headers: Content-Type='${request.headers.get('Content-Type')}', X-Filename='${request.headers.get('X-Filename')}', Content-Length='${request.headers.get('Content-Length')}'`,
+			);
+
 			try {
 				const filenameHeader = request.headers.get('X-Filename');
 				const filename = filenameHeader ? decodeURIComponent(filenameHeader) : `upload-${uuidv4()}`;
-				const contentType = request.headers.get('Content-Type') || 'application/octet-stream';
+				const contentType = request.headers.get('Content-Type') || 'application/octet-stream'; // Use octet-stream as a fallback
 
 				if (!request.body) {
+					console.error('[upload-image] Error: Request body is missing.');
 					return jsonResponse(createErrorResponse('Missing image data in request body', null, 400));
 				}
+				console.log('[upload-image] Request body is present.');
 
 				// Generate a unique key for R2
-				const fileExtension = filename.split('.').pop() || 'jpg'; // Default to jpg if no extension
+				// Extract extension more safely
+				const nameParts = filename.split('.');
+				const fileExtension = nameParts.length > 1 ? nameParts.pop()?.toLowerCase() : 'bin'; // Default to 'bin' if no extension
 				const objectKey = `uploads/${uuidv4()}.${fileExtension}`;
+
+				console.log(`[upload-image] Attempting R2 put: key='${objectKey}', contentType='${contentType}', filename='${filename}'`);
 
 				// Upload to R2
 				const r2Object = await env.IMAGE_BUCKET.put(objectKey, request.body, {
 					httpMetadata: { contentType },
-					// Add custom metadata if needed, e.g., original filename
-					customMetadata: { filename },
+					customMetadata: { filename }, // Store original filename
 				});
 
-				console.log(`Uploaded ${filename} to R2 with key: ${objectKey}`);
+				const duration = Date.now() - startTime;
+				console.log(
+					`[upload-image] Successfully uploaded to R2: key='${objectKey}', ETag='${r2Object?.httpEtag}', Size='${r2Object?.size}'. Took ${duration}ms.`,
+				);
 
 				// Return the key to the client
 				return jsonResponse(createSuccessResponse({ key: objectKey }), 201);
-			} catch (error) {
+			} catch (error: unknown) {
+				const duration = Date.now() - startTime;
+				console.error(`[upload-image] Failed after ${duration}ms. Error:`, error instanceof Error ? error.stack : error);
 				return jsonResponse(createErrorResponse('Failed to upload image', error));
 			}
 		},
@@ -331,14 +368,14 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 				// Construct the URL pointing to our new image serving endpoint
 				const requestUrl = new URL(request.url);
-				// Use the public URL if running locally, otherwise use the request's origin
-				const baseUrl = requestUrl.hostname === 'localhost' ? env.PUBLIC_WORKER_URL : requestUrl.origin;
-				const imageUrl = `${baseUrl}/api/images/${key}`; // Use public or request origin
+				// Use the request's origin for local development, otherwise use the configured public URL
+				const baseUrl =
+					requestUrl.hostname === 'localhost' || requestUrl.hostname === '127.0.0.1' ? requestUrl.origin : env.PUBLIC_WORKER_URL;
+				// Construct the URL pointing to the direct image serving route in src/index.ts
+				const imageUrl = `${baseUrl}/images/${key}`; // Use /images/ NOT /api/images/
 
-				console.log(`[analyze-photo] Constructed Image URL for Groq: ${imageUrl}`); // Add logging
-
-				// Use filename for the pseudo-URL in the database
-				const pseudoUrl = `photo://${filename || key}`; // Use key if filename missing
+				console.log(`[analyze-photo] Base URL determined as: ${baseUrl}`);
+				console.log(`[analyze-photo] Constructed Image URL for AI: ${imageUrl}`);
 
 				// 1. Parse details using the R2 URL
 				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
@@ -347,19 +384,21 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const details: EntryDetails | null = await ai.parseEventDetailsFromPhotoUrl(imageUrl, filename, visitorTimezone);
 
 				// 2. Validate details
-				if (!details || !details.title || !details.date) { // Keep validation
+				if (!details || !details.title || !details.date) {
+					// Keep validation
 					console.warn('Photo analysis failed or returned insufficient details', { r2Key: key, filename, details });
 					// Optionally delete the failed R2 object here?
 					// await env.IMAGE_BUCKET.delete(key);
 					return jsonResponse(createErrorResponse('Failed to analyze photo details sufficiently', null, 422));
 				}
 
-				// 3. Add link using the pseudo-URL and parsed details
-				// The 'image' field in details should now contain the R2 public URL
-				const newEntry = await links.addLink(pseudoUrl, details);
+				// 3. Ensure the public image URL is used for the event's main URL and thumbnail
+				details.url = imageUrl; // Use the direct R2 public URL
+				details.previewThumbnail = imageUrl; // Use the same URL for the thumbnail
+				details.timezone = visitorTimezone; // Store the timezone used for parsing
 
-				// Optionally delete the R2 object after successful analysis and DB entry?
-				// ctx.waitUntil(env.IMAGE_BUCKET.delete(key)); // Use waitUntil for background deletion
+				// 4. Add link using the image URL and parsed/updated details
+				const newEntry = await links.addLink(imageUrl, details); // Use imageUrl as the key
 
 				return jsonResponse(createSuccessResponse(newEntry), 201); // Return 201 Created
 			} catch (error) {
@@ -373,7 +412,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		},
 		true, // Requires authentication
 	);
-
 
 	router.add(
 		'POST',
@@ -397,7 +435,10 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('Failed to analyze event details sufficiently', null, 422)); // 422 Unprocessable Entity
 				}
 
-				// 3. Add link with details only if analysis succeeded
+				// 3. Add the timezone used for parsing to the details
+				details.timezone = visitorTimezone; // Store the timezone
+
+				// 4. Add link with details only if analysis succeeded
 				// It should handle duplicate checks internally based on URL.
 				const newEntry = await links.addLink(validation.url, details);
 
@@ -503,54 +544,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		true,
 	);
 
-	router.add(
-		'GET',
-		'/api/proxy',
-		async (request) => {
-			const url = new URL(request.url);
-			const rawUrlParam = url.searchParams.get('url');
-			if (!rawUrlParam) {
-				return jsonResponse(createErrorResponse('Missing URL parameter', null, 400));
-			}
-
-			const urlParam = decodeHTML(rawUrlParam);
-
-			if (!isValidUrl(urlParam)) {
-				return jsonResponse(createErrorResponse('Invalid URL format after decoding', null, 400));
-			}
-
-			const headers: HeadersInit = {
-				'User-Agent':
-					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-			};
-
-			try {
-				const proxiedOrigin = new URL(urlParam).origin;
-				if (proxiedOrigin.startsWith('http')) {
-					headers['Referer'] = proxiedOrigin + '/';
-				}
-			} catch (e) {
-				console.warn(`[Proxy] Failed to parse origin from decoded URL: ${urlParam}`, e);
-			}
-
-			const imageResp = await fetch(urlParam, {
-				headers: headers,
-			});
-
-			if (!imageResp.ok) {
-				return jsonResponse(createErrorResponse('Failed to fetch image', null, imageResp.status));
-			}
-
-			return new Response(imageResp.body, {
-				headers: {
-					...corsHeaders,
-					'Content-Type': imageResp.headers.get('Content-Type') || 'image/jpeg',
-					'Cache-Control': 'public, max-age=604800',
-				},
-			});
-		},
-		false,
-	);
+	// REMOVED /api/proxy route handler
 
 	router.add(
 		'GET',

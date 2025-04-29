@@ -269,7 +269,6 @@ export class EventParserService {
 				return this.getFallback(dataUrl);
 			}
 
-
 			if (!groqResponse.ok) {
 				const errorText = await groqResponse.text();
 				console.error('Groq Vision API error:', errorText);
@@ -325,7 +324,6 @@ export class EventParserService {
 			return this.getFallback(dataUrl);
 		}
 	}
-
 
 	/**
 	 * Clean HTML text for processing - removes scripts, styles, and HTML tags
@@ -593,7 +591,8 @@ export class EventParserService {
 			const location = data.location || 'Location Unknown';
 			const isPhysical = data.is_physical_location === true;
 			// Ensure mapLink is string | undefined
-			const mapLink = location && isPhysical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : undefined;
+			const mapLink =
+				location && isPhysical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : undefined;
 
 			return {
 				title: data.title || 'Untitled Event',

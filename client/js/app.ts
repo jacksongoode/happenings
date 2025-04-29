@@ -233,7 +233,6 @@ async function handlePhotoUpload(file: File) {
 	);
 }
 
-
 async function handleDelete(identifier: string, isUrl: boolean = true) {
 	let entryToDelete: LinkEntry | undefined;
 	let idToDelete: string | undefined;
@@ -314,7 +313,22 @@ function showImagePreview(imageUrl: string, title?: string) {
 	};
 
 	img.alt = title || 'Event preview';
-	img.src = `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
+	console.log(`[showImagePreview] Received imageUrl: ${imageUrl}`);
+
+	// Force direct loading - Proxy route is removed from backend.
+	// Browser will handle relative vs absolute URLs.
+	// External URLs will likely fail due to CORS, which is acceptable now.
+	// Blob URLs should work directly.
+	const imageSource = imageUrl || ''; // Use empty string if imageUrl is null/undefined
+
+	if (imageSource) {
+		console.log(`[showImagePreview] Decision: Using direct source: ${imageSource}`);
+		img.src = imageSource;
+	} else {
+		console.warn(`[showImagePreview] Received null or undefined imageUrl. Clearing img.src.`);
+		img.src = ''; // Clear src
+		img.alt = 'Image not available';
+	}
 }
 
 function closeImageDialog() {

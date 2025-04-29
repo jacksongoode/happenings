@@ -8,7 +8,9 @@ export type EntryDetails = {
 	price?: string;
 	organizer?: string;
 	accessibility_caption?: string;
-	image?: string;
+	image?: string; // Original image URL from source (if available)
+	url?: string; // The primary URL for the event (could be the source URL or the R2 image URL)
+	previewThumbnail?: string; // URL for the thumbnail preview (often same as url or image)
 	mapLink?: string; // Added for Google Maps link
 	sortDateTime?: string; // ISO 8601 format for reliable sorting
 
@@ -17,6 +19,7 @@ export type EntryDetails = {
 	endDate?: string; // YYYY-MM-DD (only if range)
 	startTime?: string; // HH:mm A (e.g., "07:30 PM") or HH:mm (24hr)
 	endTime?: string; // HH:mm A or HH:mm (only if range or specific duration)
+	timezone?: string; // IANA timezone string (e.g., "America/Los_Angeles")
 
 	hashtags?: string[]; // Added for Instagram parser
 	mentions?: string[]; // Added for Instagram parser
