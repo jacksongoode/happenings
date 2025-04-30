@@ -32,19 +32,22 @@ export interface Env {
 
 /**
  * Extracts user information from the request's 'Cookie' header.
- * Verifies the session cookie value and returns a ServerUser object.
- * Defaults to an anonymous user if the cookie is missing or invalid.
+ * Verifies the session cookie value against the KV store and returns a ServerUser object.
+ * Defaults to an anonymous user if the cookie is missing, invalid, or the user doesn't exist in KV.
  * @param request The incoming Request object.
- * @returns A ServerUser object representing the identified user.
+ * @param env The environment bindings, specifically needing `env.HAPPENINGS`.
+ * @returns A Promise resolving to a ServerUser object representing the identified user.
  */
-function getUserFromRequest(request: Request): ServerUser {
+async function getUserFromRequest(request: Request, env: Env): Promise<ServerUser> {
 	const cookieHeader = request.headers.get('Cookie');
 	const cookies = cookieHeader ? Object.fromEntries(cookieHeader.split(';').map((c) => c.trim().split('='))) : {};
 	const sessionValue = cookies['happenings_session'];
-	const verifiedUser = verifySessionValue(sessionValue);
+
+	// Await the result from the async verification function, passing the KV namespace
+	const verifiedUser = await verifySessionValue(sessionValue, env.HAPPENINGS);
 
 	// Return the verified user or a default anonymous user object
-	return verifiedUser ? (verifiedUser as ServerUser) : { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
+	return verifiedUser ? verifiedUser : { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
 }
 
 export default {
@@ -60,7 +63,8 @@ export default {
 	 */
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 		const url = new URL(request.url);
-		const user = getUserFromRequest(request);
+		// Await the user verification since it's now async
+		const user = await getUserFromRequest(request, env);
 
 		try {
 			// Handle API routes

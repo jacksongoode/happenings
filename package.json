@@ -22,8 +22,8 @@
 		"typecheck": "tsc --noEmit",
 		"validate": "bun run typecheck && bun run lint && bun run format",
 		"cf-typegen": "wrangler types",
-		"clear-kv:local": "wrangler kv key list --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 --preview > kv-keys-to-delete.json && wrangler kv bulk delete kv-keys-to-delete.json --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 --preview --force && rm kv-keys-to-delete.json",
-		"clear-kv:remote": "wrangler kv key list --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 > kv-keys-to-delete.json && wrangler kv bulk delete kv-keys-to-delete.json --namespace-id=e07ba72f7578475ea0c4a615a5210cb4 --force && rm kv-keys-to-delete.json",
+		"clear-kv:local": "rm -rf .wrangler/state",
+		"clear-kv:remote": "wrangler kv key list --binding=HAPPENINGS --preview=false > kv-keys-to-delete.json && wrangler kv bulk delete kv-keys-to-delete.json --binding=HAPPENINGS --preview=false --force && rm kv-keys-to-delete.json",
 		"analyze": "bun build client/js/app.ts --bundle --outfile=dist/client/bundle.js --format=esm --analyze"
 	},
 	"devDependencies": {
