@@ -125,12 +125,7 @@ export class EventParserService {
 					}),
 				});
 			} catch (fetchError) {
-				console.error('!!! Groq Vision API fetch failed (URL method):', fetchError);
-				if (fetchError instanceof Error) {
-					console.error('Fetch Error Name:', fetchError.name);
-					console.error('Fetch Error Message:', fetchError.message);
-					console.error('Fetch Error Stack:', fetchError.stack);
-				}
+				console.error(`Groq Vision API fetch failed (URL method) for ${photoUrl}:`, fetchError instanceof Error ? fetchError.message : fetchError);
 				return this.getFallback(photoUrl);
 			}
 
@@ -144,17 +139,13 @@ export class EventParserService {
 			try {
 				result = (await groqResponse.json()) as Record<string, any>;
 			} catch (jsonError) {
-				console.error('!!! Failed to parse Groq Vision API JSON response (URL method):', jsonError);
-				if (jsonError instanceof Error) {
-					console.error('JSON Parse Error Name:', jsonError.name);
-					console.error('JSON Parse Error Message:', jsonError.message);
-					console.error('JSON Parse Error Stack:', jsonError.stack);
-				}
+				console.error(`Failed to parse Groq Vision API JSON response (URL method) for ${photoUrl}:`, jsonError instanceof Error ? jsonError.message : jsonError);
+				// Attempt to log the raw response body for debugging
 				try {
-					const errorBodyText = await groqResponse.text();
+					const errorBodyText = await groqResponse.text(); // Re-read the body
 					console.error('Groq Response Body (Text):', errorBodyText);
 				} catch (textError) {
-					console.error('Could not read Groq response body as text:', textError);
+					console.error('Could not read Groq response body as text after JSON parse failure:', textError);
 				}
 				return this.getFallback(photoUrl);
 			}
@@ -181,7 +172,7 @@ export class EventParserService {
 
 			return details;
 		} catch (error) {
-			console.error('Photo URL parse error:', error);
+			console.error(`Error during photo URL parsing for ${photoUrl}:`, error instanceof Error ? error.message : error);
 			return this.getFallback(photoUrl);
 		}
 	}
@@ -259,13 +250,7 @@ export class EventParserService {
 					}),
 				});
 			} catch (fetchError) {
-				console.error('!!! Groq Vision API fetch failed:', fetchError);
-				// Log the specific fetch error
-				if (fetchError instanceof Error) {
-					console.error('Fetch Error Name:', fetchError.name);
-					console.error('Fetch Error Message:', fetchError.message);
-					console.error('Fetch Error Stack:', fetchError.stack);
-				}
+				console.error(`Groq Vision API fetch failed (Base64):`, fetchError instanceof Error ? fetchError.message : fetchError);
 				return this.getFallback(dataUrl);
 			}
 
@@ -280,19 +265,13 @@ export class EventParserService {
 			try {
 				result = (await groqResponse.json()) as Record<string, any>;
 			} catch (jsonError) {
-				console.error('!!! Failed to parse Groq Vision API JSON response:', jsonError);
-				// Log the specific JSON parsing error
-				if (jsonError instanceof Error) {
-					console.error('JSON Parse Error Name:', jsonError.name);
-					console.error('JSON Parse Error Message:', jsonError.message);
-					console.error('JSON Parse Error Stack:', jsonError.stack);
-				}
-				// Attempt to read the response body as text for more context
+				console.error(`Failed to parse Groq Vision API JSON response (Base64):`, jsonError instanceof Error ? jsonError.message : jsonError);
+				// Attempt to log the raw response body for debugging
 				try {
-					const errorBodyText = await groqResponse.text(); // Use the original response object
+					const errorBodyText = await groqResponse.text(); // Re-read the body
 					console.error('Groq Response Body (Text):', errorBodyText);
 				} catch (textError) {
-					console.error('Could not read Groq response body as text:', textError);
+					console.error('Could not read Groq response body as text after JSON parse failure:', textError);
 				}
 				return this.getFallback(dataUrl);
 			}
@@ -320,7 +299,7 @@ export class EventParserService {
 
 			return details;
 		} catch (error) {
-			console.error('Photo parse error:', error);
+			console.error(`Error during photo base64 parsing:`, error instanceof Error ? error.message : error);
 			return this.getFallback(dataUrl);
 		}
 	}
@@ -563,7 +542,7 @@ export class EventParserService {
 			await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
 			return details;
 		} catch (error) {
-			console.error('Parse error:', error);
+			console.error(`Error during event URL parsing for ${url}:`, error instanceof Error ? error.message : error);
 			// image is now accessible here
 			return this.getFallback(image);
 		}
