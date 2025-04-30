@@ -392,9 +392,10 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('Failed to analyze photo details sufficiently', null, 422));
 				}
 
-				// 3. Ensure the public image URL is used for the event's main URL and thumbnail
-				details.url = imageUrl; // Use the direct R2 public URL
+				// 3. Ensure the public image URL is used for the event's main URL, preview, and image fields
+				details.url = imageUrl; // Use the direct R2 public URL as the primary link for this photo-based entry
 				details.previewThumbnail = imageUrl; // Use the same URL for the thumbnail
+				details.image = imageUrl; // Explicitly set the image field to the R2 URL for preview button
 				// Prioritize AI-detected timezone, fallback to visitor's timezone
 				details.timezone = details.timezone || visitorTimezone;
 
@@ -608,7 +609,73 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		true,
 	);
 
-	// REMOVED /api/proxy route handler
+	router.add(
+		'GET',
+		'/api/proxy',
+		async (request) => {
+			const requestUrl = new URL(request.url);
+			const targetUrlParam = requestUrl.searchParams.get('url');
+
+			// Consolidated Validation
+			if (!targetUrlParam) {
+				return jsonResponse(createErrorResponse('Missing URL parameter', null, 400));
+			}
+			const targetUrl = decodeHTML(targetUrlParam);
+			if (!isValidUrl(targetUrl)) {
+				return jsonResponse(createErrorResponse('Invalid URL format', null, 400));
+			}
+
+			// Prepare headers
+			const fetchHeaders = new Headers({
+				'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+			});
+			// Set Referer if possible (URL is already validated)
+			try {
+				const targetOrigin = new URL(targetUrl).origin;
+				// Ensure origin is http/https to avoid errors with data URLs etc.
+				if (targetOrigin.startsWith('http')) {
+					fetchHeaders.set('Referer', targetOrigin + '/');
+				}
+			} catch (e) {
+				console.warn(`[Proxy] Could not determine origin for Referer header for URL: ${targetUrl}`, e);
+			}
+
+			try {
+				console.log(`[Proxy] Fetching: ${targetUrl}`);
+				const response = await fetch(targetUrl, { headers: fetchHeaders });
+
+				// Handle failed fetches directly
+				if (!response.ok) {
+					console.error(`[Proxy] Failed fetch for ${targetUrl}: Status ${response.status}`);
+					return new Response(`Proxy failed to fetch resource: ${response.status}`, { // Slightly clearer error message
+						status: response.status,
+						headers: { ...corsHeaders, 'Content-Type': 'text/plain' },
+					});
+				}
+
+				// Process successful response
+				const responseHeaders = new Headers(response.headers);
+				Object.entries(corsHeaders).forEach(([key, value]) => responseHeaders.set(key, value));
+				responseHeaders.set('Cache-Control', 'public, max-age=604800'); // 1 week cache
+				// Ensure Content-Type only if missing (original logic is fine, default to octet-stream)
+				if (!responseHeaders.has('Content-Type')) {
+					responseHeaders.set('Content-Type', 'application/octet-stream');
+				}
+
+				return new Response(response.body, {
+					status: response.status,
+					statusText: response.statusText,
+					headers: responseHeaders,
+				});
+
+			} catch (error) {
+				console.error(`[Proxy] Network error fetching ${targetUrl}:`, error);
+				// Use the existing error helper for consistency
+				return jsonResponse(createErrorResponse('Proxy fetch network error', error));
+			}
+		},
+		false, // No authentication needed
+	);
 
 	router.add(
 		'GET',
