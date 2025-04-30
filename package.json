@@ -2,12 +2,14 @@
 	"name": "happenings",
 	"version": "0.0.0",
 	"private": true,
+	"packageManager": "bun@1.2.11",
 	"scripts": {
 		"start": "bun run dev",
-		"dev": "concurrently \"bun run dev:css\" \"bun run watch:bundle\" \"bun run watch:client\" \"wrangler dev\"",
+		"dev": "turbo run dev:css watch:bundle watch:client dev:wrangler --log-prefix=none",
 		"dev:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --watch",
 		"watch:bundle": "bun build client/js/app.ts --watch --bundle --outfile=./dist/client/bundle.js --format=esm",
 		"watch:client": "chokidar 'client/index.html' 'client/manifest.json' -c 'bun run copy:client && bun run copy:wasm' --initial",
+		"dev:wrangler": "wrangler dev",
 		"build": "bun run clean && bun run build:css && bun run build:js && bun run copy:client && bun run copy:wasm",
 		"build:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --minify",
 		"build:js": "bun build client/js/app.ts --bundle --outfile=dist/client/bundle.js --format=esm --minify",
@@ -31,14 +33,14 @@
 		"@typescript-eslint/eslint-plugin": "^8.31.1",
 		"@typescript-eslint/parser": "^8.31.1",
 		"chokidar-cli": "^3.0.0",
-		"concurrently": "^9.1.2",
 		"eslint": "^9.25.1",
 		"eslint-config-prettier": "^10.1.2",
 		"prettier": "^3.5.3",
 		"tailwindcss": "^4.1.4",
+		"turbo": "^2.5.2",
 		"typescript": "^5.8.3",
 		"vitest": "~2.1.9",
-		"wrangler": "^4.13.2"
+		"wrangler": "^4.14.0"
 	},
 	"dependencies": {
 		"@cf-wasm/photon": "^0.1.29",
