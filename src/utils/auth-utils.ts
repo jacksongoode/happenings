@@ -42,27 +42,46 @@ export const createSessionValue = (user: CommonUser | ServerUser): string => {
 };
 
 /**
- * Verifies a simple session value (e.g., checks if it looks like a valid username).
- * This doesn't require secrets or complex verification, just checks the format.
- * For slightly more security, you could check if this username exists in KV,
- * but that requires an async operation and KV access here.
+ * Verifies a session value by checking if the username exists in the KV store.
+ * Requires KV access.
+ * @param value The session value (username) from the cookie.
+ * @param kv The KVNamespace instance (env.HAPPENINGS).
+ * @returns A Promise resolving to the User object if valid and found, otherwise null.
  */
-export const verifySessionValue = (value: string | null | undefined): CommonUser | null => {
+export const verifySessionValue = async (value: string | null | undefined, kv: KVNamespace): Promise<ServerUser | null> => {
 	if (!value) {
+		console.log('[AuthVerify] No session value provided.');
 		return null;
 	}
 
-	// Basic check: Does the value look like one of our usernames?
-	if (isValidUsername(value)) {
-		// Construct a user object based *only* on the cookie value.
-		// Assumes if the cookie has a valid username format, the user is "authenticated".
-		return {
-			id: value, // Use the username from the cookie as the ID
-			username: value,
-			isAuthenticated: true,
-		};
+	// Check if the value has a valid username format
+	if (!isValidUsername(value)) {
+		console.log(`[AuthVerify] Invalid username format in session value: ${value}`);
+		return null;
 	}
 
-	// If the value doesn't match the expected format
-	return null;
+	const username = value;
+	const userKey = `user:${username}`;
+
+	try {
+		// Check if the user actually exists in the KV store
+		const userData = await kv.get(userKey);
+		if (userData) {
+			console.log(`[AuthVerify] User found in KV for session value: ${username}`);
+			// User exists, construct and return the authenticated user object
+			// We assume the stored data is just a marker or basic info,
+			// so we construct the ServerUser object based on the verified username.
+			return {
+				id: username, // Use username as ID for consistency
+				username: username,
+				isAuthenticated: true,
+			};
+		} else {
+			console.log(`[AuthVerify] User NOT found in KV for session value: ${username}`);
+			return null;
+		}
+	} catch (error) {
+		console.error(`[AuthVerify] Error accessing KV for user ${username}:`, error);
+		return null;
+	}
 };
