@@ -6,6 +6,9 @@ import ThemeManager from './theme';
 // Import Photon WASM parts - use the 'others' entry point for browser compatibility
 import { initPhoton, PhotonImage, resize, SamplingFilter } from '@cf-wasm/photon/others';
 
+// Domains that require the image proxy due to CORS or other issues
+const PROXY_REQUIRED_DOMAINS: string[] = ['instagram.com', '.cdninstagram.com'];
+
 let localEntries: LinkEntry[] = [];
 let photonInitialized = false; // Flag to track Photon initialization
 
@@ -315,22 +318,44 @@ function showImagePreview(imageUrl: string, title?: string) {
 	};
 
 	img.alt = title || 'Event preview';
-	console.log(`[showImagePreview] Received imageUrl: ${imageUrl}`);
 
-	// Force direct loading - Proxy route is removed from backend.
-	// Browser will handle relative vs absolute URLs.
-	// External URLs will likely fail due to CORS, which is acceptable now.
-	// Blob URLs should work directly.
-	const imageSource = imageUrl || ''; // Use empty string if imageUrl is null/undefined
+	// Helper function to determine the final image source URL
+	const determineImageSource = (url: string | null | undefined): string => {
+		if (!url) {
+			img.alt = 'Image not available';
+			return '';
+		}
 
-	if (imageSource) {
-		console.log(`[showImagePreview] Decision: Using direct source: ${imageSource}`);
-		img.src = imageSource;
-	} else {
-		console.warn(`[showImagePreview] Received null or undefined imageUrl. Clearing img.src.`);
-		img.src = ''; // Clear src
-		img.alt = 'Image not available';
-	}
+		// Direct load for internal/blob URLs
+		if (url.startsWith('/images/') || url.startsWith('blob:')) {
+			return url;
+		}
+
+		if (url.startsWith('http')) {
+			try {
+				const hostname = new URL(url).hostname;
+				const requiresProxy = PROXY_REQUIRED_DOMAINS.some((domain) =>
+					domain.startsWith('.') ? hostname.endsWith(domain) : hostname === domain,
+				);
+
+				if (requiresProxy) {
+					return `/api/proxy?url=${encodeURIComponent(url)}`;
+				}
+				// Fall through for direct load if proxy not required
+			} catch (e) {
+				// Fall through to direct load on URL parse error
+				console.warn(`[showImagePreview] Failed to parse URL, falling back to direct load: ${url}`, e);
+			}
+			// Direct load for non-proxied external URLs or on parse error
+			return url;
+		}
+
+		// Fallback for other cases (e.g., relative paths) - load directly
+		console.warn(`[showImagePreview] Using direct source for potentially relative/unknown URL format: ${url}`);
+		return url;
+	};
+
+	img.src = determineImageSource(imageUrl);
 }
 
 function closeImageDialog() {
