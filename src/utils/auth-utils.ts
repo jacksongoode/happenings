@@ -6,7 +6,6 @@ export type User = {
 	id: string; // e.g., username or a UUID
 	username: string;
 	isAuthenticated: boolean;
-	// Add any other server-specific fields if necessary
 };
 
 // Alias for clarity in api.ts
@@ -22,13 +21,13 @@ export const isValidUsername = (username: string): boolean => {
 
 /**
  * Validates the password format.
- * Allows 1-5 emoji characters.
+ * Allows exactly 1 emoji character.
  * Note: This is a basic check and might need refinement based on actual emoji range.
  */
 export const isValidEmojiPassword = (password: string): boolean => {
 	// This is a simplified check. A more robust check might involve Unicode ranges.
-	// Checks if the string contains 1 to 5 characters that are likely emoji.
-	const emojiRegex = /^(?:[\p{Emoji_Presentation}\p{Emoji_Modifier_Base}\p{Emoji_Component}\u{200D}]){1,5}$/u;
+	// Checks if the string contains exactly 1 character that is likely an emoji.
+	const emojiRegex = /^(?:[\p{Emoji_Presentation}\p{Emoji_Modifier_Base}\p{Emoji_Component}\u{200D}]){1}$/u;
 	return emojiRegex.test(password);
 };
 
@@ -67,7 +66,6 @@ export const verifySessionValue = async (value: string | null | undefined, kv: K
 		// Check if the user actually exists in the KV store
 		const userData = await kv.get(userKey);
 		if (userData) {
-			console.log(`[AuthVerify] User found in KV for session value: ${username}`);
 			// User exists, construct and return the authenticated user object
 			// We assume the stored data is just a marker or basic info,
 			// so we construct the ServerUser object based on the verified username.

@@ -485,7 +485,7 @@ const UI = {
 				// Derive past IDs directly from current state at time of click
 				const currentPastEntries = this.getCurrentEntries().filter((entry) => entry.details?.date && isInPast(entry.details.date));
 				const pastIds = currentPastEntries.map((entry) => entry.id).filter((id): id is string => !!id);
-				const uniquePastIds = [...new Set(pastIds)]; // Get unique IDs
+				const uniquePastIds = Array.from(new Set(pastIds)) as string[]; // Use Array.from and cast
 
 				// Combine checks and confirmation using unique count
 				if (uniquePastIds.length === 0 || !confirm(`Delete all ${uniquePastIds.length} past events?`)) {
@@ -496,21 +496,17 @@ const UI = {
 				clearPastBtn.textContent = 'Clearing...';
 
 				try {
-					// Get today's date in YYYY-MM-DD format for the filter
-					const today = new Date();
-					const year = today.getFullYear();
-					const month = String(today.getMonth() + 1).padStart(2, '0'); // Months are 0-indexed
-					const day = String(today.getDate()).padStart(2, '0');
-					const beforeDate = `${year}-${month}-${day}`;
-
-					await API.deleteFiltered({ beforeDate });
-					this.showStatusMessage(`Deleted past events`);
+					// Use the already derived uniquePastIds
+					await API.delete(uniquePastIds); // Call the standard delete with the array of IDs
+					this.showStatusMessage(`Deleted ${uniquePastIds.length} past event(s)`);
 
 					// Update local state directly instead of full refresh
-					const remainingEntries = this.getCurrentEntries().filter((entry) => !entry.details?.date || !isInPast(entry.details.date));
+					// Filter based on the IDs we just successfully deleted
+					const deletedIdSet = new Set(uniquePastIds);
+					const remainingEntries = this.getCurrentEntries().filter((entry) => !entry.id || !deletedIdSet.has(entry.id));
 					updateLocalStateAndUI(remainingEntries);
 				} catch (error) {
-					console.error('Error deleting past events via filtered endpoint:', error);
+					console.error('Error deleting past events:', error);
 					// Safely get error message
 					const errorMessage = error instanceof Error ? error.message : String(error);
 					this.showError(`Error deleting past event(s): ${errorMessage}`);

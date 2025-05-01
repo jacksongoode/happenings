@@ -1,7 +1,7 @@
 import { Router } from './router';
 import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
-import { normalizeEventUrl, isValidUrl } from '../common/utils/url-utils';
+import { isValidUrl } from '../common/utils/url-utils';
 import type { LinkEntry, EntryDetails, User as CommonUser } from '../common/types';
 import { createSessionValue, isValidEmojiPassword, isValidUsername, type User as ServerUser } from './utils/auth-utils';
 import { v4 as uuidv4 } from 'uuid';
@@ -16,10 +16,10 @@ dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
 
 interface UrlRequest {
-	url?: string; // Make url optional for photo uploads
-	dataUrl?: string; // Add dataUrl for photo uploads
-	filename?: string; // Add filename for photo uploads
-	key?: string; // Add key for R2 object analysis trigger
+	url?: string;
+	dataUrl?: string;
+	filename?: string;
+	key?: string;
 }
 
 interface UpdateRequest {
@@ -129,7 +129,7 @@ interface UserCredentials {
 const generateICS = (entries: LinkEntry[]): string => {
 	const calendar = ical({
 		name: 'Happenings',
-		prodId: '//github.com/jck/happening//EN',
+		prodId: '-//happenings.jacksongoode.workers.dev//Happenings//EN',
 	});
 
 	entries
@@ -164,36 +164,36 @@ const generateICS = (entries: LinkEntry[]): string => {
 				return;
 			}
 
-			// --- Construct End Date/Time (if applicable) ---
-			if (endDate || endTime) {
-				const datePartForEnd = endDate || startDate;
-				let timePartForEnd = endTime || (isAllDay ? null : startTime); // Use startTime if endTime missing for non-all-day
+			const parsedStartTime = startDateTime ? dayjs(startDateTime).tz(eventTimezone) : null;
+			let potentialParsedEnd: dayjs.Dayjs | null = null;
 
-				if (datePartForEnd && timePartForEnd && !isAllDay) {
-					const endStringToParse = `${datePartForEnd} ${timePartForEnd}`;
-					// Parse end time using the event's timezone
-					const parsedEnd = dayjs.tz(endStringToParse, dateTimeFormat, eventTimezone);
-					// Ensure end is valid AND after start
-					if (parsedEnd.isValid() && parsedEnd.isAfter(parsedStart)) {
-						endDateTime = parsedEnd.toDate(); // Convert to standard Date
-					} else {
-						console.warn(
-							`[generateICS] Invalid or non-chronological end time for ${entry.url}. EndDateTime will be omitted. Start: '${startStringToParse}', End Attempted: '${endStringToParse}'`,
-						);
-					}
-				} else if (datePartForEnd && isAllDay) {
-					// For all-day events, the end date is exclusive. Parse in the event's timezone.
-					// Add 1 day to the *end* date specified (or start date if end date is missing)
-					const parsedEndDateOnly = dayjs.tz(datePartForEnd, dateFormat, eventTimezone);
-					if (parsedEndDateOnly.isValid()) {
-						const exclusiveEnd = parsedEndDateOnly.add(1, 'day');
-						// Ensure the calculated end is after the start
-						if (exclusiveEnd.isAfter(parsedStart)) {
-							endDateTime = exclusiveEnd.toDate(); // Convert to standard Date
-						}
-					}
+			if (parsedStartTime && (endDate || endTime)) {
+				const finalEndDateStr = endDate || startDate;
+				const finalEndTimeStr = isAllDay ? null : endTime || startTime;
+				const formatToUse = isAllDay ? dateFormat : dateTimeFormat;
+				const stringToParse = finalEndTimeStr ? `${finalEndDateStr} ${finalEndTimeStr}` : finalEndDateStr;
+
+				const parsedEndAttempt = dayjs.tz(stringToParse, formatToUse, eventTimezone);
+
+				if (parsedEndAttempt.isValid()) {
+					potentialParsedEnd = isAllDay ? parsedEndAttempt.add(1, 'day') : parsedEndAttempt;
+				} else {
+					console.warn(
+						`[generateICS] Failed to parse end date/time string: "${stringToParse}" with format "${formatToUse}" for ${entry.url}.`,
+					);
 				}
 			}
+
+			// Validate and assign final endDateTime
+			if (potentialParsedEnd && parsedStartTime && potentialParsedEnd.isAfter(parsedStartTime)) {
+				endDateTime = potentialParsedEnd.toDate();
+			} else if (potentialParsedEnd) {
+				// Log if parsing succeeded but validation failed
+				console.warn(
+					`[generateICS] Calculated end time (${potentialParsedEnd.toISOString()}) is not after start time (${parsedStartTime?.toISOString()}) for ${entry.url}. EndDateTime omitted.`,
+				);
+			}
+			// If potentialParsedEnd is null or validation fails, endDateTime remains null
 
 			// Build description
 			const descriptionLines: string[] = [];
@@ -221,8 +221,8 @@ export interface Env {
 	HAPPENINGS: KVNamespace;
 	GROQ_API_KEY: string;
 	ASSETS?: { fetch: typeof fetch };
-	IMAGE_BUCKET: R2Bucket; // Add R2 bucket binding
-	PUBLIC_WORKER_URL: string; // Add the public URL variable
+	IMAGE_BUCKET: R2Bucket;
+	PUBLIC_WORKER_URL: string;
 }
 
 /**
@@ -290,7 +290,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				console.log('[upload-image] Request body is present.');
 
 				// Generate a unique key for R2
-				// Extract extension more safely
 				const nameParts = filename.split('.');
 				const fileExtension = nameParts.length > 1 ? nameParts.pop()?.toLowerCase() : 'bin'; // Default to 'bin' if no extension
 				const objectKey = `uploads/${uuidv4()}.${fileExtension}`;
@@ -316,47 +315,13 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				return jsonResponse(createErrorResponse('Failed to upload image', error));
 			}
 		},
-		true, // Requires authentication
-	);
-
-	// New endpoint to serve images directly from R2
-	router.add(
-		'GET',
-		'/api/images/:key',
-		async (request, env, _user, params) => {
-			const key = params?.key;
-			if (!key) {
-				return new Response('Missing image key', { status: 400 });
-			}
-
-			try {
-				const object = await env.IMAGE_BUCKET.get(key);
-
-				if (object === null) {
-					return new Response('Image not found', { status: 404 });
-				}
-
-				// Set appropriate headers for the image response
-				const headers = new Headers();
-				object.writeHttpMetadata(headers); // Copies Content-Type, etc. from R2 metadata
-				headers.set('etag', object.httpEtag);
-				headers.set('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
-
-				return new Response(object.body, {
-					headers,
-				});
-			} catch (error) {
-				console.error(`Failed to fetch image with key ${key}:`, error);
-				return new Response('Error fetching image', { status: 500 });
-			}
-		},
-		false, // Publicly accessible endpoint to serve images
+		true,
 	);
 
 	// Endpoint to trigger analysis of an image stored in R2 (using its key)
 	router.add(
 		'POST',
-		'/api/happenings/analyze-photo', // Keep endpoint name, but change functionality
+		'/api/happenings/analyze-photo',
 		async (request, env) => {
 			try {
 				const body = (await request.json()) as UrlRequest;
@@ -387,8 +352,9 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				if (!details || !details.title || !details.date) {
 					// Keep validation
 					console.warn('Photo analysis failed or returned insufficient details', { r2Key: key, filename, details });
-					// Optionally delete the failed R2 object here?
-					// await env.IMAGE_BUCKET.delete(key);
+					// Delete the failed R2 object
+					await env.IMAGE_BUCKET.delete(key);
+
 					return jsonResponse(createErrorResponse('Failed to analyze photo details sufficiently', null, 422));
 				}
 
@@ -410,69 +376,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('This photo appears to be a duplicate', error, 409));
 				}
 				return jsonResponse(createErrorResponse('Photo analysis or event creation failed', error));
-			}
-		},
-		true, // Requires authentication
-	);
-
-	// New endpoint for filtered deletion (e.g., by date)
-	router.add(
-		'DELETE',
-		'/api/happenings/filtered',
-		async (request: Request) => {
-			try {
-				const url = new URL(request.url);
-				const beforeDateStr = url.searchParams.get('beforeDate'); // Expect YYYY-MM-DD
-
-				if (!beforeDateStr) {
-					return jsonResponse(createErrorResponse('Missing required filter parameter (e.g., beforeDate)', null, 400));
-				}
-
-				// Validate and parse the beforeDate
-				const beforeDate = dayjs.utc(beforeDateStr, 'YYYY-MM-DD');
-				if (!beforeDate.isValid()) {
-					return jsonResponse(createErrorResponse('Invalid beforeDate format. Use YYYY-MM-DD.', null, 400));
-				}
-
-				// Fetch all links for the user
-				const allEntries = await links.getLinks();
-
-				const idsToDelete: string[] = [];
-
-				allEntries.forEach((entry) => {
-					if (!entry.details || !entry.id) return; // Skip if no details or ID
-
-					// Determine the date to compare against (prefer end date, fallback to start date)
-					// Use the raw YYYY-MM-DD startDate/endDate from details
-					const dateStrToCompare = entry.details.endDate || entry.details.startDate;
-
-					if (!dateStrToCompare) return; // Skip if no date info
-
-					// Parse the event date string (assuming YYYY-MM-DD format stored in details)
-					// We compare dates only, ignoring time and timezone for 'beforeDate' logic
-					const eventDate = dayjs.utc(dateStrToCompare, 'YYYY-MM-DD');
-
-					if (!eventDate.isValid()) {
-						console.warn(`[deleteFiltered] Skipping entry ${entry.id} due to invalid date: ${dateStrToCompare}`);
-						return; // Skip invalid dates
-					}
-
-					// Check if the event date is strictly before the filter date
-					if (eventDate.isBefore(beforeDate, 'day')) {
-						idsToDelete.push(entry.id);
-					}
-				});
-
-				if (idsToDelete.length > 0) {
-					await links.deleteLinks(idsToDelete);
-					console.log(`[deleteFiltered] Deleted ${idsToDelete.length} events before ${beforeDateStr}`);
-				} else {
-					console.log(`[deleteFiltered] No events found to delete before ${beforeDateStr}`);
-				}
-
-				return createResponse(null, 204, undefined); // Return 204 No Content
-			} catch (error) {
-				return jsonResponse(createErrorResponse('Failed to delete filtered happenings', error));
 			}
 		},
 		true,
@@ -625,9 +528,10 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				return jsonResponse(createErrorResponse('Invalid URL format', null, 400));
 			}
 
-			// Prepare headers
+			// Prepare headers - TODO: Maybe there's a better way to do this than hardcoding?
 			const fetchHeaders = new Headers({
-				'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+				'User-Agent':
+					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
 			});
 			// Set Referer if possible (URL is already validated)
 			try {
@@ -647,7 +551,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				// Handle failed fetches directly
 				if (!response.ok) {
 					console.error(`[Proxy] Failed fetch for ${targetUrl}: Status ${response.status}`);
-					return new Response(`Proxy failed to fetch resource: ${response.status}`, { // Slightly clearer error message
+					return new Response(`Proxy failed to fetch resource: ${response.status}`, {
+						// Slightly clearer error message
 						status: response.status,
 						headers: { ...corsHeaders, 'Content-Type': 'text/plain' },
 					});
@@ -667,7 +572,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					statusText: response.statusText,
 					headers: responseHeaders,
 				});
-
 			} catch (error) {
 				console.error(`[Proxy] Network error fetching ${targetUrl}:`, error);
 				// Use the existing error helper for consistency
@@ -715,7 +619,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		false,
 	);
 
-	// Register
 	router.add(
 		'POST',
 		'/api/register',
@@ -742,6 +645,9 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const calendarToken = uuidv4();
 				const tokenKey = `token:${calendarToken}`;
 
+				// A user has one calendar token at a time
+				// TODO: There might be a reason why we shouldn't use the username as plain text
+				// and instead maybe use a UUID as the id
 				const newUser: ServerUser & { password: string; calendarToken: string } = {
 					id: username,
 					username,
