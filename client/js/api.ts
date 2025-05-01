@@ -153,24 +153,6 @@ const API = {
 	},
 
 	/**
-	 * Deletes happenings based on a filter (e.g., before a certain date).
-	 * @param {Record<string, string>} filters - An object containing filter key-value pairs (e.g., { beforeDate: 'YYYY-MM-DD' }).
-	 * @returns {Promise<null>} Null on success.
-	 */
-	deleteFiltered: async (filters: Record<string, string>): Promise<null> => {
-		try {
-			const queryParams = new URLSearchParams(filters);
-			const endpoint = `happenings/filtered?${queryParams.toString()}`;
-			return await API.request(endpoint, {
-				method: 'DELETE',
-			});
-		} catch (error: any) {
-			console.error(`Error deleting filtered events with filters ${JSON.stringify(filters)}:`, error);
-			throw error; // Re-throw for UI handling
-		}
-	},
-
-	/**
 	 * Analyzes a URL and adds the event to the database if successful.
 	 * @param {string} url - The URL to add and analyze.
 	 * @returns {Promise<LinkEntry>} The resulting happening entry.
