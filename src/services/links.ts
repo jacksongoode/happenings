@@ -1,15 +1,8 @@
 import { normalizeEventUrl, isValidUrl, compareUrls } from '../../common/utils/url-utils';
-// Import the shared Entry/EntryDetails types
 import type { LinkEntry, EntryDetails } from '../../common/types';
-// Import the ServerUser type alias from the correct file
 import type { ServerUser } from '../utils/auth-utils';
 import { KVNamespace } from '@cloudflare/workers-types';
-import { v4 as uuidv4 } from 'uuid'; // Import uuid
-
-// Define LinkEntry based on the shared Entry type if needed locally,
-// or preferably use Entry directly throughout the service.
-// If keeping LinkEntry, ensure its structure matches Entry.
-// export interface LinkEntry extends LinkEntry {} // Example alias
+import { v4 as uuidv4 } from 'uuid';
 
 const LINKS_KEY_PREFIX = 'links:';
 const USER_LINKS_KEY = (userId: string) => `${LINKS_KEY_PREFIX}${userId}`;
@@ -31,12 +24,10 @@ export class KVLinkService {
 	 */
 	constructor(kv: KVNamespace, user?: ServerUser) {
 		this.kv = kv;
-		// Default to anonymous user if none provided, matching index.ts logic
-		this.user = user || { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
+		this.user = user || { id: 'anonymous', username: 'anonymous', isAuthenticated: false }; // Default to anonymous
 		this.linksKey = this.user.id === 'anonymous' ? ANONYMOUS_LINKS_KEY : USER_LINKS_KEY(this.user.id);
 	}
 
-	// Ensure methods consistently return the shared LinkEntry type
 	private async getAllLinksForUser(): Promise<LinkEntry[]> {
 		const linksJson = await this.kv.get(this.linksKey);
 		return linksJson ? JSON.parse(linksJson) : [];
@@ -64,14 +55,12 @@ export class KVLinkService {
 		if (!url.startsWith('photo://') && !isValidUrl(url)) {
 			throw new Error('Invalid URL provided');
 		}
-		// Normalize only if it's not a photo URL, otherwise use the pseudoUrl directly
-		const normalized = url.startsWith('photo://') ? url : normalizeEventUrl(url);
+		const normalized = url.startsWith('photo://') ? url : normalizeEventUrl(url); // Use pseudoUrl for photos
 		const currentLinks = await this.getAllLinksForUser();
 
-		// Check for duplicate URL
 		const existingEntry = currentLinks.find((link) => compareUrls(link.url, normalized));
 		if (existingEntry) {
-			throw new Error('Link already exists');
+			throw new Error('Link already exists'); // Duplicate check
 		}
 
 		const mapLink = details.location?.trim()
@@ -83,11 +72,10 @@ export class KVLinkService {
 			mapLink,
 		};
 
-		const newId = uuidv4(); // Generate unique ID
+		const newId = uuidv4();
 		const newEntry: LinkEntry = { id: newId, url: normalized, details: completeDetails };
 
-		// Add the new entry to the list (prepend for chronological order in KV, though retrieval sorts)
-		const updatedLinks = [newEntry, ...currentLinks];
+		const updatedLinks = [newEntry, ...currentLinks]; // Prepend new entry
 		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
 
 		return newEntry;
@@ -110,38 +98,33 @@ export class KVLinkService {
 			throw new Error(`Link with ID ${id} not found for update`);
 		}
 
-		// Get the entry to update
 		const entryToUpdate = currentLinks[linkIndex];
 
 		// Regenerate mapLink if location is being updated
-		let mapLink: string | undefined = entryToUpdate.details?.mapLink; // Preserve existing if not changed
+		let mapLink: string | undefined = entryToUpdate.details?.mapLink;
 		if (details.hasOwnProperty('location')) {
-			// Check if location is explicitly in the updates
 			mapLink = details.location?.trim()
 				? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(details.location)}`
 				: undefined;
 		}
 
-		// Merge existing details with new details, including the potentially updated mapLink
+		// Merge existing details with new details
 		const updatedDetails: EntryDetails = {
-			...(entryToUpdate.details || {}), // Start with existing details
-			...details, // Apply incoming updates
-			mapLink, // Overwrite mapLink specifically
+			...(entryToUpdate.details || {}),
+			...details,
+			mapLink, // Overwrite mapLink
 		};
 
-		// Create the final updated entry object
 		const updatedEntry: LinkEntry = {
 			...entryToUpdate,
 			details: updatedDetails,
 		};
 
-		// Replace the old entry with the updated one in the array
 		currentLinks[linkIndex] = updatedEntry;
 
-		// Save the entire updated list back to KV
 		await this.kv.put(this.linksKey, JSON.stringify(currentLinks));
 
-		return updatedEntry; // Return the fully updated entry
+		return updatedEntry;
 	}
 
 	/**
@@ -152,13 +135,12 @@ export class KVLinkService {
 	 */
 	async deleteLink(id: string): Promise<void> {
 		const currentLinks = await this.getAllLinksForUser();
+		const initialLength = currentLinks.length;
 		const updatedLinks = currentLinks.filter((link) => link.id !== id);
 
-		if (updatedLinks.length === currentLinks.length) {
-			// Optionally throw error or just log if not found
-			console.warn(`Link with ID ${id} not found for deletion.`);
-			// throw new Error(`Link with ID ${id} not found for deletion`);
-			return;
+		if (updatedLinks.length === initialLength) {
+			// Throw an error if the ID was not found
+			throw new Error(`Link with ID ${id} not found for deletion.`);
 		}
 
 		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
@@ -171,18 +153,16 @@ export class KVLinkService {
 	 */
 	async deleteLinks(ids: string[]): Promise<void> {
 		if (!ids || ids.length === 0) {
-			return; // Nothing to delete
+			return;
 		}
 		const currentLinks = await this.getAllLinksForUser();
 		const idsToDeleteSet = new Set(ids);
 		const updatedLinks = currentLinks.filter((link) => !idsToDeleteSet.has(link.id));
 
-		// No need to check if length changed, just update if there's a difference
 		if (updatedLinks.length !== currentLinks.length) {
 			await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
 		} else {
-			// Log if none of the provided IDs were found
-			console.warn(`None of the provided IDs found for deletion: ${ids.join(', ')}`);
+			console.warn(`None of the provided IDs found for deletion: ${ids.join(', ')}`); // Log if no IDs matched
 		}
 	}
 
