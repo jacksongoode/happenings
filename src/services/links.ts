@@ -28,7 +28,7 @@ export class KVLinkService {
 	 * Retrieves all link entries for the current user.
 	 * @returns A promise resolving to an array of LinkEntry objects.
 	 */
-	private async getLinks(): Promise<LinkEntry[]> {
+	public async getLinks(): Promise<LinkEntry[]> {
 		return JSON.parse((await this.kv.get(this.linksKey)) || '[]');
 	}
 
