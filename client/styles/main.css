@@ -88,7 +88,7 @@
 
 	/* --- Event cards & details --- */
 	.event-card {
-		@apply bg-neutral-200/40 dark:bg-neutral-800/40 border border-neutral-300/40 dark:border-neutral-700/40 rounded-md overflow-hidden transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.05] focus:outline-none focus:bg-black/[0.03] dark:focus:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+		@apply bg-neutral-200/40 dark:bg-neutral-800/40 border border-neutral-300/60 dark:border-neutral-700/60 rounded-md overflow-hidden transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.05] focus:outline-none focus:bg-black/[0.03] dark:focus:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
 	}
 
 	.details-grid {

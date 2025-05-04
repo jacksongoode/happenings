@@ -8,7 +8,7 @@ kv_namespaces = [
 ]
 
 [vars]
-PUBLIC_WORKER_URL = "https://happenings.jacksongoode.workers.dev" # Replace with your actual deployed worker URL
+PUBLIC_WORKER_URL = "https://happenings.now" # Replace with your actual deployed worker URL
 
 [[r2_buckets]]
 binding = "IMAGE_BUCKET"                          # Binding name used in the worker code (e.g., env.IMAGE_BUCKET)
