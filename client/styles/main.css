@@ -61,8 +61,8 @@
 
 	/* --- Header --- */
 	.title-button {
-		@apply text-xl font-medium rounded-lg transition-colors
-			   hover:bg-black/[.05] dark:hover:bg-neutral-800
+		@apply text-xl font-medium rounded-lg transition-colors opacity-80
+			   hover:bg-black/[.05] dark:hover:bg-neutral-800 hover:opacity-100
 			   focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800
 			   focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500
 			   /* Use standard padding, align items, and set explicit height */
@@ -81,9 +81,29 @@
 			   focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
 	}
 
+	.header-icon-button svg {
+		@apply w-4 h-4;
+	}
+
 	/* --- Forms --- */
 	.form-adjacent-button {
 		@apply px-3 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+	}
+
+	#pasteButton svg,
+	#uploadPhotoButton svg,
+	button[type='submit'].form-adjacent-button svg,
+	.preview-btn svg {
+		@apply w-4 h-4;
+	}
+
+	.svg-interactive-opacity svg {
+		@apply opacity-80 transition-opacity duration-150 ease-in-out;
+	}
+	.svg-interactive-opacity:hover svg,
+	.svg-interactive-opacity:focus svg,
+	.svg-interactive-opacity:focus-visible svg {
+		@apply opacity-100;
 	}
 
 	/* --- Event cards & details --- */
