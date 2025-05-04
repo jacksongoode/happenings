@@ -1,25 +1,12 @@
 import { KVNamespace } from '@cloudflare/workers-types';
 import { decodeHTML } from 'entities';
-import { InstagramParser } from './parsers/instagram';
 import dayjs from 'dayjs';
-import customParseFormat from 'dayjs/plugin/customParseFormat';
-import localizedFormat from 'dayjs/plugin/localizedFormat';
-import utc from 'dayjs/plugin/utc';
-import timezone from 'dayjs/plugin/timezone';
-import isToday from 'dayjs/plugin/isToday';
-import isBetween from 'dayjs/plugin/isBetween';
+import { InstagramParser } from './parsers/instagram';
 import { ParserRegistry } from './parsers';
 import eventPromptTemplate from './prompts/event.txt?raw';
 import eventPhotoPromptTemplate from './prompts/event_photo.txt?raw'; // New prompt for photos
 import { isValidUrl } from '../../common/utils/url-utils'; // Import the missing function
-
-// Initialize Day.js plugins
-dayjs.extend(customParseFormat);
-dayjs.extend(localizedFormat);
-dayjs.extend(utc);
-dayjs.extend(timezone);
-dayjs.extend(isToday);
-dayjs.extend(isBetween);
+import { processDateInfo, processTimeInfo } from '../utils/datetime-utils';
 
 /**
  * Service class responsible for fetching content from a URL, using AI to parse
@@ -27,20 +14,6 @@ dayjs.extend(isBetween);
  * Includes caching and handling for specific website parsers.
  */
 export class EventParserService {
-	// Add formats as a static readonly member
-	private static readonly TIME_PARSE_FORMATS = [
-		'h:mm A Z',
-		'hh:mm A Z',
-		'h A Z',
-		'H:mm Z',
-		'HH:mm Z',
-		'h:mm A',
-		'hh:mm A',
-		'h A',
-		'H:mm',
-		'HH:mm',
-	];
-
 	/**
 	 * Creates an instance of the EventParserService.
 	 * @param apiKey The API key for the Groq service.
@@ -125,7 +98,10 @@ export class EventParserService {
 					}),
 				});
 			} catch (fetchError) {
-				console.error(`Groq Vision API fetch failed (URL method) for ${photoUrl}:`, fetchError instanceof Error ? fetchError.message : fetchError);
+				console.error(
+					`Groq Vision API fetch failed (URL method) for ${photoUrl}:`,
+					fetchError instanceof Error ? fetchError.message : fetchError,
+				);
 				return this.getFallback(photoUrl);
 			}
 
@@ -139,7 +115,10 @@ export class EventParserService {
 			try {
 				result = (await groqResponse.json()) as Record<string, any>;
 			} catch (jsonError) {
-				console.error(`Failed to parse Groq Vision API JSON response (URL method) for ${photoUrl}:`, jsonError instanceof Error ? jsonError.message : jsonError);
+				console.error(
+					`Failed to parse Groq Vision API JSON response (URL method) for ${photoUrl}:`,
+					jsonError instanceof Error ? jsonError.message : jsonError,
+				);
 				// Attempt to log the raw response body for debugging
 				try {
 					const errorBodyText = await groqResponse.text(); // Re-read the body
@@ -265,7 +244,10 @@ export class EventParserService {
 			try {
 				result = (await groqResponse.json()) as Record<string, any>;
 			} catch (jsonError) {
-				console.error(`Failed to parse Groq Vision API JSON response (Base64):`, jsonError instanceof Error ? jsonError.message : jsonError);
+				console.error(
+					`Failed to parse Groq Vision API JSON response (Base64):`,
+					jsonError instanceof Error ? jsonError.message : jsonError,
+				);
 				// Attempt to log the raw response body for debugging
 				try {
 					const errorBodyText = await groqResponse.text(); // Re-read the body
@@ -557,9 +539,9 @@ export class EventParserService {
 			console.log('Parsed AI Data:', data);
 			this.cleanAllTextFields(data);
 
-			// Process Date and Time using refined helpers
-			const { startDate, endDate, displayDate } = this._processDateInfo(data.date);
-			const { startTime, endTime, displayTime, isAllDay } = this._processTimeInfo(data.time);
+			// Process Date and Time using imported utility functions
+			const { startDate, endDate, displayDate } = processDateInfo(data.date);
+			const { startTime, endTime, displayTime } = processTimeInfo(data.time);
 
 			// Calculate SortDateTime
 			const sortDateTime = startDate
@@ -602,141 +584,6 @@ export class EventParserService {
 				sortDateTime: '9999-12-31T23:59:59',
 			};
 		}
-	}
-
-	/**
-	 * Processes the date object from the AI response.
-	 */
-	private _processDateInfo(dateData: any): { startDate?: string; endDate?: string; displayDate: string } {
-		let startDate: string | undefined = undefined;
-		let endDate: string | undefined = undefined;
-		let displayDate = 'Date TBD';
-
-		if (!dateData) return { displayDate }; // Return default if no date data
-
-		try {
-			if (dateData.type === 'single' && dateData.start) {
-				const parsedStart = dayjs(dateData.start);
-				if (parsedStart.isValid()) {
-					startDate = parsedStart.format('YYYY-MM-DD');
-					displayDate = parsedStart.format('ddd, MMM D, YYYY');
-				}
-			} else if (dateData.type === 'range' && dateData.start && dateData.end) {
-				const parsedStart = dayjs(dateData.start);
-				const parsedEnd = dayjs(dateData.end);
-				// Ensure both dates are valid and end is not before start
-				if (parsedStart.isValid() && parsedEnd.isValid() && !parsedEnd.isBefore(parsedStart, 'day')) {
-					startDate = parsedStart.format('YYYY-MM-DD');
-					endDate = parsedEnd.format('YYYY-MM-DD');
-					const displayStart = parsedStart.format('ddd, MMM D, YYYY');
-					const displayEnd = parsedEnd.format('ddd, MMM D, YYYY');
-					// If it's a single day range, just show one date
-					displayDate = displayStart === displayEnd ? displayStart : `${displayStart} - ${displayEnd}`;
-				} else if (parsedStart.isValid()) {
-					// Fallback if end date is invalid/before start
-					startDate = parsedStart.format('YYYY-MM-DD');
-					displayDate = parsedStart.format('ddd, MMM D, YYYY');
-				}
-			} else if (dateData.type === 'series' && Array.isArray(dateData.dates) && dateData.dates.length > 0) {
-				const firstDate = dayjs(dateData.dates[0]);
-				if (firstDate.isValid()) {
-					startDate = firstDate.format('YYYY-MM-DD');
-					displayDate = `${firstDate.format('ddd, MMM D, YYYY')} (Series)`;
-				}
-			}
-		} catch (error) {
-			console.error('Error processing date info:', error, dateData);
-		}
-		return { startDate, endDate, displayDate };
-	}
-
-	/**
-	 * Processes the time object from the AI response.
-	 */
-	private _processTimeInfo(timeData: any): { startTime?: string; endTime?: string; displayTime: string; isAllDay: boolean } {
-		let startTime: string | undefined = undefined;
-		let endTime: string | undefined = undefined;
-		let displayTime = 'No specific time';
-		let isAllDay = true; // Assume all-day unless a specific time is found
-
-		if (!timeData) return { displayTime, isAllDay };
-
-		// Attempt to parse start and end times upfront
-		const parsedStart = timeData.start ? this.parseAndFormatSingleTime(timeData.start) : null;
-		const parsedEnd = timeData.end ? this.parseAndFormatSingleTime(timeData.end) : null;
-		let processedTime = false; // Flag to track if any valid time was processed
-
-		try {
-			const type = timeData.type;
-
-			if (type === 'single' && parsedStart) {
-				startTime = parsedStart.formatted;
-				displayTime = startTime;
-				processedTime = true;
-				// Check for valid end time that is after start
-				if (parsedEnd && parsedEnd.time.isAfter(parsedStart.time)) {
-					endTime = parsedEnd.formatted;
-					if (endTime !== startTime) {
-						// Only update display if end time is different
-						displayTime = `${startTime} - ${endTime}`;
-					}
-				}
-			} else if (type === 'range' && parsedStart && parsedEnd) {
-				// Check validity and ensure end is chronologically after start
-				if (parsedEnd.time.isAfter(parsedStart.time)) {
-					startTime = parsedStart.formatted;
-					endTime = parsedEnd.formatted;
-					displayTime = startTime === endTime ? startTime : `${startTime} - ${endTime}`;
-					processedTime = true;
-				} else {
-					// Fallback to just start time if end is invalid/not after
-					startTime = parsedStart.formatted;
-					displayTime = startTime;
-					processedTime = true;
-				}
-			} else if (type === 'multiple' && Array.isArray(timeData.times) && timeData.times.length > 0) {
-				// Try parsing the first time in the series
-				const firstTime = this.parseAndFormatSingleTime(timeData.times[0]);
-				if (firstTime) {
-					startTime = firstTime.formatted;
-					displayTime = `${firstTime.formatted} (Multiple Times)`;
-					processedTime = true;
-				}
-			} else if (!type && typeof timeData === 'string') {
-				// Handle plain string fallback if type is missing
-				const parsedTime = this.parseAndFormatSingleTime(timeData);
-				if (parsedTime) {
-					startTime = parsedTime.formatted;
-					displayTime = parsedTime.formatted;
-					processedTime = true;
-				}
-			}
-
-			// Update isAllDay based on whether any valid time was found
-			isAllDay = !processedTime;
-		} catch (error) {
-			console.error('Error processing time info:', error, timeData);
-		}
-		return { startTime, endTime, displayTime, isAllDay };
-	}
-
-	/**
-	 * Helper to parse and format a single time string consistently.
-	 * Returns null if invalid.
-	 * Returns object with formatted string and original dayjs object.
-	 */
-	private parseAndFormatSingleTime(timeStr: string): { formatted: string; time: dayjs.Dayjs } | null {
-		if (!timeStr || !timeStr.trim() || timeStr.toLowerCase() === 'no specific time') return null;
-
-		// Use the class constant
-		const parsedTime = dayjs(timeStr, EventParserService.TIME_PARSE_FORMATS, true); // Use strict parsing
-
-		if (parsedTime.isValid()) {
-			// Format consistently to hh:mm A
-			return { formatted: parsedTime.format('hh:mm A'), time: parsedTime };
-		}
-
-		return null;
 	}
 
 	/**

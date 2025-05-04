@@ -5,19 +5,15 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>Happenings</title>
 		<meta name="description" content="A simple way to share and discover events" />
-		<!-- Prevent flash with minimal inline script -->
 		<script>
-			// Dark mode initialization
 			(function () {
 				const storedTheme = localStorage.getItem('theme');
 				if (storedTheme === 'dark' || (!storedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
 					document.documentElement.classList.add('dark');
 				}
 			})();
-			// Minimal auth check - just enough to prevent UI flash
 			(function () {
 				try {
-					// Check for user data in storage
 					const userData = localStorage.getItem('happenings_user');
 					if (userData && JSON.parse(userData).isAuthenticated) {
 						document.documentElement.classList.add('authenticated');
@@ -25,18 +21,15 @@
 						document.documentElement.classList.add('unauthenticated');
 					}
 				} catch (e) {
-					// Fail safely to unauthenticated state
 					document.documentElement.classList.add('unauthenticated');
 				}
 			})();
 		</script>
 		<style>
-			/* Hide auth-required elements by default */
 			.unauthenticated .auth-required {
 				display: none !important;
 			}
 
-			/* Message for unauthenticated users */
 			.auth-message {
 				display: none;
 				text-align: center;
@@ -47,7 +40,6 @@
 				display: block;
 			}
 
-			/* Smooth transitions for auth state changes */
 			#linkList {
 				transition: opacity 0.3s ease;
 			}
@@ -59,7 +51,6 @@
 			href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>"
 		/>
 
-		<!-- Import map for module resolution -->
 		<script type="importmap">
 			{
 				"imports": {
@@ -68,7 +59,6 @@
 			}
 		</script>
 
-		<!-- Directly include the emoji picker script -->
 		<script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@^1.26.1/index.js"></script>
 	</head>
 	<body class="min-h-screen bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased">
@@ -139,7 +129,6 @@
 			</div>
 		</main>
 
-		<!-- Status notification positioned at bottom of screen -->
 		<div
 			id="statusBar"
 			aria-hidden="true"
@@ -241,7 +230,6 @@
 			</div>
 		</dialog>
 
-		<!-- Add Calendar Subscription Dialog -->
 		<dialog id="calendarDialog" class="p-6 max-w-sm w-full">
 			<h2>Calendar Subscription</h2>
 			<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-2 mb-4">
