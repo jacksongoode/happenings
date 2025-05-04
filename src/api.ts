@@ -129,7 +129,7 @@ interface UserCredentials {
 const generateICS = (entries: LinkEntry[]): string => {
 	const calendar = ical({
 		name: 'Happenings',
-		prodId: '-//happenings.jacksongoode.workers.dev//Happenings//EN',
+		prodId: '-//happenings.now//Happenings//EN',
 	});
 
 	entries
