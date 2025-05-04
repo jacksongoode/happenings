@@ -3,7 +3,14 @@ import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
 import { isValidUrl } from '../common/utils/url-utils';
 import type { LinkEntry, EntryDetails, User as CommonUser } from '../common/types';
-import { createSessionValue, isValidEmojiPassword, isValidUsername, type User as ServerUser } from './utils/auth-utils';
+import {
+	createSessionValue,
+	hashPasswordPBKDF2, // Use PBKDF2 hasher
+	verifyPassword, // Use new verification function
+	isValidEmojiPassword,
+	isValidUsername,
+	type User as ServerUser,
+} from './utils/auth-utils';
 import { v4 as uuidv4 } from 'uuid';
 import ical from 'ical-generator';
 import dayjs from 'dayjs';
@@ -116,7 +123,15 @@ const validateAddRequest = async (request: Request): Promise<{ url: string; erro
 
 interface UserCredentials {
 	username: string;
-	password: string;
+	password: string; // Plain text password from request
+}
+
+// Type for the data actually stored in KV for a user
+interface StoredUserData {
+	id: string;
+	username: string;
+	saltAndHash: string; // Combined salt and PBKDF2 hash (saltHex:hashHex)
+	calendarToken: string;
 }
 
 /**
@@ -645,24 +660,26 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const calendarToken = uuidv4();
 				const tokenKey = `token:${calendarToken}`;
 
-				// A user has one calendar token at a time
-				// TODO: There might be a reason why we shouldn't use the username as plain text
-				// and instead maybe use a UUID as the id
-				const newUser: ServerUser & { password: string; calendarToken: string } = {
-					id: username,
+				// Hash the password using PBKDF2 (generates salt internally)
+				const saltAndHash = await hashPasswordPBKDF2(password);
+
+				// Store user data with the combined salt and hash string
+				const storedUserData: StoredUserData = {
+					id: username, // Using username as ID for now
 					username,
-					password,
-					isAuthenticated: true,
-					calendarToken: calendarToken,
+					saltAndHash, // Store the combined string
+					calendarToken,
 				};
 
-				await env.HAPPENINGS.put(userKey, JSON.stringify(newUser));
-				await env.HAPPENINGS.put(tokenKey, username);
+				await env.HAPPENINGS.put(userKey, JSON.stringify(storedUserData));
+				await env.HAPPENINGS.put(tokenKey, username); // Store mapping from token to username
 
-				const sessionUser: ServerUser = { id: newUser.id, username: newUser.username, isAuthenticated: true };
+				// Create session user object (without sensitive data)
+				const sessionUser: ServerUser = { id: storedUserData.id, username: storedUserData.username, isAuthenticated: true };
 				const sessionValue = createSessionValue(sessionUser);
 
-				const response = jsonResponse(createSuccessResponse({ username: newUser.username }));
+				// Use storedUserData.username here instead of the removed newUser.username
+				const response = jsonResponse(createSuccessResponse({ username: storedUserData.username }));
 				response.headers.set('Set-Cookie', `happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`);
 				return response;
 			} catch (error) {
@@ -688,14 +705,20 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('Invalid credentials', null, 401));
 				}
 
-				const storedUser = JSON.parse(userJson) as ServerUser & { password: string };
-				if (storedUser.password !== password) {
+				// Parse stored data, expecting saltAndHash
+				const storedUser = JSON.parse(userJson) as StoredUserData;
+
+				// Verify the provided password against the stored saltAndHash
+				const isValid = await verifyPassword(storedUser.saltAndHash, password);
+
+				if (!isValid) {
 					return jsonResponse(createErrorResponse('Invalid credentials', null, 401));
 				}
 
+				// Authentication successful, create session user object
 				const sessionUser: ServerUser = {
-					id: storedUser.id,
-					username: storedUser.username,
+					id: storedUser.id, // Use the stored ID
+					username: storedUser.username, // Use the stored username
 					isAuthenticated: true,
 				};
 				const sessionValue = createSessionValue(sessionUser);
@@ -747,9 +770,10 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('User not found', null, 404));
 				}
 
-				const storedUser = JSON.parse(userJson) as ServerUser & { calendarToken?: string };
+				// Parse stored data, expecting StoredUserData structure
+				const storedUser = JSON.parse(userJson) as StoredUserData;
 				if (!storedUser.calendarToken) {
-					return jsonResponse(createErrorResponse('Calendar token not found', null, 404));
+					return jsonResponse(createErrorResponse('Calendar token not found for user', null, 404));
 				}
 
 				const url = new URL(request.url);
@@ -775,17 +799,25 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('User not found', null, 404));
 				}
 
-				const storedUser = JSON.parse(userJson) as ServerUser & { password?: string; calendarToken?: string };
+				// Parse stored data, expecting StoredUserData structure
+				const storedUser = JSON.parse(userJson) as StoredUserData;
+
+				// Delete the old token if it exists
 				if (storedUser.calendarToken) {
 					await env.HAPPENINGS.delete(`token:${storedUser.calendarToken}`);
 				}
 
 				const newCalendarToken = uuidv4();
 				const newTokenKey = `token:${newCalendarToken}`;
-				const updatedUser = { ...storedUser, calendarToken: newCalendarToken };
 
-				await env.HAPPENINGS.put(userKey, JSON.stringify(updatedUser));
-				await env.HAPPENINGS.put(newTokenKey, authenticatedUser.username);
+				// Update the user data in KV with the new token
+				const updatedUserData: StoredUserData = {
+					...storedUser, // Keep existing id, username, saltAndHash
+					calendarToken: newCalendarToken,
+				};
+
+				await env.HAPPENINGS.put(userKey, JSON.stringify(updatedUserData));
+				await env.HAPPENINGS.put(newTokenKey, authenticatedUser.username); // Update token mapping
 
 				const url = new URL(request.url);
 				const baseUrl = `${url.protocol}//${url.host}`;
@@ -809,9 +841,11 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				await env.HAPPENINGS.delete(userKey);
 				const linkService = new KVLinkService(env.HAPPENINGS, authenticatedUser);
 				await linkService.clearAll();
+				// Clean up associated calendar token mapping
 				if (userJson) {
 					try {
-						const storedUser = JSON.parse(userJson) as ServerUser & { calendarToken?: string };
+						// Parse to get the calendar token to delete its mapping
+						const storedUser = JSON.parse(userJson) as StoredUserData;
 						if (storedUser.calendarToken) {
 							await env.HAPPENINGS.delete(`token:${storedUser.calendarToken}`);
 						}
