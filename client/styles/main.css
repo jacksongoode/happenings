@@ -92,8 +92,9 @@
 
 	#pasteButton svg,
 	#uploadPhotoButton svg,
-	button[type='submit'].form-adjacent-button svg,
-	.preview-btn svg {
+	.preview-btn svg,
+	.delete-btn svg,
+	button[type='submit'].form-adjacent-button svg {
 		@apply w-4 h-4;
 	}
 
