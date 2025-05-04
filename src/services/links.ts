@@ -4,10 +4,6 @@ import type { ServerUser } from '../utils/auth-utils';
 import { KVNamespace } from '@cloudflare/workers-types';
 import { v4 as uuidv4 } from 'uuid';
 
-const LINKS_KEY_PREFIX = 'links:';
-const USER_LINKS_KEY = (userId: string) => `${LINKS_KEY_PREFIX}${userId}`;
-const ANONYMOUS_LINKS_KEY = `${LINKS_KEY_PREFIX}anonymous`;
-
 /**
  * Service class for managing LinkEntry data stored in Cloudflare KV Namespace.
  * Handles operations based on the authenticated user context.
@@ -25,20 +21,15 @@ export class KVLinkService {
 	constructor(kv: KVNamespace, user?: ServerUser) {
 		this.kv = kv;
 		this.user = user || { id: 'anonymous', username: 'anonymous', isAuthenticated: false }; // Default to anonymous
-		this.linksKey = this.user.id === 'anonymous' ? ANONYMOUS_LINKS_KEY : USER_LINKS_KEY(this.user.id);
-	}
-
-	private async getAllLinksForUser(): Promise<LinkEntry[]> {
-		const linksJson = await this.kv.get(this.linksKey);
-		return linksJson ? JSON.parse(linksJson) : [];
+		this.linksKey = this.user.id === 'anonymous' ? 'links:anonymous' : `links:${this.user.id}`;
 	}
 
 	/**
 	 * Retrieves all link entries for the current user.
 	 * @returns A promise resolving to an array of LinkEntry objects.
 	 */
-	async getLinks(): Promise<LinkEntry[]> {
-		return this.getAllLinksForUser();
+	private async getLinks(): Promise<LinkEntry[]> {
+		return JSON.parse((await this.kv.get(this.linksKey)) || '[]');
 	}
 
 	/**
@@ -51,13 +42,14 @@ export class KVLinkService {
 	 * @throws Error if the URL is invalid (and not a photo pseudo-URL) or if a link with the same normalized URL already exists.
 	 */
 	async addLink(url: string, details: EntryDetails): Promise<LinkEntry> {
-		// Skip URL validation for internal photo pseudo-URLs
-		if (!url.startsWith('photo://') && !isValidUrl(url)) {
+		// Standard URL validation
+		if (!isValidUrl(url)) {
 			throw new Error('Invalid URL provided');
 		}
-		const normalized = url.startsWith('photo://') ? url : normalizeEventUrl(url); // Use pseudoUrl for photos
-		const currentLinks = await this.getAllLinksForUser();
+		const normalized = normalizeEventUrl(url);
+		const currentLinks = await this.getLinks();
 
+		// Check if a link with the same normalized URL already exists
 		const existingEntry = currentLinks.find((link) => compareUrls(link.url, normalized));
 		if (existingEntry) {
 			throw new Error('Link already exists'); // Duplicate check
@@ -91,7 +83,7 @@ export class KVLinkService {
 	 * @throws Error if the link entry with the given ID is not found.
 	 */
 	async updateLinkDetails(id: string, details: Partial<EntryDetails>): Promise<LinkEntry> {
-		const currentLinks = await this.getAllLinksForUser();
+		const currentLinks = await this.getLinks();
 		const linkIndex = currentLinks.findIndex((link) => link.id === id);
 
 		if (linkIndex === -1) {
@@ -134,7 +126,7 @@ export class KVLinkService {
 	 * @returns A promise that resolves when the deletion is complete.
 	 */
 	async deleteLink(id: string): Promise<void> {
-		const currentLinks = await this.getAllLinksForUser();
+		const currentLinks = await this.getLinks();
 		const initialLength = currentLinks.length;
 		const updatedLinks = currentLinks.filter((link) => link.id !== id);
 
@@ -155,7 +147,7 @@ export class KVLinkService {
 		if (!ids || ids.length === 0) {
 			return;
 		}
-		const currentLinks = await this.getAllLinksForUser();
+		const currentLinks = await this.getLinks();
 		const idsToDeleteSet = new Set(ids);
 		const updatedLinks = currentLinks.filter((link) => !idsToDeleteSet.has(link.id));
 
