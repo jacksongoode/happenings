@@ -69,12 +69,45 @@
 						<h1>Happenings</h1>
 					</button>
 					<button id="calendarButton" title="Calendar Subscription" class="header-icon-button auth-required" aria-label="Calendar Link">
-						📅
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							width="24"
+							height="24"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class="lucide lucide-calendar-plus-icon lucide-calendar-plus"
+						>
+							<path d="M16 19h6" />
+							<path d="M16 2v4" />
+							<path d="M19 16v6" />
+							<path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5" />
+							<path d="M3 10h18" />
+							<path d="M8 2v4" />
+						</svg>
 					</button>
 				</div>
 				<div class="flex gap-1">
 					<button id="userButton" title="User Account" class="header-icon-button">👤</button>
-					<button id="theme-toggle" title="Theme Toggle" class="header-icon-button">🌙</button>
+					<button id="theme-toggle" title="Theme Toggle" class="header-icon-button">
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							width="24"
+							height="24"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class="lucide lucide-moon-icon lucide-moon"
+						>
+							<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+						</svg>
+					</button>
 				</div>
 			</header>
 
@@ -86,9 +119,26 @@
 					type="button"
 					id="pasteButton"
 					title="Paste from clipboard"
-					class="form-adjacent-button bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
+					class="form-adjacent-button svg-interactive-opacity bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
 				>
-					📋
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						width="24"
+						height="24"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="lucide lucide-clipboard-paste-icon lucide-clipboard-paste"
+					>
+						<path d="M11 14h10" />
+						<path d="M16 4h2a2 2 0 0 1 2 2v1.344" />
+						<path d="m17 18 4-4-4-4" />
+						<path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" />
+						<rect x="8" y="2" width="8" height="4" rx="1" />
+					</svg>
 				</button>
 				<input
 					type="url"
@@ -101,16 +151,47 @@
 					type="button"
 					id="uploadPhotoButton"
 					title="Upload photo"
-					class="form-adjacent-button hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
+					class="form-adjacent-button svg-interactive-opacity hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
 				>
-					📷
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						width="24"
+						height="24"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="lucide lucide-camera-icon lucide-camera"
+					>
+						<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+						<circle cx="12" cy="13" r="3" />
+					</svg>
 				</button>
 				<button
 					type="submit"
 					title="Add event link"
-					class="form-adjacent-button disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
+					class="form-adjacent-button svg-interactive-opacity disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
 				>
-					➕
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						width="24"
+						height="24"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="lucide lucide-list-plus-icon lucide-list-plus"
+					>
+						<path d="M11 12H3" />
+						<path d="M16 6H3" />
+						<path d="M16 18H3" />
+						<path d="M18 9v6" />
+						<path d="M21 12h-6" />
+					</svg>
 				</button>
 			</form>
 
@@ -178,8 +259,8 @@
 							type="button"
 							id="emojiPickerBtn"
 							class="h-[38px] min-w-[38px] px-2 flex items-center justify-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
-							title="Choose emoji password"
-							aria-label="Choose emoji password"
+							title="Choose an emoji password"
+							aria-label="Emoji password"
 						>
 							😀
 						</button>

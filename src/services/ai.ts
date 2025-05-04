@@ -24,7 +24,7 @@ export class EventParserService {
 		private kv: KVNamespace,
 	) {
 		if (!this.apiKey) {
-			console.error('Missing GROQ API key');
+			console.error('Missing Groq API key');
 		}
 	}
 
@@ -137,8 +137,8 @@ export class EventParserService {
 				return this.getFallback(photoUrl);
 			}
 
-			// Use the existing parseResponse, passing the photoUrl as the image source
-			const details = this.parseResponse(text, photoUrl);
+			// Use the existing parseResponse, passing the photoUrl as the image source and source URL
+			const details = this.parseResponse(text, photoUrl, photoUrl); // Pass photoUrl as sourceUrl too
 
 			if (!details.title || !details.startDate) {
 				console.error('Missing required fields (title or startDate) after photo URL parsing');
@@ -266,8 +266,8 @@ export class EventParserService {
 				return this.getFallback(dataUrl);
 			}
 
-			// Use the existing parseResponse, passing the original dataUrl as the image source
-			const details = this.parseResponse(text, dataUrl);
+			// Use the existing parseResponse, passing the original dataUrl as the image source and source URL
+			const details = this.parseResponse(text, dataUrl, dataUrl); // Pass dataUrl as sourceUrl too
 
 			if (!details.title || !details.startDate) {
 				console.error('Missing required fields (title or startDate) after photo parsing');
@@ -510,8 +510,8 @@ export class EventParserService {
 				return this.getFallback(image);
 			}
 
-			// Pass the potentially extracted metadata image to parseResponse
-			const details = this.parseResponse(text, image);
+			// Pass the potentially extracted metadata image and the original URL to parseResponse
+			const details = this.parseResponse(text, image, decodedUrl); // Pass decodedUrl as sourceUrl
 
 			if (!details.title || !details.startDate) {
 				// Check startDate instead of date
@@ -531,9 +531,12 @@ export class EventParserService {
 	}
 
 	/**
-	 * Parse AI response and format it for display
+	 * Parse AI response and format it for display.
+	 * @param text The raw JSON string from the AI.
+	 * @param extractedImage The image URL extracted from metadata (or null).
+	 * @param sourceUrl The original URL the content was fetched from (used to resolve relative image paths).
 	 */
-	private parseResponse(text: string, image: string | null) {
+	private parseResponse(text: string, extractedImage: string | null, sourceUrl: string) {
 		try {
 			const data = JSON.parse(this.decodeAllEscapes(text));
 			console.log('Parsed AI Data:', data);
@@ -565,8 +568,7 @@ export class EventParserService {
 				accessibility_caption: data.accessibility_caption || '',
 				price: data.price || 'Price not specified',
 				organizer: data.organizer || 'Organizer not specified',
-				// Ensure image is string | undefined
-				image: image || this.extractImageUrl(text) || undefined,
+				image: this.resolveImageUrl(extractedImage || this.extractImageUrl(text), sourceUrl), // Resolve potential relative URL
 
 				// Include structured data from helpers
 				startDate,
@@ -579,8 +581,9 @@ export class EventParserService {
 			};
 		} catch (error) {
 			console.error('Error during parseResponse processing:', error);
+			// Use the original extractedImage for the fallback if parsing fails
 			return {
-				...this.getFallback(image), // Ensure fallback includes necessary fields
+				...this.getFallback(extractedImage), // Ensure fallback includes necessary fields
 				sortDateTime: '9999-12-31T23:59:59',
 			};
 		}
@@ -701,5 +704,33 @@ export class EventParserService {
 		}
 
 		return undefined; // Return undefined instead of null
+	}
+
+	/**
+	 * Resolves an image URL, handling relative paths based on the source URL.
+	 * @param imageUrl The image URL to resolve (can be null, relative, or absolute).
+	 * @param sourceUrl The original URL the content was fetched from.
+	 * @returns The absolute image URL (string) or undefined if no valid image URL could be determined.
+	 */
+	private resolveImageUrl(imageUrl: string | null | undefined, sourceUrl: string): string | undefined {
+		if (!imageUrl) {
+			return undefined;
+		}
+
+		try {
+			// Attempt to resolve imageUrl against sourceUrl.
+			const resolvedUrl = new URL(imageUrl, sourceUrl);
+
+			if (resolvedUrl.protocol === 'http:' || resolvedUrl.protocol === 'https:') {
+				return resolvedUrl.href;
+			}
+			// If protocol is something else, treat it as unresolvable for our purposes.
+			console.warn(`Resolved URL "${resolvedUrl.href}" has non-HTTP(S) protocol.`);
+		} catch (e) {
+			// Catches errors from invalid imageUrl or invalid sourceUrl (when needed for relative paths).
+		}
+
+		// Return undefined if try/catch failed or protocol was not http/https.
+		return undefined;
 	}
 }
