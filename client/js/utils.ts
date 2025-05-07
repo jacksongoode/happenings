@@ -13,9 +13,9 @@ export type { LinkEntry };
  * @param {number} size - Icon size in pixels
  * @returns {string} Favicon URL
  */
-export const getFavicon = (url: string, size = 32): string => {
+export const getFavicon = (url: string): string => {
 	const domain = getDomain(url);
-	return domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}` : '';
+	return domain ? `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico` : '';
 };
 
 /**
