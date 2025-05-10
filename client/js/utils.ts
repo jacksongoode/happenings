@@ -8,14 +8,15 @@ export { normalizeInstagramUrl, normalizeEventUrl, isValidUrl, compareUrls, getD
 export type { LinkEntry };
 
 /**
- * Gets favicon URL for a website
- * @param {string} url - Website URL
- * @param {number} size - Icon size in pixels
- * @returns {string} Favicon URL
+ * Gets favicon URL that points to our backend service.
+ * @param {string} url - Website URL to get favicon for.
+ * @returns {string} The URL to the backend favicon service, or empty string if no domain.
  */
 export const getFavicon = (url: string): string => {
 	const domain = getDomain(url);
-	return domain ? `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico` : '';
+	// This URL will be used in <img src="...">.
+	// The backend at /api/favicon must serve an image directly or a data URL.
+	return domain ? `/api/favicon?domain=${encodeURIComponent(domain)}` : '';
 };
 
 /**

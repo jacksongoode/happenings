@@ -69,7 +69,6 @@ const UI = {
 		const details = entry.details || {};
 		const isLoading = !entry.details;
 
-		// Use the passed flag directly, avoiding recalculation
 		const isPastEvent = !isLoading && isPast;
 
 		const li = document.createElement('li');
@@ -92,11 +91,16 @@ const UI = {
 			<div class="flex justify-between items-center p-4 cursor-pointer">
 				<div class="flex items-center gap-4 min-w-0">
 					${
-						isLoading
-							? `<div class="w-6 h-6 ${placeholderClass} shrink-0"></div>`
-							: url.includes('/images/') // Check if it's an R2 image URL
-								? `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>` // Display emoji
-								: `<img src="${faviconUrl}" alt="" class="w-6 h-6 rounded-sm object-contain shrink-0">` // Display regular favicon
+						url.includes('/images/') // R2 Image
+							? `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`
+							: faviconUrl
+								? `<div class="favicon-container w-6 h-6 shrink-0">
+										<div class="w-full h-full ${placeholderClass} favicon-placeholder"></div>
+										<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon" style="display:none;"
+											 onload="this.style.display=''; const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none';"
+											 onerror="const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none'; this.style.display='none';">
+									 </div>`
+								: `<div class="w-6 h-6 shrink-0 ${placeholderClass}"></div>` // No domain, show placeholder
 					}
 					<div class="min-w-0">
 						<h3 class="text-sm truncate">
@@ -181,7 +185,6 @@ const UI = {
 			</div>
 		`;
 
-		// Remove all individual event listeners - everything is handled by delegation now
 		return li;
 	},
 
