@@ -56,12 +56,19 @@ const corsHeaders = {
 
 // Error handling utilities
 const createErrorResponse = (message: string, error: unknown, status = 500): ApiError => {
-	console.error(`${message}:`, error);
+	// Log the original error if it's an Error instance, otherwise log the error object itself.
+	// This helps in distinguishing between caught exceptions and other error-like objects.
+	if (error instanceof Error) {
+		console.error(`${message}:`, error.message, error.stack);
+	} else {
+		console.error(`${message}:`, error);
+	}
 	return {
 		success: false,
 		error: {
 			message,
-			details: error instanceof Error ? error.message : 'Unknown error',
+			// Provide more structured details if the error is an instance of Error
+			details: error instanceof Error ? `${error.name}: ${error.message}` : 'Unknown error',
 		},
 		status,
 	};
@@ -72,45 +79,42 @@ const createSuccessResponse = <T>(data: T): ApiSuccess<T> => ({
 	data,
 });
 
+/** Custom error class for validation failures. */
+class ValidationError extends Error {
+	status: number;
+	constructor(message: string, status: number) {
+		super(message);
+		this.name = 'ValidationError';
+		this.status = status;
+	}
+}
+
 /**
  * Validates the request body for adding a new link.
  * Ensures the presence and validity of the 'url' property.
  * @param request The incoming Request object.
- * @returns A promise resolving to an object containing the decoded URL or an error object.
+ * @returns A promise resolving to the decoded URL string.
+ * @throws {ValidationError} If validation fails or the request body is invalid.
  */
-const validateAddRequest = async (request: Request): Promise<{ url: string; error?: ApiErrorDetails & { status: number } }> => {
+const validateAddRequest = async (request: Request): Promise<string> => {
 	try {
 		const body = (await request.json()) as UrlRequest;
 		if (!body.url) {
-			return {
-				url: '',
-				error: {
-					message: 'URL is required',
-					status: 400,
-				},
-			};
+			throw new ValidationError('URL is required', 400);
 		}
 
 		const decodedUrl = decodeURIComponent(body.url);
 		if (!isValidUrl(decodedUrl)) {
-			return {
-				url: '',
-				error: {
-					message: 'Invalid URL format',
-					status: 400,
-				},
-			};
+			throw new ValidationError('Invalid URL format', 400);
 		}
-		return { url: decodedUrl };
+		return decodedUrl;
 	} catch (error) {
-		console.error('URL validation error:', error);
-		return {
-			url: '',
-			error: {
-				message: 'Invalid request body',
-				status: 400,
-			},
-		};
+		if (error instanceof ValidationError) {
+			throw error; // Re-throw known validation errors
+		}
+		// Log and wrap other errors (e.g., JSON parsing) as a ValidationError
+		console.error('Request body processing error during validation:', error);
+		throw new ValidationError('Invalid request body', 400);
 	}
 };
 
@@ -386,20 +390,26 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		'POST',
 		'/api/happenings/analyze', // Keep the original endpoint for URLs
 		async (request) => {
-			const validation = await validateAddRequest(request);
-			if (validation.error) {
-				return jsonResponse(createErrorResponse(validation.error.message, null, validation.error.status));
+			let validatedUrl: string;
+			try {
+				validatedUrl = await validateAddRequest(request);
+			} catch (error) {
+				if (error instanceof ValidationError) {
+					return jsonResponse(createErrorResponse(error.message, error, error.status));
+				}
+				// Fallback for unexpected errors from validateAddRequest, though it tries to wrap them
+				return jsonResponse(createErrorResponse('Failed to validate request', error));
 			}
 
 			try {
 				// 1. Parse details first
 				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
 				const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
-				const details: EntryDetails | null = await ai.parseEventDetails(validation.url, visitorTimezone);
+				const details: EntryDetails | null = await ai.parseEventDetails(validatedUrl, visitorTimezone);
 
 				// 2. Validate details - Fail if insufficient before creating DB entry
 				if (!details || !details.title || !details.date) {
-					console.warn('Analysis failed or returned insufficient details, no entry created.', { url: validation.url, details });
+					console.warn('Analysis failed or returned insufficient details, no entry created.', { url: validatedUrl, details });
 					// Return a specific error indicating analysis failure
 					return jsonResponse(createErrorResponse('Failed to analyze event details sufficiently', null, 422)); // 422 Unprocessable Entity
 				}
@@ -409,7 +419,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 				// 4. Add link with details only if analysis succeeded
 				// It should handle duplicate checks internally based on URL.
-				const newEntry = await links.addLink(validation.url, details);
+				const newEntry = await links.addLink(validatedUrl, details);
 
 				return jsonResponse(createSuccessResponse(newEntry), 201); // Return 201 Created with the new entry
 			} catch (error) {
@@ -534,15 +544,16 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				'User-Agent':
 					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
 			});
-			// Set Referer if possible (URL is already validated)
+			// Set Referer if possible
 			try {
-				const targetOrigin = new URL(targetUrl).origin;
-				// Ensure origin is http/https to avoid errors with data URLs etc.
-				if (targetOrigin.startsWith('http')) {
-					fetchHeaders.set('Referer', targetOrigin + '/');
+				const { origin } = new URL(targetUrl);
+				// Ensure origin is http/https to avoid errors with data URLs or other schemes
+				if (origin.startsWith('http')) {
+					fetchHeaders.set('Referer', origin + '/');
 				}
 			} catch (e) {
-				console.warn(`[Proxy] Could not determine origin for Referer header for URL: ${targetUrl}`, e);
+				// Log if URL parsing fails for Referer, but proceed without it.
+				console.warn(`[Proxy] Could not set Referer for URL (${targetUrl}): ${e instanceof Error ? e.message : String(e)}`);
 			}
 
 			try {
@@ -618,7 +629,10 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			const buffer = await res.arrayBuffer();
 			const ct = res.headers.get('Content-Type') || 'image/x-icon';
 			const u8 = new Uint8Array(buffer);
-			const bin = String.fromCharCode.apply(null, u8 as unknown as number[]);
+			let bin = "";
+			for (let i = 0; i < u8.length; i++) {
+				bin += String.fromCharCode(u8[i]);
+			}
 			const dataUrl = `data:${ct};base64,${btoa(bin)}`;
 			await globalLinks.setFavicon(decDomain, dataUrl); // Await the KV put operation
 			return createResponse(buffer, 200, ct, { 'Cache-Control': 'public,max-age=2592000' }); // 30 days
