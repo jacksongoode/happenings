@@ -165,4 +165,37 @@ export class KVLinkService {
 	async clearAll(): Promise<void> {
 		await this.kv.delete(this.linksKey);
 	}
+
+	/**
+	 * Gets the cache key for a favicon based on the user's ID and domain.
+	 * @param domain The domain name.
+	 * @returns The cache key for the favicon.
+	 */
+	private getFaviconKey(domain: string): string {
+		const userId = this.user.id === 'anonymous' ? 'anonymous' : this.user.id;
+		return `favicon:${userId}:${domain}`;
+	}
+
+	/**
+	 * Retrieves a cached favicon for a domain.
+	 * @param domain The domain name.
+	 * @returns A promise resolving to the base64 data URL of the favicon, or null if not found.
+	 */
+	public async getFavicon(domain: string): Promise<string | null> {
+		const key = this.getFaviconKey(domain);
+		return this.kv.get(key);
+	}
+
+	/**
+	 * Stores a favicon in the cache.
+	 * @param domain The domain name.
+	 * @param faviconDataUrl The base64 data URL of the favicon.
+	 * @returns A promise that resolves when the favicon is stored.
+	 */
+	public async setFavicon(domain: string, faviconDataUrl: string): Promise<void> {
+		const key = this.getFaviconKey(domain);
+		// Store favicons with a TTL, e.g., 30 days, to allow for updates
+		// Expiration TTL is in seconds. 30 days = 30 * 24 * 60 * 60 = 2,592,000 seconds.
+		await this.kv.put(key, faviconDataUrl, { expirationTtl: 2592000 });
+	}
 }

@@ -235,9 +235,10 @@ export interface Env {
 export function createApiRouter(env: Env, user: ServerUser): Router {
 	const links = new KVLinkService(env.HAPPENINGS, user);
 	const router = new Router();
+	const globalLinks = new KVLinkService(env.HAPPENINGS, { id: 'anonymous', username: 'anonymous', isAuthenticated: false });
 
 	/** Helper to create a standard Response object with CORS headers. */
-	const createResponse = (body: string | null, status = 200, contentType = 'application/json', extraHeaders = {}) =>
+	const createResponse = (body: string | null | ArrayBuffer, status = 200, contentType = 'application/json', extraHeaders = {}) =>
 		new Response(body, {
 			status,
 			headers: {
@@ -579,6 +580,50 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			}
 		},
 		false, // No authentication needed
+	);
+
+	router.add(
+		'GET',
+		'/api/favicon',
+		async (request: Request, _env: Env, _user: ServerUser, _params?: Record<string, string>) => {
+			const url = new URL(request.url);
+			const domain = url.searchParams.get('domain');
+			if (!domain) return jsonResponse(createErrorResponse('Missing domain', null, 400));
+			const decDomain = decodeURIComponent(domain);
+
+			const cachedUrl = await globalLinks.getFavicon(decDomain);
+			if (cachedUrl) {
+				const m = cachedUrl.match(/^data:(image\/[^;]+);base64,(.+)$/);
+				if (m) {
+					const s = atob(m[2]);
+					const b = new Uint8Array(s.length);
+					for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+					return createResponse(b.buffer, 200, m[1], { 'Cache-Control': 'public,max-age=2592000' }); // 30 days
+				}
+			}
+
+			let res = await fetch(`https://icons.duckduckgo.com/ip3/${decDomain}.ico`).catch(() => null);
+			if (!res || !res.ok) res = await fetch(`https://www.google.com/s2/favicons?sz=32&domain_url=${decDomain}`).catch(() => null);
+
+			if (!res || !res.ok) {
+				// Both failed, return transparent PNG
+				const s = atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
+				const b = new Uint8Array(s.length);
+				for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+				// Do not store "not found" in KV, only HTTP cache it.
+				return createResponse(b.buffer, 200, 'image/png', { 'Cache-Control': 'public,max-age=86400' }); // Cache "not found" for 1 day
+			}
+
+			// Store the favicon in KV as base64
+			const buffer = await res.arrayBuffer();
+			const ct = res.headers.get('Content-Type') || 'image/x-icon';
+			const u8 = new Uint8Array(buffer);
+			const bin = String.fromCharCode.apply(null, u8 as unknown as number[]);
+			const dataUrl = `data:${ct};base64,${btoa(bin)}`;
+			await globalLinks.setFavicon(decDomain, dataUrl); // Await the KV put operation
+			return createResponse(buffer, 200, ct, { 'Cache-Control': 'public,max-age=2592000' }); // 30 days
+		},
+		false,
 	);
 
 	router.add(
