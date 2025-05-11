@@ -33,9 +33,10 @@ export class EventParserService {
 	 * @param photoUrl The publicly accessible URL of the photo (e.g., R2 public URL).
 	 * @param filename Optional filename for context.
 	 * @param visitorTimezone Optional visitor timezone.
+	 * @param visitorLanguage Optional visitor language (e.g., "en", "es").
 	 * @returns A promise resolving to the extracted event details object.
 	 */
-	async parseEventDetailsFromPhotoUrl(photoUrl: string, filename?: string, visitorTimezone?: string) {
+	async parseEventDetailsFromPhotoUrl(photoUrl: string, filename?: string, visitorTimezone?: string, visitorLanguage?: string) {
 		if (!this.apiKey) {
 			console.error('No API key available for photo URL analysis');
 			return this.getFallback(photoUrl); // Use photoUrl as potential image fallback
@@ -48,9 +49,11 @@ export class EventParserService {
 		try {
 			const currentYear = new Date().getFullYear();
 			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			const browserLanguage = visitorLanguage || Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0] || 'en';
 			const processedPrompt = eventPhotoPromptTemplate
 				.replace('{{CURRENT_YEAR}}', currentYear.toString())
-				.replace('{{TIMEZONE}}', currentTimezone);
+				.replace('{{TIMEZONE}}', currentTimezone)
+				.replace('{{BROWSER_LANGUAGE}}', browserLanguage);
 
 			// Prepare messages for Groq Vision API using the photo URL
 			const messages = [
@@ -228,9 +231,10 @@ export class EventParserService {
 	 * Handles specific parsers (like Instagram) before falling back to general AI parsing.
 	 * @param url The URL of the event page to parse.
 	 * @param visitorTimezone Optional: The IANA timezone string of the visitor (e.g., "America/Los_Angeles").
+	 * @param visitorLanguage Optional: The language code of the visitor (e.g., "en", "es").
 	 * @returns A promise resolving to the extracted event details object, or a fallback object on failure.
 	 */
-	async parseEventDetails(url: string, visitorTimezone?: string) {
+	async parseEventDetails(url: string, visitorTimezone?: string, visitorLanguage?: string) {
 		if (!this.apiKey) {
 			console.error('No API key available');
 			return this.getFallback();
@@ -328,9 +332,11 @@ export class EventParserService {
 			const currentYear = new Date().getFullYear();
 			// Use visitor's timezone if provided, otherwise default to server's timezone
 			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			const browserLanguage = visitorLanguage || Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0] || 'en';
 			const processedPrompt = eventPromptTemplate
 				.replace('{{CURRENT_YEAR}}', currentYear.toString())
-				.replace('{{TIMEZONE}}', currentTimezone);
+				.replace('{{TIMEZONE}}', currentTimezone)
+				.replace('{{BROWSER_LANGUAGE}}', browserLanguage);
 
 			const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
 				method: 'POST',
