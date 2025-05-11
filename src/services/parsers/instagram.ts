@@ -1,4 +1,5 @@
 import { LinkEntry } from '../../../common/types';
+import { decodeAllEscapes } from '../../utils/string-utils';
 
 /**
  * Implements the Parser interface for extracting data from Instagram posts.
@@ -15,19 +16,19 @@ export class InstagramParser {
 	};
 
 	/**
-	 * Fetches the content of an Instagram URL.
-	 * Attempts fetching with a mobile user agent first, then falls back to a desktop user agent.
-	 * Uses exponential backoff for retries.
-	 * Extracts structured data (JSON) if possible, otherwise returns raw HTML.
-	 * @param url The Instagram URL to fetch.
-	 * @returns A promise resolving to an object containing the content and its type ('json' or 'html').
-	 * @throws Error if fetching fails after retries.
+	 * Fetches content from the given Instagram URL.
+	 * It tries fetching with a mobile user-agent first, then falls back to a desktop user-agent.
+	 * It also attempts to extract structured JSON data and OpenGraph data.
+	 * If structured data extraction is successful, it returns the combined JSON content.
+	 * Otherwise, it returns the full HTML content.
+	 * @param url The URL of the Instagram post to fetch.
+	 * @returns A promise that resolves to an object containing the fetched content and its type ('json' or 'html').
 	 */
 	async fetchContent(url: string): Promise<{ content: string | Record<string, any>; type: 'json' | 'html' }> {
-		console.log(`[Instagram] Fetching content from URL: ${url}`);
+		let response: Response;
+
 		try {
-			// Try mobile user agent first
-			const mobileResponse = await this.requestWithBackoff(
+			response = await this.requestWithBackoff(
 				url,
 				{
 					headers: {
@@ -40,391 +41,256 @@ export class InstagramParser {
 				2,
 			);
 
-			console.log(`[Instagram] Mobile fetch status: ${mobileResponse.status}`);
-
-			if (mobileResponse.ok) {
-				const html = await mobileResponse.text();
-				console.log(`[Instagram] Received HTML (${html.length} chars)`);
-				const extractedData = this.extractDataFromHtml(html);
-				console.log(
-					`[Instagram] Extracted data:`,
-					JSON.stringify({
-						hasJsonData: !!extractedData.jsonData,
-						hasAccessibilityCaption: !!extractedData.accessibilityCaption,
-						hasPostCaption: !!extractedData.postCaption,
-						hasOgData: !!extractedData.ogData,
-					}),
-				);
-
-				// Return data in a more consistent format
-				if (extractedData.jsonData) {
-					console.log(`[Instagram] Using extracted JSON data`);
-					// Add extracted HTML data to the JSON data for better results
-					if (extractedData.accessibilityCaption || extractedData.postCaption || extractedData.ogData) {
-						return {
-							content: {
-								...extractedData.jsonData,
-								direct_accessibility_caption: extractedData.accessibilityCaption,
-								post_caption: extractedData.postCaption,
-								og_data: extractedData.ogData,
-							},
-							type: 'json',
-						};
-					}
-					return { content: extractedData.jsonData, type: 'json' };
+			if (!response.ok) {
+				response = await this.requestWithBackoff(url, { headers: this.headers }, 2);
+				if (!response.ok) {
+					console.error(`[InstagramParser] All fetch attempts failed for ${url}. Status: ${response.status}`);
+					throw new Error(`Failed to fetch from Instagram after retries. Status: ${response.status}`);
 				}
-
-				if (extractedData.accessibilityCaption || extractedData.postCaption || extractedData.ogData) {
-					console.log(`[Instagram] Using extracted HTML data elements`);
-					return {
-						content: {
-							direct_accessibility_caption: extractedData.accessibilityCaption,
-							post_caption: extractedData.postCaption,
-							og_data: extractedData.ogData,
-							extracted_from: 'direct_html_search',
-						},
-						type: 'json',
-					};
-				}
-
-				console.log(`[Instagram] Returning raw HTML as no structured data found`);
-				return { content: html, type: 'html' };
 			}
 
-			// Fallback to desktop user agent
-			console.log(`[Instagram] Falling back to desktop user agent`);
-			const desktopResponse = await this.requestWithBackoff(url, { headers: this.headers }, 2);
-			console.log(`[Instagram] Desktop fetch status: ${desktopResponse.status}`);
+			const responseForHtmlRewriter = response.clone();
+			const responseForText = response.clone();
 
-			const html = await desktopResponse.text();
-			console.log(`[Instagram] Received HTML (${html.length} chars)`);
-			const extractedData = this.extractDataFromHtml(html);
+			const fullHtmlText = await responseForText.text();
+			const extractedDataFromRewriter = await this.extractDataWithHtmlRewriter(responseForHtmlRewriter);
 
-			console.log(
-				`[Instagram] Extracted data (desktop):`,
-				JSON.stringify({
-					hasJsonData: !!extractedData.jsonData,
-					hasAccessibilityCaption: !!extractedData.accessibilityCaption,
-					hasPostCaption: !!extractedData.postCaption,
-					hasOgData: !!extractedData.ogData,
-				}),
-			);
+			const regexJsonData = this.extractJsonData(fullHtmlText);
+			const regexAccessibilityCaption = this.extractAccessibilityCaption(fullHtmlText, regexJsonData || extractedDataFromRewriter.jsonData);
+			const regexPostCaption = this.extractPostCaption(fullHtmlText);
+			const regexOgData = this.extractOpenGraphData(fullHtmlText);
 
-			// Return data in a more consistent format
-			if (extractedData.jsonData) {
-				console.log(`[Instagram] Using extracted JSON data (desktop)`);
-				// Add extracted HTML data to the JSON data for better results
-				if (extractedData.accessibilityCaption || extractedData.postCaption || extractedData.ogData) {
-					return {
-						content: {
-							...extractedData.jsonData,
-							direct_accessibility_caption: extractedData.accessibilityCaption,
-							post_caption: extractedData.postCaption,
-							og_data: extractedData.ogData,
-						},
-						type: 'json',
-					};
-				}
-				return { content: extractedData.jsonData, type: 'json' };
+			const finalJsonData = extractedDataFromRewriter.jsonData || regexJsonData;
+			const finalOgData = Object.keys(extractedDataFromRewriter.ogData).length > 0 ? extractedDataFromRewriter.ogData : regexOgData;
+			const finalAccessibilityCaption = extractedDataFromRewriter.accessibilityCaption || regexAccessibilityCaption;
+			const finalPostCaption = extractedDataFromRewriter.postCaption || regexPostCaption;
+
+			const combinedContent: Record<string, any> = {
+				...(finalJsonData || {}),
+				og_data: finalOgData,
+				direct_accessibility_caption: finalAccessibilityCaption,
+				post_caption: finalPostCaption,
+				extracted_from: 'htmlrewriter_and_regex',
+			};
+
+			if (
+				Object.keys(combinedContent).some(
+					(key) =>
+						combinedContent[key] !== undefined &&
+						combinedContent[key] !== null &&
+						(typeof combinedContent[key] !== 'object' || Object.keys(combinedContent[key]).length > 0) &&
+						key !== 'extracted_from',
+				) ||
+				(finalOgData && Object.keys(finalOgData).length > 0)
+			) {
+				return { content: combinedContent, type: 'json' };
 			}
 
-			if (extractedData.accessibilityCaption || extractedData.postCaption || extractedData.ogData) {
-				console.log(`[Instagram] Using extracted HTML data elements (desktop)`);
-				return {
-					content: {
-						direct_accessibility_caption: extractedData.accessibilityCaption,
-						post_caption: extractedData.postCaption,
-						og_data: extractedData.ogData,
-						extracted_from: 'direct_html_search_fallback',
-					},
-					type: 'json',
-				};
-			}
-
-			console.log(`[Instagram] Returning raw HTML as no structured data found (desktop)`);
-			return { content: html, type: 'html' };
+			return { content: fullHtmlText, type: 'html' };
 		} catch (error) {
-			console.error('Instagram fetch failed:', error);
-			throw error || new Error('Failed to fetch Instagram content');
+			console.error(`[InstagramParser] fetchContent error for ${url}:`, error);
+			throw error instanceof Error ? error : new Error('Failed to fetch Instagram content');
 		}
 	}
 
 	/**
-	 * Extract all relevant data from HTML in one pass
+	 * Extracts OpenGraph data, JSON-LD, and potential accessibility/post captions from an HTML response using HTMLRewriter.
+	 * @param response The Response object to process.
+	 * @returns A promise that resolves to an object containing extracted OpenGraph data, parsed JSON-LD, and captions.
 	 */
-	private extractDataFromHtml(html: string): {
+	private async extractDataWithHtmlRewriter(response: Response): Promise<{
+		ogData: Record<string, string>;
+		jsonData: Record<string, any> | null;
 		accessibilityCaption?: string;
 		postCaption?: string;
-		jsonData?: Record<string, any> | null;
-		ogData?: Record<string, string>;
-	} {
-		if (!html || typeof html !== 'string') {
-			console.log(`[Instagram] No HTML to extract from`);
-			return {};
+	}> {
+		const ogData: Record<string, string> = {};
+		let jsonLdContent: string | null = null;
+		let potentialCaptionText = '';
+
+		const rewriter = new HTMLRewriter()
+			.on('meta[property^="og:"]', {
+				element: (el) => {
+					const rawProperty = el.getAttribute('property');
+					const content = el.getAttribute('content');
+					if (typeof rawProperty === 'string' && content) {
+						// Ensure rawProperty is a string before calling substring
+						const propertyName = rawProperty.substring(3);
+						ogData[propertyName] = decodeAllEscapes(content);
+					}
+				},
+			})
+			.on('script[type="application/ld+json"]', {
+				text: (textChunk) => {
+					jsonLdContent = (jsonLdContent || '') + textChunk.text;
+				},
+			})
+			.on('main img[alt]', {
+				element: (el) => {
+					const alt = el.getAttribute('alt');
+					if (alt && alt.length > 20) {
+						potentialCaptionText = decodeAllEscapes(alt);
+					}
+				},
+			});
+
+		await rewriter.transform(response).text();
+
+		let parsedJsonData: Record<string, any> | null = null;
+		if (jsonLdContent) {
+			try {
+				parsedJsonData = JSON.parse(decodeAllEscapes(jsonLdContent));
+			} catch (e) {
+				console.warn(
+					'[InstagramParser] HTMLRewriter: Failed to parse JSON-LD content. Content snippet:',
+					jsonLdContent ? jsonLdContent.substring(0, 200) : 'null',
+					e,
+				);
+			}
 		}
 
-		// Extract JSON data from script tags
-		const jsonData = this.extractJsonData(html);
-		console.log(`[Instagram] JSON data extracted: ${jsonData ? 'yes' : 'no'}`);
-
-		// Extract accessibility caption
-		const accessibilityCaption = this.extractAccessibilityCaption(html, jsonData);
-		console.log(`[Instagram] Accessibility caption: ${accessibilityCaption ? `"${accessibilityCaption.substring(0, 50)}..."` : 'none'}`);
-
-		// Extract post caption
-		const postCaption = this.extractPostCaption(html);
-		console.log(`[Instagram] Post caption: ${postCaption ? `"${postCaption.substring(0, 50)}..."` : 'none'}`);
-
-		// Extract OpenGraph data
-		const ogData = this.extractOpenGraphData(html);
-		console.log(`[Instagram] OG data: ${ogData ? `${Object.keys(ogData).join(', ')}` : 'none'}`);
-
 		return {
-			jsonData,
-			accessibilityCaption,
-			postCaption,
 			ogData,
+			jsonData: parsedJsonData,
+			accessibilityCaption: parsedJsonData?.accessibility_caption || potentialCaptionText || undefined,
 		};
 	}
 
 	/**
-	 * Request with exponential backoff retry
+	 * Makes an HTTP request with exponential backoff.
+	 * @param url The URL to request.
+	 * @param options The request options.
+	 * @param retries The number of times to retry the request.
+	 * @returns A promise that resolves to the Response object.
 	 */
 	private async requestWithBackoff(url: string, options: RequestInit, retries = 3): Promise<Response> {
 		let lastError;
 		let delay = 1000;
-
 		for (let attempt = 0; attempt < retries; attempt++) {
 			try {
-				console.log(`[Instagram] Request attempt ${attempt + 1}/${retries}`);
 				return await fetch(url, options);
 			} catch (error) {
 				lastError = error;
-				console.log(`[Instagram] Request failed, retrying in ${delay}ms`);
+				console.warn(
+					`[InstagramParser] requestWithBackoff: Attempt ${attempt + 1} for ${url} failed, retrying in ${delay}ms. Error:`,
+					error,
+				);
 				await new Promise((resolve) => setTimeout(resolve, delay));
-				delay *= 2; // Exponential backoff
+				delay *= 2;
 			}
 		}
-
+		console.error(`[InstagramParser] requestWithBackoff: All retries failed for ${url}. Last error:`, lastError);
 		throw lastError;
 	}
 
 	/**
-	 * Extract JSON data from script tags and image elements
+	 * Extracts JSON data embedded in script tags within HTML content.
+	 * It tries multiple common patterns for embedding JSON.
+	 * @param html The HTML string to search for JSON data.
+	 * @returns The parsed JSON object if found, otherwise null.
 	 */
 	private extractJsonData(html: string): Record<string, any> | null {
 		const jsonPatterns = [
-			// More specific pattern for JSON content in script tags (before general script content)
-			/<script[^>]+type="application\/json"[^>]*>(.+?)<\/script>/,
-			/<script[^>]+type="application\/ld\+json"[^>]*>(.+?)<\/script>/,
-
-			// Image pattern for data attributes that might contain JSON
-			/<img[^>]+data-json="([^"]+)"/,
-			/<img[^>]+data-config="([^"]+)"/,
-			/<img[^>]+data-encoded-json="([^"]+)"/,
-
-			// Fallback to any script content as last resort
-			/<script[^>]*>(.+?)<\/script>/,
+			/<script[^>]+type="application\/json"[^>]*>(.+?)<\/script>/s,
+			/<script[^>]+type="application\/ld\+json"[^>]*>(.+?)<\/script>/s,
 		];
-
-		// First try the specific patterns
 		for (const pattern of jsonPatterns) {
 			const match = html.match(pattern);
 			if (match && match[1]) {
 				try {
-					const jsonData = JSON.parse(this.decodeHtmlEntities(match[1]));
-					console.log(`[Instagram] Found JSON data using pattern: ${pattern}`);
-					return jsonData;
+					return JSON.parse(decodeAllEscapes(match[1]));
 				} catch (e) {
-					console.log(`[Instagram] Failed to parse JSON using pattern: ${pattern}`);
-					// Continue to next pattern on error
+					// console.warn(`[InstagramParser] extractJsonData: Failed to parse JSON using pattern: ${pattern}`, e);
 				}
 			}
 		}
-
-		// If no JSON found, try to extract from img elements more aggressively
-		console.log(`[Instagram] No JSON found in standard locations, searching img elements...`);
-
-		// Extract all img tags
-		const imgMatches = html.match(/<img[^>]*>/g);
-		if (imgMatches) {
-			for (const imgTag of imgMatches) {
-				// Look for any data-* attributes
-				const dataAttributeMatch = imgTag.match(/data-([^=]+)="([^"]+)"/);
-				if (dataAttributeMatch && dataAttributeMatch[2]) {
-					try {
-						const jsonData = JSON.parse(this.decodeHtmlEntities(dataAttributeMatch[2]));
-						console.log(`[Instagram] Found JSON in img data-${dataAttributeMatch[1]} attribute`);
-						return jsonData;
-					} catch {}
-				}
-
-				// Try the alt attribute which may contain structured data
-				const altMatch = imgTag.match(/alt="([^"]+)"/);
-				if (altMatch && altMatch[1] && altMatch[1].includes('{')) {
-					try {
-						// Extract JSON-like structure from alt text
-						const possibleJson = altMatch[1].match(/\{.+\}/);
-						if (possibleJson) {
-							const jsonData = JSON.parse(this.decodeHtmlEntities(possibleJson[0]));
-							console.log(`[Instagram] Found JSON in img alt attribute`);
-							return jsonData;
-						}
-					} catch {}
-				}
-			}
-		}
-
-		console.log(`[Instagram] No JSON data found in HTML`);
 		return null;
 	}
 
 	/**
-	 * Extract accessibility caption
+	 * Extracts the accessibility caption from HTML content or a JSON object.
+	 * It first checks the provided JSON data, then falls back to regex patterns on the HTML.
+	 * @param html The HTML string to search.
+	 * @param jsonData Optional JSON data to search first.
+	 * @returns The accessibility caption if found, otherwise undefined.
 	 */
 	private extractAccessibilityCaption(html: string, jsonData?: Record<string, any> | null): string | undefined {
-		// From JSON data if available
 		if (jsonData) {
 			const caption = this.findInObject(jsonData, 'accessibility_caption');
-			if (caption) {
-				console.log(`[Instagram] Found accessibility caption in JSON data`);
-				return this.decodeHtmlEntities(caption);
-			}
+			if (caption) return decodeAllEscapes(caption);
 		}
-
-		// Common patterns for extracting accessibility captions
-		const patterns = [
-			/"accessibility_caption":"((?:\\"|[^"])*)"/,
-			/May be an image of (.*?)(?="[,}]|$)/,
-			/Image may contain: (.*?)(?="[,}]|$)/,
-			/<img[^>]*alt=["']([^"']{30,}?)["'][^>]*>/,
-		];
-
+		const patterns = [/"accessibility_caption":"((?:\\"|[^"])*)"/, /<img[^>]*alt=["']([^"']{20,}?)["'][^>]*>/];
 		for (const pattern of patterns) {
 			const match = html.match(pattern);
-			if (match && match[1]) {
-				console.log(`[Instagram] Found accessibility caption using pattern: ${pattern}`);
-				return this.decodeHtmlEntities(match[1]);
-			}
+			if (match && match[1]) return decodeAllEscapes(match[1]);
 		}
-
-		console.log(`[Instagram] No accessibility caption found`);
 		return undefined;
 	}
 
 	/**
-	 * Extract post caption
+	 * Extracts the post caption (often the main text content of the post) from HTML content.
+	 * It uses regex patterns to find common ways captions are embedded.
+	 * @param html The HTML string to search.
+	 * @returns The post caption if found, otherwise undefined.
 	 */
 	private extractPostCaption(html: string): string | undefined {
 		const patterns = [
 			/<meta property="og:description" content="([^"]+?)"/i,
-			/<meta name="description" content="([^"]+?)"/i,
-			/<meta name="twitter:description" content="([^"]+?)"/i,
-			/"edge_media_to_caption":\s*{\s*"edges":\s*\[\s*{\s*"node":\s*{\s*"text":\s*"([^"]+)"/i,
-			/"caption":\s*"([^"]+)"/i,
+			/"edge_media_to_caption":\s*{\s*"edges":\s*\[\s*{\s*"node":\s*{\s*"text":\s*"((?:\\"|[^"])*)"/i,
 		];
-
 		for (const pattern of patterns) {
 			const match = html.match(pattern);
-			if (match && match[1]) {
-				console.log(`[Instagram] Found post caption using pattern: ${pattern}`);
-				return this.decodeHtmlEntities(match[1]);
-			}
+			if (match && match[1]) return decodeAllEscapes(match[1]);
 		}
-
-		console.log(`[Instagram] No post caption found`);
 		return undefined;
 	}
 
 	/**
-	 * Extract OpenGraph data
+	 * Extracts OpenGraph (og:*) metadata from HTML content.
+	 * @param html The HTML string to search.
+	 * @returns An object containing OpenGraph key-value pairs, or undefined if none are found.
 	 */
 	private extractOpenGraphData(html: string): Record<string, string> | undefined {
 		const ogData: Record<string, string> = {};
 		const matches = Array.from(html.matchAll(/<meta\s+property="og:([^"]+)"\s+content="([^"]*)"/gi));
-
 		for (const match of matches) {
-			ogData[match[1]] = this.decodeHtmlEntities(match[2]);
+			ogData[match[1]] = decodeAllEscapes(match[2]);
 		}
-
-		if (Object.keys(ogData).length > 0) {
-			console.log(`[Instagram] Found OG data with keys: ${Object.keys(ogData).join(', ')}`);
-			return ogData;
-		}
-
-		console.log(`[Instagram] No OG data found`);
-		return undefined;
+		return Object.keys(ogData).length > 0 ? ogData : undefined;
 	}
 
 	/**
-	 * Decode HTML entities and escape sequences
-	 */
-	private decodeHtmlEntities(str: string): string {
-		if (!str) return '';
-
-		try {
-			// Handle common JavaScript escapes
-			let decoded = str.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\//g, '/').replace(/\\n/g, '\n').replace(/\\t/g, '\t');
-
-			// Handle JavaScript unicode escapes
-			decoded = decoded.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-
-			// Try URI component decoding
-			try {
-				if (decoded.includes('%')) {
-					decoded = decodeURIComponent(decoded);
-				}
-			} catch {
-				// Ignore errors
-			}
-
-			return decoded;
-		} catch {
-			return str;
-		}
-	}
-
-	/**
-	 * Recursively find a value in an object
+	 * Recursively searches for a key within a nested object or array and returns its string value.
+	 * @param obj The object or array to search.
+	 * @param key The key to search for.
+	 * @returns The string value associated with the key if found, otherwise null.
 	 */
 	private findInObject(obj: any, key: string): string | null {
 		if (!obj) return null;
-
-		// Direct match
-		if (obj[key] && typeof obj[key] === 'string') {
-			return obj[key];
-		}
-
-		// Array search
+		if (obj[key] && typeof obj[key] === 'string') return obj[key];
 		if (Array.isArray(obj)) {
 			for (const item of obj) {
 				const result = this.findInObject(item, key);
 				if (result) return result;
 			}
-			return null;
-		}
-
-		// Object search
-		if (typeof obj === 'object') {
+		} else if (typeof obj === 'object') {
 			for (const prop in obj) {
-				// Check property name contains key
-				if (prop.includes(key) && typeof obj[prop] === 'string') {
-					return obj[prop];
-				}
-
-				// Recursively check nested objects
-				if (obj[prop] && typeof obj[prop] === 'object') {
-					const result = this.findInObject(obj[prop], key);
-					if (result) return result;
+				if (obj.hasOwnProperty(prop)) {
+					if (prop === key && typeof obj[prop] === 'string') return obj[prop];
+					if (typeof obj[prop] === 'object') {
+						const result = this.findInObject(obj[prop], key);
+						if (result) return result;
+					}
 				}
 			}
 		}
-
 		return null;
 	}
 
 	/**
-	 * Extract hashtags from text
+	 * Extracts hashtags (e.g., #example) from a given text string.
+	 * @param text The text to extract hashtags from.
+	 * @returns An array of hashtags (without the # symbol).
 	 */
 	private extractHashtags(text: string): string[] {
 		if (!text) return [];
@@ -433,7 +299,9 @@ export class InstagramParser {
 	}
 
 	/**
-	 * Extract mentions from text
+	 * Extracts mentions (e.g., @username) from a given text string.
+	 * @param text The text to extract mentions from.
+	 * @returns An array of mentions (without the @ symbol).
 	 */
 	private extractMentions(text: string): string[] {
 		if (!text) return [];
@@ -442,110 +310,57 @@ export class InstagramParser {
 	}
 
 	/**
-	 * Extract the best available image URL from data
+	 * Extracts an image URL from various possible locations within a data object or string.
+	 * It checks common properties like 'image', 'og_data.image', 'display_url', etc.
+	 * @param data The data object or string to search for an image URL.
+	 * @returns The image URL if found, otherwise undefined.
 	 */
 	private extractImageUrl(data: any): string | undefined {
-		if (!data) {
-			console.log(`[Instagram] No data to extract image URL from`);
-			return undefined;
-		}
-
-		// Check direct properties first
-		if (typeof data === 'object') {
-			// Direct image property
-			if (data.image) {
-				console.log(`[Instagram] Found image URL in direct 'image' property`);
-				return data.image;
-			}
-
-			// OG data image
-			if (data.og_data?.image) {
-				console.log(`[Instagram] Found image URL in og_data.image`);
-				return data.og_data.image;
-			}
-
-			// Display URL
-			if (data.display_url) {
-				console.log(`[Instagram] Found image URL in display_url`);
-				return data.display_url;
-			}
-
-			// Media array
-			if (data.media?.[0]?.url) {
-				console.log(`[Instagram] Found image URL in media[0].url`);
-				return data.media[0].url;
-			}
-
-			// Image versions
-			if (data.image_versions2?.candidates?.[0]?.url) {
-				console.log(`[Instagram] Found image URL in image_versions2.candidates[0].url`);
+		if (!data) return undefined;
+		if (typeof data === 'object' && data !== null) {
+			if (data.image && typeof data.image === 'string') return data.image;
+			if (data.og_data?.image && typeof data.og_data.image === 'string') return data.og_data.image;
+			if (data.display_url && typeof data.display_url === 'string') return data.display_url;
+			if (data.media?.[0]?.url && typeof data.media[0].url === 'string') return data.media[0].url;
+			if (data.image_versions2?.candidates?.[0]?.url && typeof data.image_versions2.candidates[0].url === 'string')
 				return data.image_versions2.candidates[0].url;
-			}
-
-			// Nested graphql data
-			if (data.graphql?.shortcode_media?.display_url) {
-				console.log(`[Instagram] Found image URL in graphql.shortcode_media.display_url`);
+			if (data.graphql?.shortcode_media?.display_url && typeof data.graphql.shortcode_media.display_url === 'string')
 				return data.graphql.shortcode_media.display_url;
-			}
 		}
-
-		// For HTML string, try to extract with regex
 		if (typeof data === 'string') {
 			const imageMatch = data.match(/https:\/\/scontent[^"'\s]+/);
-			if (imageMatch) {
-				console.log(`[Instagram] Found image URL using regex in HTML`);
-				return imageMatch[0];
-			}
+			if (imageMatch) return imageMatch[0];
 		}
-
-		console.log(`[Instagram] No image URL found`);
 		return undefined;
 	}
 
 	/**
-	 * Parses the content fetched from an Instagram URL to extract structured event details.
-	 * This method orchestrates fetching and parsing (JSON or HTML).
+	 * Parses an Instagram URL by first fetching its content and then processing it as JSON or HTML.
 	 * @param url The Instagram URL to parse.
-	 * @returns A promise resolving to the extracted EntryDetails object, potentially partial if parsing is incomplete.
+	 * @returns A promise that resolves to the parsed LinkEntry details.
 	 */
 	async parseURL(url: string): Promise<LinkEntry['details']> {
-		console.log(`[Instagram] Parsing URL: ${url}`);
 		const { content, type } = await this.fetchContent(url);
-		console.log(`[Instagram] Content fetched, type: ${type}`);
-		// Don't convert objects to JSON strings and back
 		return type === 'json' ? this.parseJson(content as Record<string, any>) : this.parseHtml(content as string);
 	}
 
 	/**
-	 * Parse JSON data specifically
+	 * Parses JSON data extracted from an Instagram post into LinkEntry details.
+	 * @param data The JSON data object.
+	 * @returns The parsed LinkEntry details.
 	 */
 	private parseJson(data: Record<string, any>): LinkEntry['details'] {
-		console.log(`[Instagram] Parsing JSON data`);
-
-		// Direct field access first for known fields
 		const caption =
 			data.post_caption ||
 			data.direct_accessibility_caption ||
 			this.findInObject(data, 'caption') ||
 			data.edge_media_to_caption?.edges?.[0]?.node?.text ||
 			'';
-
-		console.log(`[Instagram] JSON caption: ${caption ? caption.substring(0, 50) + '...' : 'none'}`);
-
 		const accessibilityCaption = data.direct_accessibility_caption || this.findInObject(data, 'accessibility_caption') || '';
-		console.log(`[Instagram] JSON accessibility caption: ${accessibilityCaption ? accessibilityCaption.substring(0, 50) + '...' : 'none'}`);
-
-		// Extract image from OG data or direct fields
 		let imageUrl: string | undefined;
-		if (data.og_data?.image) {
-			imageUrl = data.og_data.image;
-			console.log(`[Instagram] Found image URL in og_data.image: ${imageUrl}`);
-		} else {
-			imageUrl = this.extractImageUrl(data);
-		}
-
+		if (data.og_data?.image) imageUrl = data.og_data.image;
+		else imageUrl = this.extractImageUrl(data);
 		const username = data.og_data?.site_name || this.findInObject(data, 'username') || data.owner?.username || data.user?.username || '';
-		console.log(`[Instagram] JSON username: ${username || 'none'}`);
 
 		return {
 			title: 'Instagram Post',
@@ -559,43 +374,41 @@ export class InstagramParser {
 	}
 
 	/**
-	 * Parse HTML content specifically
+	 * Parses HTML content from an Instagram post into LinkEntry details.
+	 * This is typically a fallback if structured JSON data is not available.
+	 * @param html The HTML string.
+	 * @returns The parsed LinkEntry details.
 	 */
 	private parseHtml(html: string): LinkEntry['details'] {
-		console.log(`[Instagram] Parsing HTML content`);
-		const extracted = this.extractDataFromHtml(html);
+		const ogData = this.extractOpenGraphData(html);
+		const postCaption = this.extractPostCaption(html);
+		const accessibilityCaption = this.extractAccessibilityCaption(html, null);
 
 		return {
 			title: 'Instagram Post',
-			description: extracted.postCaption || extracted.accessibilityCaption || '',
-			accessibility_caption: extracted.accessibilityCaption || '',
-			image: extracted.ogData?.image,
-			hashtags: this.extractHashtags(extracted.postCaption || ''),
-			mentions: this.extractMentions(extracted.postCaption || ''),
+			description: postCaption || accessibilityCaption || '',
+			accessibility_caption: accessibilityCaption || '',
+			image: ogData?.image,
+			hashtags: this.extractHashtags(postCaption || ''),
+			mentions: this.extractMentions(postCaption || ''),
 		};
 	}
 
 	/**
-	 * Legacy parse method that accepts either raw HTML string or a pre-parsed JSON object.
-	 * Primarily used internally or for cases where content is already fetched.
-	 * @param content The HTML string or JSON object representing the Instagram post content.
-	 * @returns The extracted EntryDetails object.
+	 * Parses either a JSON string/object or an HTML string into LinkEntry details.
+	 * It attempts to parse as JSON first, then falls back to HTML parsing.
+	 * @param content The content to parse, can be a JSON string, a JSON object, or an HTML string.
+	 * @returns The parsed LinkEntry details.
 	 */
 	parse(content: string | Record<string, any>): LinkEntry['details'] {
-		console.log(`[Instagram] Using legacy parse method`);
-		// Try to parse as JSON if string
 		if (typeof content === 'string') {
 			try {
 				const data = JSON.parse(content);
-				console.log(`[Instagram] Successfully parsed content as JSON`);
 				return this.parseJson(data);
 			} catch (e) {
-				console.log(`[Instagram] Content is not JSON, treating as HTML`);
 				return this.parseHtml(content);
 			}
 		}
-
-		// If we somehow got here with an object, convert and parse
 		return this.parseJson(JSON.parse(JSON.stringify(content)));
 	}
 }
