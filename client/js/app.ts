@@ -1,4 +1,4 @@
-import { normalizeEventUrl, isValidUrl, sortEntries, compareUrls } from './utils';
+import { normalizeEventUrl, isValidUrl, sortEntries, compareUrls, handleDirectPasteImage } from './utils';
 import type { LinkEntry, EntryDetails } from '../../common/types'; // Import EntryDetails
 import { API } from './api';
 import { UI } from './ui';
@@ -173,7 +173,7 @@ async function handlePhotoUpload(file: File) {
 	await performOptimisticListUpdate(
 		() => {
 			updateLocalStateAndUI([loadingEntry, ...localEntries]);
-			UI.showStatusMessage(`Compressing ${file.name}...`);
+			UI.showStatusMessage('Compressing photo...');
 			return loadingEntry;
 		},
 		async () => {
@@ -190,13 +190,13 @@ async function handlePhotoUpload(file: File) {
 				}
 
 				// 2. Upload the original file blob directly
-				UI.showStatusMessage(`Uploading ${file.name}...`);
+				UI.showStatusMessage('Uploading photo...');
 				// Pass the original 'file' object (which is a Blob)
 				const uploadResult = await API.uploadPhoto(file, file.name);
 				const r2Key = uploadResult.key;
 
 				// 3. Trigger analysis using the R2 key
-				UI.showStatusMessage(`Analyzing ${file.name}...`);
+				UI.showStatusMessage('Analyzing photo...');
 				return await Promise.race([API.analyzePhotoByKey(r2Key, file.name), timeoutPromise]);
 			} catch (error) {
 				// Clean up blob URL if processing or upload fails
@@ -398,6 +398,7 @@ async function handlePaste() {
 	}
 }
 
+// const USER_STORAGE_KEY = 'happenings_user'; // This is defined below, removing duplicate
 const USER_STORAGE_KEY = 'happenings_user';
 
 type User = { username: string; isAuthenticated: boolean; id?: string };
@@ -948,6 +949,13 @@ document.addEventListener('DOMContentLoaded', () => {
 	const linkInput = document.getElementById('linkInput') as HTMLInputElement | null;
 	if (linkInput) {
 		linkInput.addEventListener('input', handleInputValidation);
+		// Use the utility from utils.ts for paste handling
+		linkInput.addEventListener('paste', async (event: ClipboardEvent) => {
+			await handleDirectPasteImage(event, handlePhotoUpload);
+			// If handleDirectPasteImage returns false (no image handled),
+			// the default text paste will occur, and the 'input' event
+			// will trigger handleInputValidation.
+		});
 		handleInputValidation(); // Initial validation check
 	}
 
