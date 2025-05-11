@@ -1,12 +1,12 @@
 import { KVNamespace } from '@cloudflare/workers-types';
-import { decodeHTML } from 'entities';
 import dayjs from 'dayjs';
 import { InstagramParser } from './parsers/instagram';
 import { ParserRegistry } from './parsers';
 import eventPromptTemplate from './prompts/event.txt?raw';
-import eventPhotoPromptTemplate from './prompts/event_photo.txt?raw'; // New prompt for photos
-import { isValidUrl } from '../../common/utils/url-utils'; // Import the missing function
+import eventPhotoPromptTemplate from './prompts/event_photo.txt?raw';
+import { isValidUrl } from '../../common/utils/url-utils';
 import { processDateInfo, processTimeInfo } from '../utils/datetime-utils';
+import { decodeAllEscapes } from '../utils/string-utils';
 
 /**
  * Service class responsible for fetching content from a URL, using AI to parse
@@ -538,7 +538,7 @@ export class EventParserService {
 	 */
 	private parseResponse(text: string, extractedImage: string | null, sourceUrl: string) {
 		try {
-			const data = JSON.parse(this.decodeAllEscapes(text));
+			const data = JSON.parse(decodeAllEscapes(text));
 			console.log('Parsed AI Data:', data);
 			this.cleanAllTextFields(data);
 
@@ -602,7 +602,7 @@ export class EventParserService {
 
 				// Clean string values
 				if (typeof value === 'string') {
-					obj[key] = this.decodeAllEscapes(value);
+					obj[key] = decodeAllEscapes(value);
 				}
 				// Recursively process objects and arrays
 				else if (typeof value === 'object' && value !== null) {
@@ -613,48 +613,13 @@ export class EventParserService {
 	}
 
 	/**
-	 * Decode all types of escape sequences in text
-	 */
-	private decodeAllEscapes(text: string): string {
-		if (!text) return text;
-
-		try {
-			// Step 1: Handle JavaScript unicode escapes
-			let decoded = text.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => {
-				return String.fromCodePoint(parseInt(hex, 16));
-			});
-
-			// Step 2: Use entities package for comprehensive decoding
-			decoded = decodeHTML(decoded);
-
-			// Step 3: Try URI component decoding for percent-encoded characters
-			try {
-				// Only attempt decodeURIComponent if it contains URI encoded patterns
-				if (/%[0-9A-F]{2}/i.test(decoded)) {
-					decoded = decodeURIComponent(decoded);
-				}
-			} catch (e) {
-				// Ignore decodeURIComponent errors - keep the partially decoded string
-			}
-
-			// Step 4: Final cleanup - normalize whitespace
-			decoded = decoded.replace(/\s+/g, ' ').trim();
-
-			return decoded;
-		} catch (e) {
-			console.error('Error decoding text:', e);
-			return text; // Return original if decoding fails
-		}
-	}
-
-	/**
 	 * Public method specifically for testing the text decoding functionality.
 	 * Applies the same decoding logic used internally.
 	 * @param text The text string to decode.
 	 * @returns The decoded text string.
 	 */
 	testDecodeText(text: string): string {
-		return this.decodeAllEscapes(text);
+		return decodeAllEscapes(text);
 	}
 
 	/**
