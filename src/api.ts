@@ -149,7 +149,6 @@ const generateICS = (entries: LinkEntry[]): string => {
 			let endDateTime: Date | null = null;
 			let isAllDay = true;
 
-			// --- Construct Start Date/Time ---
 			// Define formats for parsing
 			const dateTimeFormat = 'YYYY-MM-DD hh:mm A';
 			const dateFormat = 'YYYY-MM-DD';
@@ -351,10 +350,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const details: EntryDetails | null = await ai.parseEventDetailsFromPhotoUrl(imageUrl, filename, visitorTimezone);
 
 				// 2. Validate details
-				if (!details || !details.title || !details.date) {
-					// Keep validation
+				if (!details) {
 					console.warn('Photo analysis failed or returned insufficient details', { r2Key: key, filename, details });
-					// Delete the failed R2 object
 					await env.IMAGE_BUCKET.delete(key);
 
 					return jsonResponse(createErrorResponse('Failed to analyze photo details sufficiently', null, 422));
@@ -364,6 +361,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				details.url = imageUrl; // Use the direct R2 public URL as the primary link for this photo-based entry
 				details.previewThumbnail = imageUrl; // Use the same URL for the thumbnail
 				details.image = imageUrl; // Explicitly set the image field to the R2 URL for preview button
+
 				// Prioritize AI-detected timezone, fallback to visitor's timezone
 				details.timezone = details.timezone || visitorTimezone;
 
@@ -405,9 +403,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const details: EntryDetails | null = await ai.parseEventDetails(validatedUrl, visitorTimezone);
 
 				// 2. Validate details - Fail if insufficient before creating DB entry
-				if (!details || !details.title || !details.date) {
+				if (!details) {
 					console.warn('Analysis failed or returned insufficient details, no entry created.', { url: validatedUrl, details });
-					// Return a specific error indicating analysis failure
 					return jsonResponse(createErrorResponse('Failed to analyze event details sufficiently', null, 422)); // 422 Unprocessable Entity
 				}
 

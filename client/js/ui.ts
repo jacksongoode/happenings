@@ -91,16 +91,20 @@ const UI = {
 			<div class="flex justify-between items-center p-4 cursor-pointer">
 				<div class="flex items-center gap-4 min-w-0">
 					${
-						url.includes('/images/') // R2 Image
-							? `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`
-							: faviconUrl
-								? `<div class="favicon-container w-6 h-6 shrink-0">
-										<div class="w-full h-full ${placeholderClass} favicon-placeholder"></div>
-										<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon" style="display:none;"
-											 onload="this.style.display=''; const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none';"
-											 onerror="const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none'; this.style.display='none';">
-									 </div>`
-								: `<div class="w-6 h-6 shrink-0 ${placeholderClass}"></div>` // No domain, show placeholder
+						isLoading && entry.tempPreviewUrl // Check for tempPreviewUrl during loading (for photo uploads)
+							? `<div class="favicon-container w-6 h-6 shrink-0">
+									<img src="${entry.tempPreviewUrl}" alt="Uploading..." class="w-full h-full rounded-sm object-contain event-favicon">
+								 </div>`
+							: url.includes('/images/') // R2 Image (already processed)
+								? `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`
+								: faviconUrl // Regular URL with favicon
+									? `<div class="favicon-container w-6 h-6 shrink-0">
+											<div class="w-full h-full ${placeholderClass} favicon-placeholder"></div>
+											<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon" style="display:none;"
+												 onload="this.style.display=''; const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none';"
+												 onerror="const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none'; this.style.display='none';">
+										 </div>`
+									: `<div class="w-6 h-6 shrink-0 ${placeholderClass}"></div>` // No domain or loading URL without temp preview, show placeholder
 					}
 					<div class="min-w-0">
 						<h3 class="text-sm truncate">
@@ -125,7 +129,7 @@ const UI = {
 				</div>
 				<div class="flex items-center gap-2 ml-4">
 					${
-						details.image && !isLoading
+						details.image && !isLoading // Show preview button only if details are loaded and image exists
 							? `
 					<button
 						class="preview-btn icon-button"

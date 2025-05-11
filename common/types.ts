@@ -32,6 +32,7 @@ export type LinkEntry = {
 	id: string; // Add unique identifier
 	url: string; // Normalized URL as the key
 	details: EntryDetails | null; // Details can be null initially or if parsing fails
+	tempPreviewUrl?: string; // For local image preview during upload/analysis
 	// Add metadata like addedAt, updatedAt if needed
 };
 
