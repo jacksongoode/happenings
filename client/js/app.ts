@@ -41,6 +41,11 @@ export const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 
 	localEntries = sortEntries(uniqueEntries);
 	UI.updateList(localEntries);
+
+	// Save entries to localStorage if user is authenticated
+	if (currentUser && currentUser.isAuthenticated) {
+		saveUserEntriesToStorage(localEntries);
+	}
 };
 
 // Export this function so it can be called from ui.ts
@@ -150,10 +155,10 @@ async function handleSubmit(e: Event) {
 
 // New function to handle photo upload and submission
 async function handlePhotoUpload(file: File) {
-	if (!photonInitialized) {
-		UI.showError('Image processing library not ready. Please wait or refresh.');
-		return;
-	}
+	// if (!photonInitialized) {
+	// 	UI.showError('Image processing library not ready. Please wait or refresh.');
+	// 	return;
+	// }
 	if (!file) return UI.showError('No photo selected');
 
 	UI.clearInput(); // Clear link input if a photo is uploaded
@@ -400,6 +405,7 @@ async function handlePaste() {
 
 // const USER_STORAGE_KEY = 'happenings_user'; // This is defined below, removing duplicate
 const USER_STORAGE_KEY = 'happenings_user';
+const USER_ENTRIES_STORAGE_KEY = 'happenings_user_entries';
 
 type User = { username: string; isAuthenticated: boolean; id?: string };
 let currentUser: User = { username: 'anonymous', isAuthenticated: false };
@@ -431,6 +437,34 @@ const saveUserToStorage = (user: User | null): void => {
 	}
 };
 
+const getUserEntriesFromStorage = (): LinkEntry[] => {
+	const entriesData = localStorage.getItem(USER_ENTRIES_STORAGE_KEY);
+	if (!entriesData) {
+		return [];
+	}
+
+	try {
+		const parsed = JSON.parse(entriesData);
+		if (Array.isArray(parsed)) {
+			return parsed as LinkEntry[];
+		}
+		console.warn('User entries from storage was not an array. Clearing malformed data:', parsed);
+	} catch (e) {
+		console.error('Error parsing user entries from storage. Clearing potentially corrupted data:', e);
+	}
+
+	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
+	return [];
+};
+
+const saveUserEntriesToStorage = (entries: LinkEntry[]): void => {
+	try {
+		localStorage.setItem(USER_ENTRIES_STORAGE_KEY, JSON.stringify(entries));
+	} catch (e) {
+		console.error('Error saving user entries to storage:', e);
+	}
+};
+
 const setAuthState = (state: 'authenticated' | 'unauthenticated') => {
 	document.documentElement.classList.remove('authenticated', 'unauthenticated');
 	document.documentElement.classList.add(state);
@@ -438,6 +472,7 @@ const setAuthState = (state: 'authenticated' | 'unauthenticated') => {
 
 async function initializeAppAuth(): Promise<void> {
 	let initialLoadUser: User | null = null;
+	let optimisticallyLoadedEntries = false;
 
 	try {
 		initialLoadUser = getUserFromStorage();
@@ -446,8 +481,21 @@ async function initializeAppAuth(): Promise<void> {
 			currentUser = initialLoadUser;
 			setAuthState('authenticated');
 			updateUserInterface();
+
+			const cachedEntries = getUserEntriesFromStorage();
+			if (cachedEntries.length > 0) {
+				console.log('Optimistic data: Found cached entries for user.');
+				updateLocalStateAndUI(cachedEntries);
+				optimisticallyLoadedEntries = true;
+			}
+
 			initializeData().catch((error) => {
 				console.error('Failed to load initial data during optimistic auth:', error);
+				if (!optimisticallyLoadedEntries) {
+					UI.showError('Failed to load events');
+				} else {
+					UI.showStatusMessage("Couldn't sync with server, showing local data.");
+				}
 			});
 		} else {
 			console.log('Optimistic auth: No user data found.');
@@ -455,6 +503,7 @@ async function initializeAppAuth(): Promise<void> {
 			setAuthState('unauthenticated');
 			updateUserInterface();
 			updateLocalStateAndUI([]);
+			localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
 		}
 	} catch (e) {
 		console.error('Error during optimistic auth setup:', e);
@@ -462,6 +511,7 @@ async function initializeAppAuth(): Promise<void> {
 		setAuthState('unauthenticated');
 		updateUserInterface();
 		updateLocalStateAndUI([]);
+		localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
 	}
 
 	try {
@@ -474,11 +524,13 @@ async function initializeAppAuth(): Promise<void> {
 				saveUserToStorage(currentUser);
 				setAuthState('authenticated');
 				updateUserInterface();
-				if (!initialLoadUser) {
-					initializeData().catch(console.error);
-				}
+				initializeData().catch(console.error);
 			} else {
 				console.log('Auth verified: Server confirmed state for', currentUser.username);
+				// If we had an initial user but didn't find cached entries, try loading data now.
+				if (initialLoadUser && !optimisticallyLoadedEntries) {
+					initializeData().catch(console.error);
+				}
 			}
 		} else {
 			if (currentUser.isAuthenticated) {
@@ -486,13 +538,16 @@ async function initializeAppAuth(): Promise<void> {
 				clearClientSessionState();
 			} else {
 				console.log('Auth verified: Server confirmed unauthenticated state.');
+				localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
+				updateLocalStateAndUI([]);
 			}
 		}
 	} catch (error) {
 		console.error('API auth verification failed:', error);
 		if (initialLoadUser) {
-			console.warn('Maintaining optimistic authenticated state despite API error.');
+			console.warn('Maintaining optimistic authenticated state despite API error for user verification.');
 		} else {
+			// No initial user, and API failed. Ensure clean unauthenticated state.
 			clearClientSessionState();
 		}
 	}
@@ -515,6 +570,7 @@ function clearClientSessionState() {
 	setAuthState('unauthenticated');
 	updateUserInterface();
 	updateLocalStateAndUI([]);
+	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY); // Clear cached entries
 	console.log('Client session state cleared.');
 }
 
@@ -938,7 +994,7 @@ async function showCalendarDialog() {
 document.addEventListener('DOMContentLoaded', () => {
 	ThemeManager.init();
 	UI.initEventDelegation();
-	initializePhoton(); // Initialize Photon on load
+	// initializePhoton();
 
 	initializeAppAuth().catch((error) => {
 		console.error('Critical error during app initialization:', error);

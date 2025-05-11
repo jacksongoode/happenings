@@ -579,8 +579,8 @@ const UI = {
 	 */
 	async refreshList(): Promise<void> {
 		try {
-			const entries: LinkEntry[] = await API.get();
-			this.updateList(entries);
+			const { initializeData } = await import('./app');
+			await initializeData();
 		} catch (error) {
 			console.error('Failed to refresh list:', error);
 			this.showError('Failed to refresh event list');
