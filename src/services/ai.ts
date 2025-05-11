@@ -488,21 +488,16 @@ export class EventParserService {
 	 * Returns image as string | undefined.
 	 */
 	private getFallback(image: string | null = null) {
-		// Determine if the fallback title should indicate URL or Photo failure
-		const isPhoto = image?.startsWith('data:image');
-		const title = isPhoto ? 'Unable to Parse Photo' : 'Unable to Parse Event URL';
-
 		return {
-			title: title,
+			title: 'Unable to parse event',
 			date: 'Date TBD',
 			time: 'No specific time',
-			location: 'Location Unknown',
+			location: 'Location unknown',
 			description: 'No description available',
 			price: 'Price not specified',
 			organizer: 'Organizer not specified',
-			image: image || undefined, // Return undefined instead of null
+			image: image || undefined,
 			accessibility_caption: '',
-			// Ensure fallback includes new fields
 			startDate: undefined,
 			endDate: undefined,
 			startTime: undefined,

@@ -165,23 +165,8 @@ async function handlePhotoUpload(file: File) {
 	const loadingEntry: LinkEntry = {
 		id: tempId,
 		url: `photo://${file.name}`, // Use a pseudo-protocol for photos
-		details: {
-			// Provide minimal details for the loading state
-			title: `Processing ${file.name}...`,
-			image: tempImageUrl, // Use the blob URL for immediate display
-			date: '...',
-			time: '...',
-			location: '...',
-			description: 'Analyzing photo...',
-			price: '...',
-			organizer: '...',
-			accessibility_caption: '',
-			startDate: undefined,
-			endDate: undefined,
-			startTime: undefined,
-			endTime: undefined,
-			sortDateTime: new Date().toISOString(), // Sort new uploads to top initially
-		},
+		details: null, // Set details to null for consistent loading state
+		tempPreviewUrl: tempImageUrl, // Use this for the temporary local preview
 	};
 	const ANALYSIS_TIMEOUT_MS = 20000; // Longer timeout for photo analysis + upload
 
@@ -197,7 +182,6 @@ async function handlePhotoUpload(file: File) {
 			);
 
 			try {
-				// --- Bypassing Photon Compression ---
 				const MAX_FILE_SIZE_MB = 10; // Increase limit slightly for raw uploads, adjust as needed
 
 				// 1. Check original file size
@@ -223,7 +207,9 @@ async function handlePhotoUpload(file: File) {
 		(response, optimisticEntry) => {
 			const finalEntry = response;
 			// Clean up the temporary blob URL after success or failure handled
-			URL.revokeObjectURL(optimisticEntry.details?.image || '');
+			if (optimisticEntry.tempPreviewUrl) {
+				URL.revokeObjectURL(optimisticEntry.tempPreviewUrl);
+			}
 
 			if (finalEntry && finalEntry.id) {
 				// Replace the temporary entry with the final one from the API
@@ -976,7 +962,6 @@ document.addEventListener('DOMContentLoaded', () => {
 		pasteButton.addEventListener('click', handlePaste);
 	}
 
-	// --- Photo Upload Handling ---
 	const uploadPhotoButton = document.getElementById('uploadPhotoButton') as HTMLButtonElement | null;
 	const photoInput = document.getElementById('photoInput') as HTMLInputElement | null;
 
@@ -994,7 +979,6 @@ document.addEventListener('DOMContentLoaded', () => {
 			}
 		});
 	}
-	// --- End Photo Upload Handling ---
 
 	const clearAllBtn = document.getElementById('clearAllBtn') as HTMLButtonElement | null;
 	if (clearAllBtn) {
