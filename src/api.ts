@@ -337,20 +337,17 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				}
 
 				// Construct the URL pointing to our new image serving endpoint
-				const requestUrl = new URL(request.url);
-				// Use the request's origin for local development, otherwise use the configured public URL
-				const baseUrl =
-					requestUrl.hostname === 'localhost' || requestUrl.hostname === '127.0.0.1' ? requestUrl.origin : env.PUBLIC_WORKER_URL;
+				// Always use the PUBLIC_WORKER_URL for images intended for external services like Groq.
+				const baseUrl = env.PUBLIC_WORKER_URL;
 				// Construct the URL pointing to the direct image serving route in src/index.ts
 				const imageUrl = `${baseUrl}/images/${key}`; // Use /images/ NOT /api/images/
 
-				console.log(`[analyze-photo] Base URL determined as: ${baseUrl}`);
+				console.log(`[analyze-photo] Public Base URL for R2 image: ${baseUrl}`);
 				console.log(`[analyze-photo] Constructed Image URL for AI: ${imageUrl}`);
 
 				// 1. Parse details using the R2 URL
 				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
 				const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
-				// We need to modify parseEventDetailsFromPhotoUrl to accept a URL
 				const details: EntryDetails | null = await ai.parseEventDetailsFromPhotoUrl(imageUrl, filename, visitorTimezone);
 
 				// 2. Validate details
@@ -629,7 +626,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			const buffer = await res.arrayBuffer();
 			const ct = res.headers.get('Content-Type') || 'image/x-icon';
 			const u8 = new Uint8Array(buffer);
-			let bin = "";
+			let bin = '';
 			for (let i = 0; i < u8.length; i++) {
 				bin += String.fromCharCode(u8[i]);
 			}
