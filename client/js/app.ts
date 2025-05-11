@@ -52,10 +52,16 @@ export const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 export const initializeData = async () => {
 	try {
 		const entries: LinkEntry[] = await API.get();
-		updateLocalStateAndUI(entries);
+		updateLocalStateAndUI(entries); // UI.updateList will handle .list-visible
 	} catch (error) {
 		console.error('Failed to initialize data:', error);
 		UI.showError('Failed to load initial events');
+		// If an error occurs, UI.updateList([]) might be called by an outer handler,
+		// or we can ensure the list is reset here if it was previously visible.
+		const linkListElement = document.getElementById('linkList');
+		if (linkListElement) {
+			linkListElement.classList.remove('list-visible');
+		}
 	}
 };
 
@@ -488,15 +494,7 @@ async function initializeAppAuth(): Promise<void> {
 				updateLocalStateAndUI(cachedEntries);
 				optimisticallyLoadedEntries = true;
 			}
-
-			initializeData().catch((error) => {
-				console.error('Failed to load initial data during optimistic auth:', error);
-				if (!optimisticallyLoadedEntries) {
-					UI.showError('Failed to load events');
-				} else {
-					UI.showStatusMessage("Couldn't sync with server, showing local data.");
-				}
-			});
+			initializeData().catch(console.error);
 		} else {
 			console.log('Optimistic auth: No user data found.');
 			currentUser = { username: 'anonymous', isAuthenticated: false };
@@ -570,8 +568,13 @@ function clearClientSessionState() {
 	setAuthState('unauthenticated');
 	updateUserInterface();
 	updateLocalStateAndUI([]);
-	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY); // Clear cached entries
+	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
 	console.log('Client session state cleared.');
+
+	const linkListElement = document.getElementById('linkList');
+	if (linkListElement) {
+		linkListElement.classList.remove('list-visible');
+	}
 }
 
 function setupAuthDialog() {
@@ -850,8 +853,9 @@ function setupUserDialog() {
 	const accountUsername = document.getElementById('accountUsername') as HTMLElement | null;
 	const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement | null;
 	const deleteAccountBtn = document.getElementById('deleteAccountBtn') as HTMLButtonElement | null;
+	const clearAllEventsBtn = document.getElementById('clearAllEventsBtn') as HTMLButtonElement | null;
 
-	if (!userDialog || !accountUsername || !logoutBtn || !deleteAccountBtn) return;
+	if (!userDialog || !accountUsername || !logoutBtn || !deleteAccountBtn || !clearAllEventsBtn) return;
 
 	userDialog.addEventListener('click', (e: MouseEvent) => {
 		if (e.target === userDialog) userDialog.close();
@@ -867,6 +871,13 @@ function setupUserDialog() {
 		handleLogout();
 	});
 
+	clearAllEventsBtn.addEventListener('click', () => {
+		// Confirmation is handled within handleClearAll
+		handleClearAll();
+		// Optionally close the dialog, or let handleClearAll manage UI updates
+		userDialog.close();
+	});
+
 	deleteAccountBtn.addEventListener('click', () => {
 		if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
 			handleDeleteAccount();
@@ -878,10 +889,14 @@ function setupUserDialog() {
 function showUserDialog() {
 	const userDialog = document.getElementById('userDialog') as HTMLDialogElement | null;
 	const accountUsername = document.getElementById('accountUsername') as HTMLElement | null;
+	const clearAllEventsBtn = document.getElementById('clearAllEventsBtn') as HTMLButtonElement | null;
 
-	if (!userDialog || !accountUsername) return;
+	if (!userDialog || !accountUsername || !clearAllEventsBtn) return;
 
 	accountUsername.textContent = currentUser.username;
+
+	// Enable/disable "Clear All Events" button based on localEntries
+	clearAllEventsBtn.disabled = localEntries.length === 0;
 
 	const isDarkMode = document.documentElement.classList.contains('dark');
 	userDialog.classList.toggle('dark', isDarkMode);
@@ -1042,11 +1057,6 @@ document.addEventListener('DOMContentLoaded', () => {
 				photoInput.value = '';
 			}
 		});
-	}
-
-	const clearAllBtn = document.getElementById('clearAllBtn') as HTMLButtonElement | null;
-	if (clearAllBtn) {
-		clearAllBtn.addEventListener('click', handleClearAll);
 	}
 
 	setupAuthDialog();
