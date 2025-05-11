@@ -253,6 +253,8 @@ const UI = {
 	 */
 	updateList(entries: LinkEntry[]): void {
 		this._currentEntries = entries;
+		const list = document.getElementById('linkList');
+		if (!list) return;
 
 		// Store expanded states before updating
 		const expandedUrls = new Set<string>();
@@ -296,8 +298,6 @@ const UI = {
 			return dateA.getTime() - dateB.getTime();
 		});
 
-		const list = document.getElementById('linkList');
-		if (!list) return;
 		list.innerHTML = ''; // Clear the list
 
 		// Separate past and future events
@@ -375,11 +375,15 @@ const UI = {
 			}
 		}
 
-		// Update clear all button visibility
-		const clearAllBtn = document.getElementById('clearAllBtn');
-		if (clearAllBtn) {
-			clearAllBtn.style.display = entries.length ? 'block' : 'none';
-		}
+		// Handle visibility with .list-visible class
+		// Ensure this runs after the DOM has been updated with the new list items
+		requestAnimationFrame(() => {
+			if (entries.length > 0) {
+				list.classList.add('list-visible');
+			} else {
+				list.classList.remove('list-visible');
+			}
+		});
 	},
 
 	/**
