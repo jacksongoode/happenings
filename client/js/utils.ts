@@ -60,3 +60,26 @@ export const withRetries = async <T>(fn: () => Promise<T>, retries = 3, delay = 
 	}
 	return undefined;
 };
+
+/**
+ * Handles a paste event on an input field to check for image data.
+ * If an image is found, it calls the provided callback with the image File.
+ * @param event The ClipboardEvent.
+ * @param photoHandlerCallback A function to call if an image file is found.
+ * @returns True if an image was handled, false otherwise (allowing default paste).
+ */
+export async function handleDirectPasteImage(event: ClipboardEvent, photoHandlerCallback: (file: File) => Promise<void>): Promise<boolean> {
+	if (event.clipboardData && event.clipboardData.items) {
+		for (const item of event.clipboardData.items) {
+			if (item.kind === 'file' && item.type.startsWith('image/')) {
+				const file = item.getAsFile();
+				if (file) {
+					event.preventDefault(); // Prevent default text paste
+					await photoHandlerCallback(file);
+					return true; // Image handled
+				}
+			}
+		}
+	}
+	return false; // No image handled, allow default paste
+}

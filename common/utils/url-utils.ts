@@ -71,5 +71,36 @@ export const getDomain = (url: string): string =>
 /**
  * Check if URL is an Instagram URL
  */
-export const isInstagramUrl = (url: string): boolean =>
-	safeUrlOperation(() => getDomain(url) === 'instagram.com', false); 
+export const isInstagramUrl = (url: string): boolean => safeUrlOperation(() => getDomain(url) === 'instagram.com', false);
+
+/**
+ * Helper to check if a URL is a direct image URL by its path extension.
+ * @param url The URL string to check.
+ * @returns True if the URL path ends with a common image extension, false otherwise.
+ */
+export const isDirectImageUrl = (url: string): boolean => {
+	try {
+		const path = new URL(url).pathname.toLowerCase();
+		return /\.(jpg|jpeg|png|gif|webp|svg)$/.test(path);
+	} catch (e) {
+		return false; // Invalid URL
+	}
+};
+
+/**
+ * Converts a MIME type string to a common file extension.
+ * @param mimeType The MIME type string (e.g., "image/jpeg").
+ * @returns The corresponding file extension (e.g., "jpg") or "bin" if not recognized or null.
+ */
+export const getMimeTypeExtension = (mimeType: string | null): string => {
+	if (!mimeType) return 'bin';
+	const parts = mimeType.split('/');
+	if (parts.length === 2 && parts[0] === 'image') {
+		const subType = parts[1].toLowerCase();
+		if (subType === 'jpeg') return 'jpg';
+		if (['png', 'gif', 'webp', 'svg+xml'].includes(subType)) {
+			return subType.replace('+xml', '');
+		}
+	}
+	return 'bin';
+};

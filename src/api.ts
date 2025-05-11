@@ -1,7 +1,7 @@
 import { Router } from './router';
 import { KVLinkService } from './services/links';
 import { EventParserService } from './services/ai';
-import { isValidUrl } from '../common/utils/url-utils';
+import { isValidUrl, isDirectImageUrl, getMimeTypeExtension } from '../common/utils/url-utils';
 import type { LinkEntry, EntryDetails, User as CommonUser } from '../common/types';
 import { createSessionValue, isValidEmojiPassword, isValidUsername, type User as ServerUser } from './utils/auth-utils';
 import { v4 as uuidv4 } from 'uuid';
@@ -236,7 +236,8 @@ export interface Env {
  * @returns An instance of the configured Router.
  */
 export function createApiRouter(env: Env, user: ServerUser): Router {
-	const links = new KVLinkService(env.HAPPENINGS, user);
+	const linksService = new KVLinkService(env.HAPPENINGS, user);
+	const eventParserServiceInstance = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
 	const router = new Router();
 	const globalLinks = new KVLinkService(env.HAPPENINGS, { id: 'anonymous', username: 'anonymous', isAuthenticated: false });
 
@@ -255,6 +256,92 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	const jsonResponse = <T>(response: ApiResponse<T>, createdStatus?: number) =>
 		createResponse(JSON.stringify(response), createdStatus ?? ('status' in response ? response.status : 200));
 
+	type SourceInput =
+		| { type: 'url'; url: string }
+		| { type: 'r2Photo'; r2Key: string }
+		| { type: 'directPhotoUrl'; photoUrl: string; filename?: string };
+
+	async function _processSourceAndCreateEntry(
+		request: Request,
+		eventParser: EventParserService,
+		links: KVLinkService,
+		currentEnv: Env,
+		sourceInput: SourceInput,
+	): Promise<LinkEntry> {
+		const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
+		let details: EntryDetails | null = null;
+		let entryPrimaryUrl: string;
+		let isPhotoSource = false; // True if the source is r2Photo or directPhotoUrl
+
+		switch (sourceInput.type) {
+			case 'r2Photo':
+				entryPrimaryUrl = `${currentEnv.PUBLIC_WORKER_URL}/images/${sourceInput.r2Key}`;
+				const r2Filename = sourceInput.r2Key.substring(sourceInput.r2Key.lastIndexOf('/') + 1);
+				details = await eventParser.parseEventDetailsFromPhotoUrl(entryPrimaryUrl, r2Filename, visitorTimezone);
+
+				if (!details) {
+					console.warn('R2 Photo analysis failed', { r2Key: sourceInput.r2Key, url: entryPrimaryUrl });
+					await currentEnv.IMAGE_BUCKET.delete(sourceInput.r2Key);
+					throw new ValidationError('Failed to analyze R2 photo details sufficiently', 422);
+				}
+
+				isPhotoSource = true;
+				break;
+
+			case 'directPhotoUrl': // This case is hit if original input was a direct image URL, or a general URL that was identified as a direct image.
+				entryPrimaryUrl = sourceInput.photoUrl;
+				// sourceInput.filename might be undefined if this was a general URL identified as an image by the caller.
+				const directPhotoFilename = sourceInput.filename || entryPrimaryUrl.substring(entryPrimaryUrl.lastIndexOf('/') + 1);
+				details = await eventParser.parseEventDetailsFromPhotoUrl(entryPrimaryUrl, directPhotoFilename, visitorTimezone);
+
+				if (!details) {
+					console.warn('Direct photo URL analysis failed', { url: entryPrimaryUrl, filenameProvided: !!sourceInput.filename });
+					throw new ValidationError('Failed to analyze direct photo URL details sufficiently', 422);
+				}
+
+				isPhotoSource = true;
+				break;
+
+			case 'url': // This case is hit only if the original input was a URL AND it was NOT a direct image URL (due to pre-filtering by the caller).
+				entryPrimaryUrl = sourceInput.url;
+				details = await eventParser.parseEventDetails(entryPrimaryUrl, visitorTimezone);
+
+				if (!details) {
+					console.warn('URL analysis failed', { url: entryPrimaryUrl });
+					throw new ValidationError('Failed to analyze URL details sufficiently', 422);
+				}
+
+				break;
+
+			default:
+				const unhandledSource: never = sourceInput; // Ensures all cases are handled at compile time
+				console.error('Unhandled sourceInput type:', unhandledSource);
+				throw new Error('Invalid source input type for analysis.');
+		}
+
+		if (!details) {
+			// This fallback should ideally not be reached if all cases above throw on parsing failure.
+			console.error('Critical: Details object is null after source processing without throwing an error.', {
+				sourceInput,
+				entryPrimaryUrl,
+			});
+			throw new ValidationError('Analysis resulted in no details due to an unexpected internal state.', 500);
+		}
+
+		// If the source was a photo type, set specific detail fields.
+		if (isPhotoSource) {
+			details.url = entryPrimaryUrl; // For photos, the event's canonical URL is the photo itself.
+			details.previewThumbnail = entryPrimaryUrl;
+			details.image = entryPrimaryUrl;
+		}
+		// For general webpages, details.url (from parsing) should be the page's URL,
+		// and preview/image might be different (e.g., from meta tags).
+
+		details.timezone = details.timezone || visitorTimezone;
+		const newEntry = await links.addLink(entryPrimaryUrl, details);
+		return newEntry;
+	}
+
 	router.add('OPTIONS', '/api/*', async () => new Response(null, { headers: corsHeaders }), false);
 
 	router.add(
@@ -262,7 +349,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		'/api/happenings',
 		async () => {
 			try {
-				const entries: LinkEntry[] = await links.getLinks();
+				const entries: LinkEntry[] = await linksService.getLinks();
 				return jsonResponse(createSuccessResponse(entries));
 			} catch (error) {
 				return jsonResponse(createErrorResponse('Failed to fetch events', error));
@@ -276,46 +363,37 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		'POST',
 		'/api/happenings/upload-image',
 		async (request, env) => {
-			const startTime = Date.now();
-			console.log(`[upload-image] Received request: ${request.method} ${request.url}`);
-			console.log(
-				`[upload-image] Headers: Content-Type='${request.headers.get('Content-Type')}', X-Filename='${request.headers.get('X-Filename')}', Content-Length='${request.headers.get('Content-Length')}'`,
-			);
-
 			try {
-				const filenameHeader = request.headers.get('X-Filename');
-				const filename = filenameHeader ? decodeURIComponent(filenameHeader) : `upload-${uuidv4()}`;
-				const contentType = request.headers.get('Content-Type') || 'application/octet-stream'; // Use octet-stream as a fallback
-
 				if (!request.body) {
-					console.error('[upload-image] Error: Request body is missing.');
 					return jsonResponse(createErrorResponse('Missing image data in request body', null, 400));
 				}
-				console.log('[upload-image] Request body is present.');
 
-				// Generate a unique key for R2
-				const nameParts = filename.split('.');
-				const fileExtension = nameParts.length > 1 ? nameParts.pop()?.toLowerCase() : 'bin'; // Default to 'bin' if no extension
-				const objectKey = `uploads/${uuidv4()}.${fileExtension}`;
+				const contentType = request.headers.get('Content-Type');
+				const fileExtension = getMimeTypeExtension(contentType);
 
-				console.log(`[upload-image] Attempting R2 put: key='${objectKey}', contentType='${contentType}', filename='${filename}'`);
+				// It's crucial to clone the request to read its body multiple times if needed,
+				// or ensure it's read once into a buffer. Here, we read it into an ArrayBuffer.
+				const imageBuffer = await request.arrayBuffer();
 
-				// Upload to R2
-				const r2Object = await env.IMAGE_BUCKET.put(objectKey, request.body, {
-					httpMetadata: { contentType },
-					customMetadata: { filename }, // Store original filename
+				// Calculate MD5 hash of the image data
+				const hashBuffer = await crypto.subtle.digest('MD5', imageBuffer);
+				const hashArray = Array.from(new Uint8Array(hashBuffer));
+				const fullHashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+				const shortHashHex = fullHashHex.substring(0, 16); // Use the first 16 characters of the hash
+
+				const hashBasedFilename = `${shortHashHex}.${fileExtension}`;
+				const objectKey = `uploads/${hashBasedFilename}`; // This is the full path for R2
+
+				// Upload to R2 using the ArrayBuffer
+				await env.IMAGE_BUCKET.put(objectKey, imageBuffer, {
+					httpMetadata: { contentType: contentType || 'application/octet-stream' },
+					customMetadata: { filename: hashBasedFilename }, // Store the hash-based filename (e.g., "hash.jpg")
 				});
 
-				const duration = Date.now() - startTime;
-				console.log(
-					`[upload-image] Successfully uploaded to R2: key='${objectKey}', ETag='${r2Object?.httpEtag}', Size='${r2Object?.size}'. Took ${duration}ms.`,
-				);
-
-				// Return the key to the client
+				// Return the full R2 objectKey (e.g., "uploads/hash.jpg") to the client
 				return jsonResponse(createSuccessResponse({ key: objectKey }), 201);
 			} catch (error: unknown) {
-				const duration = Date.now() - startTime;
-				console.error(`[upload-image] Failed after ${duration}ms. Error:`, error instanceof Error ? error.stack : error);
+				console.error(`[upload-image] Failed. Error:`, error instanceof Error ? error.stack : error);
 				return jsonResponse(createErrorResponse('Failed to upload image', error));
 			}
 		},
@@ -335,47 +413,21 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('Missing R2 object key', null, 400));
 				}
 
-				// Construct the URL pointing to our new image serving endpoint
-				// Always use the PUBLIC_WORKER_URL for images intended for external services like Groq.
-				const baseUrl = env.PUBLIC_WORKER_URL;
-				// Construct the URL pointing to the direct image serving route in src/index.ts
-				const imageUrl = `${baseUrl}/images/${key}`; // Use /images/ NOT /api/images/
-
-				console.log(`[analyze-photo] Public Base URL for R2 image: ${baseUrl}`);
-				console.log(`[analyze-photo] Constructed Image URL for AI: ${imageUrl}`);
-
-				// 1. Parse details using the R2 URL
-				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
-				const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
-				const details: EntryDetails | null = await ai.parseEventDetailsFromPhotoUrl(imageUrl, filename, visitorTimezone);
-
-				// 2. Validate details
-				if (!details) {
-					console.warn('Photo analysis failed or returned insufficient details', { r2Key: key, filename, details });
-					await env.IMAGE_BUCKET.delete(key);
-
-					return jsonResponse(createErrorResponse('Failed to analyze photo details sufficiently', null, 422));
-				}
-
-				// 3. Ensure the public image URL is used for the event's main URL, preview, and image fields
-				details.url = imageUrl; // Use the direct R2 public URL as the primary link for this photo-based entry
-				details.previewThumbnail = imageUrl; // Use the same URL for the thumbnail
-				details.image = imageUrl; // Explicitly set the image field to the R2 URL for preview button
-
-				// Prioritize AI-detected timezone, fallback to visitor's timezone
-				details.timezone = details.timezone || visitorTimezone;
-
-				// 4. Add link using the image URL and parsed/updated details
-				const newEntry = await links.addLink(imageUrl, details); // Use imageUrl as the key
-
-				return jsonResponse(createSuccessResponse(newEntry), 201); // Return 201 Created
+				const newEntry = await _processSourceAndCreateEntry(request, eventParserServiceInstance, linksService, env, {
+					type: 'r2Photo',
+					r2Key: key,
+					// r2Filename is derived from r2Key inside _processSourceAndCreateEntry
+				});
+				return jsonResponse(createSuccessResponse(newEntry), 201);
 			} catch (error) {
 				const errorMessage = error instanceof Error ? error.message : String(error);
-				// Handle potential duplicate error from addLink or other errors
+				if (error instanceof ValidationError) {
+					return jsonResponse(createErrorResponse(errorMessage, error, error.status));
+				}
 				if (errorMessage === 'Link already exists') {
 					return jsonResponse(createErrorResponse('This photo appears to be a duplicate', error, 409));
 				}
-				return jsonResponse(createErrorResponse('Photo analysis or event creation failed', error));
+				return jsonResponse(createErrorResponse('R2 Photo analysis or event creation failed', error));
 			}
 		},
 		true,
@@ -397,32 +449,22 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			}
 
 			try {
-				// 1. Parse details first
-				const ai = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
-				const visitorTimezone = request.headers.get('X-Client-Timezone') || undefined;
-				const details: EntryDetails | null = await ai.parseEventDetails(validatedUrl, visitorTimezone);
-
-				// 2. Validate details - Fail if insufficient before creating DB entry
-				if (!details) {
-					console.warn('Analysis failed or returned insufficient details, no entry created.', { url: validatedUrl, details });
-					return jsonResponse(createErrorResponse('Failed to analyze event details sufficiently', null, 422)); // 422 Unprocessable Entity
+				let sourceInput: SourceInput;
+				if (isDirectImageUrl(validatedUrl)) {
+					sourceInput = { type: 'directPhotoUrl', photoUrl: validatedUrl };
+				} else {
+					sourceInput = { type: 'url', url: validatedUrl };
 				}
-
-				// 3. Prioritize AI-detected timezone, fallback to visitor's timezone
-				details.timezone = details.timezone || visitorTimezone;
-
-				// 4. Add link with details only if analysis succeeded
-				// It should handle duplicate checks internally based on URL.
-				const newEntry = await links.addLink(validatedUrl, details);
-
-				return jsonResponse(createSuccessResponse(newEntry), 201); // Return 201 Created with the new entry
+				const newEntry = await _processSourceAndCreateEntry(request, eventParserServiceInstance, linksService, env, sourceInput);
+				return jsonResponse(createSuccessResponse(newEntry), 201);
 			} catch (error) {
-				// Handle potential duplicate error from addLink or other errors
 				const errorMessage = error instanceof Error ? error.message : String(error);
-				if (errorMessage === 'Link already exists') {
-					return jsonResponse(createErrorResponse(errorMessage, error, 409)); // 409 Conflict
+				if (error instanceof ValidationError) {
+					return jsonResponse(createErrorResponse(errorMessage, error, error.status));
 				}
-				// Handle other potential errors during analysis or DB write
+				if (errorMessage === 'Link already exists') {
+					return jsonResponse(createErrorResponse('This content appears to be a duplicate or already exists.', error, 409));
+				}
 				return jsonResponse(createErrorResponse('Analysis or event creation failed', error));
 			}
 		},
@@ -443,7 +485,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				}
 
 				// Use the new batch delete method
-				await links.deleteLinks(ids);
+				await linksService.deleteLinks(ids);
 				return createResponse(null, 204, undefined); // Return 204 No Content
 			} catch (error) {
 				return jsonResponse(createErrorResponse('Failed to delete happenings', error));
@@ -457,7 +499,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		'/api/happenings/clear',
 		async () => {
 			try {
-				await links.clearAll();
+				await linksService.clearAll();
 				return createResponse(null, 204, undefined); // Return 204 No Content
 			} catch (error) {
 				return jsonResponse(createErrorResponse('Failed to clear events', error));
@@ -504,7 +546,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					return jsonResponse(createErrorResponse('Missing updates payload', null, 400));
 				}
 
-				const updatedEntry = await links.updateLinkDetails(id, body.updates);
+				const updatedEntry = await linksService.updateLinkDetails(id, body.updates);
 				return jsonResponse(createSuccessResponse(updatedEntry));
 			} catch (error) {
 				const errorMessage = error instanceof Error ? error.message : String(error);
