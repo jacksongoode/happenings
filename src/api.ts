@@ -253,8 +253,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		});
 
 	/** Helper to create a JSON response using the standardized ApiResponse format. */
-	const jsonResponse = <T>(response: ApiResponse<T>, createdStatus?: number) =>
-		createResponse(JSON.stringify(response), createdStatus ?? ('status' in response ? response.status : 200));
+	const jsonResponse = <T>(response: ApiResponse<T>, createdStatus?: number, extraHeaders = {}) =>
+		createResponse(JSON.stringify(response), createdStatus ?? ('status' in response ? response.status : 200), 'application/json', extraHeaders);
 
 	type SourceInput =
 		| { type: 'url'; url: string }
@@ -348,11 +348,17 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		'GET',
 		'/api/happenings',
 		async () => {
+			const cacheHeaders = {
+				'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+				'Pragma': 'no-cache',
+				'Expires': '0',
+				'Surrogate-Control': 'no-store',
+			};
 			try {
 				const entries: LinkEntry[] = await linksService.getLinks();
-				return jsonResponse(createSuccessResponse(entries));
+				return jsonResponse(createSuccessResponse(entries), 200, cacheHeaders);
 			} catch (error) {
-				return jsonResponse(createErrorResponse('Failed to fetch events', error));
+				return jsonResponse(createErrorResponse('Failed to fetch events', error), 500, cacheHeaders);
 			}
 		},
 		true,
