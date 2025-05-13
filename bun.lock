@@ -4,7 +4,7 @@
     "": {
       "name": "happenings",
       "dependencies": {
-        "@cf-wasm/photon": "^0.1.29",
+        "@cf-wasm/photon": "^0.1.30",
         "@cloudflare/ai": "^1.2.2",
         "@cloudflare/ai-utils": "^1.0.1",
         "@types/jest": "^29.5.14",
@@ -25,14 +25,14 @@
         "@typescript-eslint/eslint-plugin": "^8.31.1",
         "@typescript-eslint/parser": "^8.31.1",
         "chokidar-cli": "^3.0.0",
-        "eslint": "^9.25.1",
+        "eslint": "^9.26.0",
         "eslint-config-prettier": "^10.1.2",
         "prettier": "^3.5.3",
         "tailwindcss": "^4.1.5",
         "turbo": "^2.5.2",
         "typescript": "^5.8.3",
         "vitest": "~2.1.9",
-        "wrangler": "^4.14.0",
+        "wrangler": "^4.14.1",
       },
     },
   },
@@ -350,6 +350,8 @@
     "@sinonjs/commons": ["@sinonjs/commons@3.0.1", "", { "dependencies": { "type-detect": "4.0.8" } }, "sha512-K3mCHKQ9sVh8o1C9cxkwxaOmXoAMlDxC1mYyHrjqOWEcBjYr76t96zL2zlj5dUGZ3HSw240X1qgH3Mjf1yJWpQ=="],
 
     "@sinonjs/fake-timers": ["@sinonjs/fake-timers@10.3.0", "", { "dependencies": { "@sinonjs/commons": "^3.0.0" } }, "sha512-V4BG07kuYSUkTCSBHG8G8TNhM+F19jXFWnQtzj+we8DrkpSBCee9Z3Ms8yiGer/dlmhe35/Xdgyo3/0rQKg7YA=="],
+
+    "@touch4it/ical-timezones": ["@touch4it/ical-timezones@1.9.0", "", {}, "sha512-UAiZMrFlgMdOIaJDPsKu5S7OecyMLr3GGALJTYkRgHmsHAA/8Ixm1qD09ELP2X7U1lqgrctEgvKj9GzMbczC+g=="],
 
     "@types/babel__core": ["@types/babel__core@7.20.5", "", { "dependencies": { "@babel/parser": "^7.20.7", "@babel/types": "^7.20.7", "@types/babel__generator": "*", "@types/babel__template": "*", "@types/babel__traverse": "*" } }, "sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA=="],
 
