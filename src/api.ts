@@ -5,7 +5,7 @@ import { isValidUrl, isDirectImageUrl, getMimeTypeExtension } from '../common/ut
 import type { LinkEntry, EntryDetails, User as CommonUser } from '../common/types';
 import { createSessionValue, isValidEmojiPassword, isValidUsername, type User as ServerUser } from './utils/auth-utils';
 import { v4 as uuidv4 } from 'uuid';
-import ical from 'ical-generator';
+import ical, { ICalCalendarMethod } from 'ical-generator';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import utc from 'dayjs/plugin/utc';
@@ -134,7 +134,9 @@ const generateICS = (entries: LinkEntry[]): string => {
 	const calendar = ical({
 		name: 'Happenings',
 		prodId: '-//happenings.now//Happenings//EN',
+		method: ICalCalendarMethod.PUBLISH,
 	});
+	calendar.scale('GREGORIAN');
 
 	entries
 		// Ensure details and startDate are present for calendar entry
@@ -145,8 +147,8 @@ const generateICS = (entries: LinkEntry[]): string => {
 			// Retrieve timezone, default to UTC if missing
 			const eventTimezone = entry.details.timezone || 'UTC';
 			const { startDate, startTime, endDate, endTime } = entry.details;
-			let startDateTime: Date | null = null;
-			let endDateTime: Date | null = null;
+			// let startDateTime: Date | null = null; // No longer used
+			// let endDateTime: Date | null = null; // No longer used
 			let isAllDay = true;
 
 			// Define formats for parsing
@@ -157,46 +159,34 @@ const generateICS = (entries: LinkEntry[]): string => {
 			const startFormat = startTime ? dateTimeFormat : dateFormat;
 
 			// Parse using the specific event timezone
-			const parsedStart = dayjs.tz(startStringToParse, startFormat, eventTimezone);
+			const parsedStartDayjs = dayjs.tz(startStringToParse, startFormat, eventTimezone);
 
-			if (parsedStart.isValid()) {
-				startDateTime = parsedStart.toDate(); // Convert timezone-aware Dayjs object to standard Date (UTC)
-				isAllDay = !startTime;
-			} else {
+			if (!parsedStartDayjs.isValid()) {
 				console.warn(`[generateICS] Failed to parse start date/time for ${entry.url}: Date='${startDate}', Time='${startTime}'`);
 				return;
 			}
+			isAllDay = !startTime; // Determine if all-day before further processing
 
-			const parsedStartTime = startDateTime ? dayjs(startDateTime).tz(eventTimezone) : null;
-			let potentialParsedEnd: dayjs.Dayjs | null = null;
-
-			if (parsedStartTime && (endDate || endTime)) {
-				const finalEndDateStr = endDate || startDate;
-				const finalEndTimeStr = isAllDay ? null : endTime || startTime;
+			let parsedEndDayjs: dayjs.Dayjs | null = null;
+			if (endDate || endTime) {
+				const finalEndDateStr = endDate || startDate; // Use startDate if endDate is missing
+				const finalEndTimeStr = isAllDay ? null : endTime || startTime; // Use startTime if endTime is missing for non-all-day
 				const formatToUse = isAllDay ? dateFormat : dateTimeFormat;
 				const stringToParse = finalEndTimeStr ? `${finalEndDateStr} ${finalEndTimeStr}` : finalEndDateStr;
 
 				const parsedEndAttempt = dayjs.tz(stringToParse, formatToUse, eventTimezone);
-
-				if (parsedEndAttempt.isValid()) {
-					potentialParsedEnd = isAllDay ? parsedEndAttempt.add(1, 'day') : parsedEndAttempt;
+				if (parsedEndAttempt.isValid() && parsedEndAttempt.isAfter(parsedStartDayjs)) {
+					parsedEndDayjs = isAllDay ? parsedEndAttempt.add(1, 'day') : parsedEndAttempt;
+				} else if (parsedEndAttempt.isValid()) {
+					console.warn(
+						`[generateICS] Calculated end time (${parsedEndAttempt.toISOString()}) is not after start time (${parsedStartDayjs.toISOString()}) for ${entry.url}. EndDateTime omitted.`,
+					);
 				} else {
 					console.warn(
 						`[generateICS] Failed to parse end date/time string: "${stringToParse}" with format "${formatToUse}" for ${entry.url}.`,
 					);
 				}
 			}
-
-			// Validate and assign final endDateTime
-			if (potentialParsedEnd && parsedStartTime && potentialParsedEnd.isAfter(parsedStartTime)) {
-				endDateTime = potentialParsedEnd.toDate();
-			} else if (potentialParsedEnd) {
-				// Log if parsing succeeded but validation failed
-				console.warn(
-					`[generateICS] Calculated end time (${potentialParsedEnd.toISOString()}) is not after start time (${parsedStartTime?.toISOString()}) for ${entry.url}. EndDateTime omitted.`,
-				);
-			}
-			// If potentialParsedEnd is null or validation fails, endDateTime remains null
 
 			// Build description
 			const descriptionLines: string[] = [];
@@ -205,16 +195,26 @@ const generateICS = (entries: LinkEntry[]): string => {
 			if (entry.details.organizer) descriptionLines.push(`Organizer: ${entry.details.organizer}`);
 			descriptionLines.push(`Link: ${entry.url}`);
 
-			calendar.createEvent({
+			const eventData: any = {
 				id: `happening-${entry.id}`,
-				start: startDateTime,
-				end: endDateTime,
-				allDay: isAllDay,
+				start: parsedStartDayjs, // Pass Dayjs object
 				summary: entry.details.title,
 				description: descriptionLines.join(' - '),
 				location: entry.details.location || undefined,
 				url: entry.url,
-			});
+				allDay: isAllDay,
+			};
+
+			if (parsedEndDayjs) {
+				eventData.end = parsedEndDayjs; // Pass Dayjs object if valid
+			}
+
+			const calEvent = calendar.createEvent(eventData);
+
+			// Set timezone on the event if available
+			if (entry.details.timezone) {
+				calEvent.timezone(entry.details.timezone);
+			}
 		});
 
 	return calendar.toString();
@@ -254,7 +254,12 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 	/** Helper to create a JSON response using the standardized ApiResponse format. */
 	const jsonResponse = <T>(response: ApiResponse<T>, createdStatus?: number, extraHeaders = {}) =>
-		createResponse(JSON.stringify(response), createdStatus ?? ('status' in response ? response.status : 200), 'application/json', extraHeaders);
+		createResponse(
+			JSON.stringify(response),
+			createdStatus ?? ('status' in response ? response.status : 200),
+			'application/json',
+			extraHeaders,
+		);
 
 	type SourceInput =
 		| { type: 'url'; url: string }
@@ -350,8 +355,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		async () => {
 			const cacheHeaders = {
 				'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-				'Pragma': 'no-cache',
-				'Expires': '0',
+				Pragma: 'no-cache',
+				Expires: '0',
 				'Surrogate-Control': 'no-store',
 			};
 			try {
@@ -685,7 +690,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	router.add(
 		'GET',
 		'/api/calendar/:token.ics',
-		async (request) => {
+		async (request, env, _user, _params) => {
 			const url = new URL(request.url);
 			const match = url.pathname.match(/^\/api\/calendar\/(.+)\.ics$/);
 			const token = match ? match[1] : null;
@@ -707,14 +712,20 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const entries = await userLinks.getLinks();
 
 				const icsContent = generateICS(entries);
-				return createResponse(icsContent, 200, 'text/calendar', {
+				// Explicitly set charset for text/calendar
+				return createResponse(icsContent, 200, 'text/calendar; charset=utf-8', {
 					'Cache-Control': 'no-cache, no-store, must-revalidate',
 					Pragma: 'no-cache',
 					Expires: '0',
 				});
 			} catch (error) {
 				console.error(`[ICS Generation Error] Token: ${token}`, error);
-				return createResponse('Failed to generate calendar file.', 500, 'text/plain');
+				// Ensure any error during ICS generation returns a plain text response
+				const errorMessage = error instanceof Error ? error.message : 'Unknown error during ICS generation';
+				console.error(
+					`[ICS Generation Error Details] Token: ${token}, Error: ${errorMessage}, Stack: ${error instanceof Error ? error.stack : 'N/A'}`,
+				);
+				return createResponse(`Failed to generate calendar file: ${errorMessage}`, 500, 'text/plain; charset=utf-8');
 			}
 		},
 		false,
