@@ -147,8 +147,6 @@ const generateICS = (entries: LinkEntry[]): string => {
 			// Retrieve timezone, default to UTC if missing
 			const eventTimezone = entry.details.timezone || 'UTC';
 			const { startDate, startTime, endDate, endTime } = entry.details;
-			// let startDateTime: Date | null = null; // No longer used
-			// let endDateTime: Date | null = null; // No longer used
 			let isAllDay = true;
 
 			// Define formats for parsing
@@ -577,7 +575,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			const requestUrl = new URL(request.url);
 			const targetUrlParam = requestUrl.searchParams.get('url');
 
-			// Consolidated Validation
 			if (!targetUrlParam) {
 				return jsonResponse(createErrorResponse('Missing URL parameter', null, 400));
 			}
