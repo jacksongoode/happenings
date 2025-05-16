@@ -54,7 +54,6 @@ export class Router {
 			return '/([^/]+)'; // Capture group for the parameter value
 		});
 
-		// Only create regex if the path contains parameters
 		const regex = paramNames.length > 0 ? new RegExp(`^${pathRegex}$`) : undefined;
 
 		this.routes.push({
@@ -81,7 +80,6 @@ export class Router {
 		const method = request.method;
 		const pathname = url.pathname;
 
-		// Try to find a matching route
 		for (const route of this.routes) {
 			// Skip routes with non-matching methods
 			if (route.method !== method) {
