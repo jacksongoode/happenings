@@ -1,9 +1,5 @@
 # Scratchpad
 
-## To do / currently broken
-
-- Fix photo submission
-
 ## Improvements
 
 - Make photo pipeline better
@@ -16,6 +12,12 @@
 - Simplify event time management
 
   - First write all out possible combinations and possibilities
+
+- For date ranges across days user "Until.."
+
+  - Like "Until April 1" rather than "May 1 - April 1"
+
+- Remove year　from date display
 
 - Rethink Calendar integration for long running, all-day events
 
