@@ -8,30 +8,62 @@ import type { LinkEntry, EntryDetails } from '../../common/types';
  * @param {string | undefined} dateStr - The date string to parse
  * @returns {Date} Date object representing the event date
  */
+function tryParseDate(dateString: string | undefined): Date | undefined {
+	if (!dateString) {
+		return undefined;
+	}
+	const date = new Date(dateString.trim());
+	return !isNaN(date.getTime()) ? date : undefined;
+}
+
 function createLocalDate(dateStr: string | undefined): Date {
-	// Handle formatted dates like "Sat, Feb 1, 2025" or "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
-	if (dateStr && dateStr.includes(',')) {
-		// If it's a range, use the *last* date for past event determination
-		const dateParts = dateStr.split(' - ');
-		const dateToParse = dateParts[dateParts.length - 1]; // Get the last part
-		// Try to parse using Date constructor
-		const parsed = new Date(dateToParse);
-		if (!isNaN(parsed.getTime())) {
-			return parsed;
-		}
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+
+	if (!dateStr) {
+		return new Date(9999, 11, 31); // Far-future for undefined/empty strings
 	}
 
-	// Handle ISO format dates like "2025-05-17"
-	if (dateStr && dateStr.includes('-') && dateStr.split('-').length === 3) {
+	// Handle formatted dates with commas first
+	if (dateStr.includes(',')) {
+		if (dateStr.includes(' - ')) {
+			// It's a range, e.g., "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
+			const parts = dateStr.split(' - ');
+			const startDate = tryParseDate(parts[0]);
+			const endDate = tryParseDate(parts[1]);
+
+			if (startDate && startDate.getTime() >= today.getTime()) {
+				return startDate; // Use start date if it's valid and not in the past
+			}
+			if (endDate) {
+				return endDate;
+			}
+			// If range parts are not usable, fall through to final default,
+		} else {
+			// It's a single formatted date with a comma, e.g., "Sat, Feb 1, 2025"
+			const parsedDate = tryParseDate(dateStr);
+			if (parsedDate) {
+				return parsedDate;
+			}
+			// If not parsable, fall through
+		}
+	}
+	// Handle ISO format dates like "2025-05-17" (if no comma was present)
+	else if (dateStr && dateStr.includes('-') && dateStr.split('-').length === 3) {
 		const [year, month, day] = dateStr.split('-').map(Number);
 		if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
 			return new Date(year, month - 1, day);
 		}
 	}
+	// Fallback for other formats or if above specific checks didn't yield a result
+	else {
+		const parsedDate = tryParseDate(dateStr);
+		if (parsedDate) {
+			return parsedDate;
+		}
+	}
 
-	// Return a far-future date for "Date TBD" or invalid dates
-	// This ensures they appear at the end of sorted lists
-	return new Date(9999, 11, 31);
+	return new Date(9999, 11, 31); // Default for unparseable dates
 }
 
 /**
