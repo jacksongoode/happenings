@@ -9,6 +9,8 @@ import { v4 as uuidv4 } from 'uuid';
  * Handles operations based on the authenticated user context.
  */
 export class KVLinkService {
+	private static readonly FAVICON_CACHE_TTL_SECONDS = 2592000; // 30 days
+
 	private kv: KVNamespace;
 	private user: ServerUser;
 	private linksKey: string;
@@ -198,6 +200,6 @@ export class KVLinkService {
 		const key = this.getFaviconKey(domain);
 		// Store favicons with a TTL, e.g., 30 days, to allow for updates
 		// Expiration TTL is in seconds. 30 days = 30 * 24 * 60 * 60 = 2,592,000 seconds.
-		await this.kv.put(key, faviconDataUrl, { expirationTtl: 2592000 });
+		await this.kv.put(key, faviconDataUrl, { expirationTtl: KVLinkService.FAVICON_CACHE_TTL_SECONDS });
 	}
 }

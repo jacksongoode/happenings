@@ -6,6 +6,9 @@ import { decodeAllEscapes } from '../../utils/string-utils';
  * Handles fetching content with appropriate headers and parsing HTML/JSON structures.
  */
 export class InstagramParser {
+	private static readonly DEFAULT_REQUEST_RETRIES = 3;
+	private static readonly INITIAL_REQUEST_DELAY_MS = 1000;
+
 	private readonly headers = {
 		'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
 		Accept: 'text/html,application/json,application/xhtml+xml;q=0.9,image/webp,*/*;q=0.8',
@@ -162,9 +165,9 @@ export class InstagramParser {
 	 * @param retries The number of times to retry the request.
 	 * @returns A promise that resolves to the Response object.
 	 */
-	private async requestWithBackoff(url: string, options: RequestInit, retries = 3): Promise<Response> {
+	private async requestWithBackoff(url: string, options: RequestInit, retries = InstagramParser.DEFAULT_REQUEST_RETRIES): Promise<Response> {
 		let lastError;
-		let delay = 1000;
+		let delay = InstagramParser.INITIAL_REQUEST_DELAY_MS;
 		for (let attempt = 0; attempt < retries; attempt++) {
 			try {
 				return await fetch(url, options);
