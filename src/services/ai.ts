@@ -445,6 +445,7 @@ export class EventParserService {
 				sortDateTime,
 				// Extract timezone from AI response, fallback to undefined if null/missing
 				timezone: data.timezone || undefined,
+				isPhysicalLocation: isPhysical,
 			};
 		} catch (error) {
 			console.error('Error during parseResponse processing:', error);
