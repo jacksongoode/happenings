@@ -55,9 +55,7 @@ export class KVLinkService {
 			throw new Error('Link already exists'); // Duplicate check
 		}
 
-		const mapLink = details.location?.trim()
-			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(details.location)}`
-			: undefined;
+		const mapLink = this._generateMapLink(details.location);
 
 		const completeDetails: EntryDetails = {
 			...details,
@@ -93,18 +91,16 @@ export class KVLinkService {
 		const entryToUpdate = currentLinks[linkIndex];
 
 		// Regenerate mapLink if location is being updated
-		let mapLink: string | undefined = entryToUpdate.details?.mapLink;
+		let mapLinkToUpdate: string | undefined = entryToUpdate.details?.mapLink;
 		if (details.hasOwnProperty('location')) {
-			mapLink = details.location?.trim()
-				? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(details.location)}`
-				: undefined;
+			mapLinkToUpdate = this._generateMapLink(details.location);
 		}
 
 		// Merge existing details with new details
 		const updatedDetails: EntryDetails = {
 			...(entryToUpdate.details || {}),
 			...details,
-			mapLink, // Overwrite mapLink
+			mapLink: mapLinkToUpdate, // Overwrite mapLink
 		};
 
 		const updatedEntry: LinkEntry = {
@@ -164,6 +160,12 @@ export class KVLinkService {
 	 */
 	async clearAll(): Promise<void> {
 		await this.kv.delete(this.linksKey);
+	}
+
+	private _generateMapLink(location?: string): string | undefined {
+		return location?.trim()
+			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
+			: undefined;
 	}
 
 	/**
