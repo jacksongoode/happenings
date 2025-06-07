@@ -124,7 +124,7 @@ export class InstagramParser {
 					jsonLdContent = (jsonLdContent || '') + textChunk.text;
 				},
 			})
-			.on('main img[alt]', {
+			.on('img[alt]', {
 				element: (el) => {
 					const alt = el.getAttribute('alt');
 					if (alt && alt.length > 20) {
@@ -217,7 +217,7 @@ export class InstagramParser {
 			const caption = this.findInObject(jsonData, 'accessibility_caption');
 			if (caption) return decodeAllEscapes(caption);
 		}
-		const patterns = [/"accessibility_caption":"((?:\\"|[^"])*)"/, /<img[^>]*alt=["']([^"']{20,}?)["'][^>]*>/];
+		const patterns = [/\"accessibility_caption\":\"((?:\\\\\"|[^\"])*)\"/];
 		for (const pattern of patterns) {
 			const match = html.match(pattern);
 			if (match && match[1]) return decodeAllEscapes(match[1]);
