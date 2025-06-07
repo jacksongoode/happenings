@@ -58,10 +58,9 @@ export class InstagramParser {
 			const regexJsonData = this.extractJsonData(fullHtmlText);
 			const regexAccessibilityCaption = this.extractAccessibilityCaption(fullHtmlText, regexJsonData || extractedDataFromRewriter.jsonData);
 			const regexPostCaption = this.extractPostCaption(fullHtmlText);
-			const regexOgData = this.extractOpenGraphData(fullHtmlText);
 
 			const finalJsonData = extractedDataFromRewriter.jsonData || regexJsonData;
-			const finalOgData = Object.keys(extractedDataFromRewriter.ogData).length > 0 ? extractedDataFromRewriter.ogData : regexOgData;
+			const finalOgData = extractedDataFromRewriter.ogData;
 			const finalAccessibilityCaption = extractedDataFromRewriter.accessibilityCaption || regexAccessibilityCaption;
 			const finalPostCaption = extractedDataFromRewriter.postCaption || regexPostCaption;
 
@@ -245,19 +244,7 @@ export class InstagramParser {
 		return undefined;
 	}
 
-	/**
-	 * Extracts OpenGraph (og:*) metadata from HTML content.
-	 * @param html The HTML string to search.
-	 * @returns An object containing OpenGraph key-value pairs, or undefined if none are found.
-	 */
-	private extractOpenGraphData(html: string): Record<string, string> | undefined {
-		const ogData: Record<string, string> = {};
-		const matches = Array.from(html.matchAll(/<meta\s+property="og:([^"]+)"\s+content="([^"]*)"/gi));
-		for (const match of matches) {
-			ogData[match[1]] = decodeAllEscapes(match[2]);
-		}
-		return Object.keys(ogData).length > 0 ? ogData : undefined;
-	}
+
 
 	/**
 	 * Recursively searches for a key within a nested object or array and returns its string value.
