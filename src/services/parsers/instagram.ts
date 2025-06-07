@@ -62,7 +62,7 @@ export class InstagramParser {
 			const finalJsonData = extractedDataFromRewriter.jsonData || regexJsonData;
 			const finalOgData = extractedDataFromRewriter.ogData;
 			const finalAccessibilityCaption = extractedDataFromRewriter.accessibilityCaption || regexAccessibilityCaption;
-			const finalPostCaption = extractedDataFromRewriter.postCaption || regexPostCaption;
+			const finalPostCaption = extractedDataFromRewriter.ogData?.description || regexPostCaption;
 
 			const combinedContent: Record<string, any> = {
 				...(finalJsonData || {}),
@@ -191,7 +191,6 @@ export class InstagramParser {
 	private extractJsonData(html: string): Record<string, any> | null {
 		const jsonPatterns = [
 			/<script[^>]+type="application\/json"[^>]*>(.+?)<\/script>/s,
-			/<script[^>]+type="application\/ld\+json"[^>]*>(.+?)<\/script>/s,
 		];
 		for (const pattern of jsonPatterns) {
 			const match = html.match(pattern);
@@ -234,7 +233,6 @@ export class InstagramParser {
 	 */
 	private extractPostCaption(html: string): string | undefined {
 		const patterns = [
-			/<meta property="og:description" content="([^"]+?)"/i,
 			/"edge_media_to_caption":\s*{\s*"edges":\s*\[\s*{\s*"node":\s*{\s*"text":\s*"((?:\\"|[^"])*)"/i,
 		];
 		for (const pattern of patterns) {
