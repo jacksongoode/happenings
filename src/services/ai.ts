@@ -301,16 +301,10 @@ export class EventParserService {
 			// image is declared outside now, assign here
 			image = null;
 
-			if (contentType === 'html') {
-				// Extract metadata first
-				const metadata = this.extractMetadata(initialContent as string);
-				image = metadata.image || null;
-
-				// Clean HTML for AI processing
-				contentForAI = this.cleanHtml(initialContent as string);
-			} else if (parser instanceof InstagramParser) {
-				// Parse the Instagram URL to get structured details
-				const details = await parser.parseURL(url);
+			// Use custom parser if available, otherwise process as HTML
+			if (parser instanceof InstagramParser) {
+				// Parse the Instagram content using the already-fetched data
+				const details = parser.parseContent(initialContent, contentType);
 				image = details?.image || null;
 
 				// Construct the input for the AI using the parsed details
@@ -325,8 +319,11 @@ export class EventParserService {
 				};
 				contentForAI = JSON.stringify(aiInput, null, 2);
 			} else {
-				contentForAI = this.cleanHtml(typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent));
-				// image remains null if not html or instagram
+				// Handle as HTML content
+				const htmlContent = typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent);
+				const metadata = this.extractMetadata(htmlContent);
+				image = metadata.image || null;
+				contentForAI = this.cleanHtml(htmlContent);
 			}
 
 			const currentYear = new Date().getFullYear();
