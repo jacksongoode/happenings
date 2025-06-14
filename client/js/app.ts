@@ -627,10 +627,16 @@ function setupAuthDialog() {
 
 	usernameInput.addEventListener('input', () => {
 		hideAuthError();
+		if (usernameInput.setCustomValidity) usernameInput.setCustomValidity('');
 	});
 
-	const clearPasswordValidation = () => {
-		hideAuthError();
+	const showValidationError = (message: string) => {
+		if (usernameInput.setCustomValidity && authForm.reportValidity) {
+			usernameInput.setCustomValidity(message);
+			authForm.reportValidity();
+		} else {
+			alert(message);
+		}
 	};
 
 	if (authToggleBtn && submitAuthBtn && authTitle) {
@@ -660,18 +666,17 @@ function setupAuthDialog() {
 			const username = usernameInput?.value;
 			const password = passwordField?.value;
 
-			if (!username || !password) {
-				if (!username) {
-					usernameInput.setCustomValidity('Username is required');
-					authForm.reportValidity();
-					return;
-				}
-
-				if (!password) {
-					usernameInput.setCustomValidity('Please select an emoji as your password');
-					authForm.reportValidity();
-					return;
-				}
+			if (!username && !password) {
+				showValidationError('Username and emoji password are required');
+				return;
+			}
+			if (!username) {
+				showValidationError('Username is required');
+				return;
+			}
+			if (!password) {
+				showValidationError('Please select an emoji as your password');
+				return;
 			}
 
 			try {
@@ -706,7 +711,7 @@ function setupAuthDialog() {
 						errorMessage = 'Username is already taken. Please choose another.';
 					}
 				}
-				showAuthError(errorMessage);
+				showValidationError(errorMessage);
 			} finally {
 				submitAuthBtn.disabled = false;
 				submitAuthBtn.textContent = authForm.dataset.mode === 'register' ? 'Register' : 'Login';
@@ -782,20 +787,9 @@ function setupAuthDialog() {
 	}
 }
 
-function showAuthError(message: string) {
-	const usernameInput = document.getElementById('username') as HTMLInputElement | null;
-	const authForm = document.getElementById('authForm') as HTMLFormElement | null;
-	if (usernameInput && authForm) {
-		usernameInput.setCustomValidity(message);
-		authForm.reportValidity();
-	}
-}
-
 function hideAuthError() {
 	const usernameInput = document.getElementById('username') as HTMLInputElement | null;
-	if (usernameInput) {
-		usernameInput.setCustomValidity('');
-	}
+	if (usernameInput?.setCustomValidity) usernameInput.setCustomValidity('');
 }
 
 function handleLogout() {
