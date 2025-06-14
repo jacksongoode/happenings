@@ -7,13 +7,6 @@ import type { EntryDetails } from '../../../common/types';
  */
 export interface Parser {
 	/**
-	 * Parses the fetched content (HTML or JSON) to extract event details.
-	 * @param content The content fetched from the URL (either raw HTML string or parsed JSON object).
-	 * @returns An object containing the extracted EntryDetails, or null if parsing fails.
-	 */
-	parse(content: string | Record<string, any>): EntryDetails | null;
-
-	/**
 	 * Optional method to fetch content specifically for this parser type.
 	 * Useful if special headers, request methods, or multiple steps are needed.
 	 * @param url The URL to fetch content from.
@@ -22,12 +15,12 @@ export interface Parser {
 	fetchContent?(url: string): Promise<{ content: string | Record<string, any>; type: 'json' | 'html' }>;
 
 	/**
-	 * Optional method to format the fetched or parsed data specifically for the AI prompt.
-	 * @param data The raw fetched data or pre-parsed details.
-	 * @param parsedDetails Optional pre-parsed details if available.
-	 * @returns A string formatted for the AI prompt.
+	 * Parse content that has already been fetched, avoiding duplicate fetching.
+	 * @param content The already-fetched content.
+	 * @param type The content type ('json' or 'html').
+	 * @returns The parsed LinkEntry details.
 	 */
-	formatForAI?(data: string | Record<string, any>, parsedDetails?: EntryDetails | null): string;
+	parseContent(content: string | Record<string, any>, type: 'json' | 'html'): EntryDetails | null;
 }
 
 /**

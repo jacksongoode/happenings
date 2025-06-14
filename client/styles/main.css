@@ -261,10 +261,6 @@
 		@apply mt-4 flex flex-col gap-4 text-sm text-neutral-600 dark:text-neutral-400;
 	}
 
-	#infoDialog button {
-		@apply mt-6 w-full text-center text-sm py-2 px-4 rounded-lg bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-700 dark:text-white dark:hover:bg-neutral-600 transition-colors;
-	}
-
 	/* --- Auth dialog & emoji picker --- */
 	/* Specific dialog overrides */
 	#authDialog {
