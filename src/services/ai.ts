@@ -7,6 +7,7 @@ import eventPhotoPromptTemplate from './prompts/event_photo.txt?raw';
 import { isValidUrl } from '../../common/utils/url-utils';
 import { processDateInfo, processTimeInfo } from '../utils/datetime-utils';
 import { decodeAllEscapes } from '../utils/string-utils';
+import { DebugLogger } from '../utils/debug-utils';
 
 /**
  * Service class responsible for fetching content from a URL, using AI to parse
@@ -14,6 +15,8 @@ import { decodeAllEscapes } from '../utils/string-utils';
  * Includes caching and handling for specific website parsers.
  */
 export class EventParserService {
+	private debugLogger: DebugLogger;
+
 	/**
 	 * Creates an instance of the EventParserService.
 	 * @param apiKey The API key for the Groq service.
@@ -26,6 +29,7 @@ export class EventParserService {
 		if (!this.apiKey) {
 			console.error('Missing Groq API key');
 		}
+		this.debugLogger = new DebugLogger(this.kv);
 	}
 
 	/**
@@ -97,7 +101,7 @@ export class EventParserService {
 				});
 			} catch (fetchError) {
 				console.error(
-					`Groq Vision API fetch failed (URL method) for ${photoUrl}:`,
+					`Groq vision API fetch failed (URL method) for ${photoUrl}:`,
 					fetchError instanceof Error ? fetchError.message : fetchError,
 				);
 				return this.getFallback(photoUrl);
@@ -105,7 +109,7 @@ export class EventParserService {
 
 			if (!groqResponse.ok) {
 				const errorText = await groqResponse.text();
-				console.error('Groq Vision API error (URL method):', errorText);
+				console.error('Groq vision API error (URL method):', errorText);
 				return this.getFallback(photoUrl);
 			}
 
@@ -113,12 +117,11 @@ export class EventParserService {
 			let result: Record<string, any> | null = null;
 			try {
 				rawResponseText = await groqResponse.text();
-				console.log('Raw AI Photo URL Response Text:', rawResponseText); // Log raw text immediately
 				result = JSON.parse(rawResponseText);
 			} catch (e) {
 				const error = e instanceof Error ? e.message : e;
 				console.error(
-					`Failed to read or parse Groq Vision API response (URL method) for ${photoUrl}. Raw text (if available) logged above. Error:`,
+					`Failed to read or parse Groq vision API response (URL method) for ${photoUrl}. Raw text (if available) logged above. Error:`,
 					error,
 				);
 				return this.getFallback(photoUrl);
@@ -127,7 +130,7 @@ export class EventParserService {
 			const text = result?.choices?.[0]?.message?.content;
 
 			if (!text) {
-				console.error('No content in Groq Vision response (URL method). Full response logged above.');
+				console.error('No content in Groq vision response (URL method). Full response logged above.');
 				return this.getFallback(photoUrl);
 			}
 
@@ -326,6 +329,17 @@ export class EventParserService {
 				contentForAI = this.cleanHtml(htmlContent);
 			}
 
+			// Debug: Create debug session
+			const debugUrl = await this.debugLogger.createDebugSession({
+				url: decodedUrl,
+				parser: parser?.constructor.name,
+				image,
+				originalSize: typeof initialContent === 'string' ? initialContent.length : JSON.stringify(initialContent).length,
+				processedSize: contentForAI.length,
+				originalContent: initialContent,
+				processedContent: contentForAI,
+			});
+
 			const currentYear = new Date().getFullYear();
 			// Use visitor's timezone if provided, otherwise default to server's timezone
 			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -368,11 +382,29 @@ export class EventParserService {
 			const result = (await groqResponse.json()) as Record<string, any>;
 
 			const text = result.choices?.[0]?.message?.content;
-			console.log('Raw AI URL Response Text:', text); // Differentiate log
 			if (!text) {
 				console.error('No content in Groq URL response');
 				return this.getFallback(image);
 			}
+
+			// Update debug content with AI response
+			await this.debugLogger.updateDebugSession(debugUrl, {
+				url: decodedUrl,
+				parser: parser?.constructor.name,
+				image,
+				originalSize: typeof initialContent === 'string' ? initialContent.length : JSON.stringify(initialContent).length,
+				processedSize: contentForAI.length,
+				originalContent: initialContent,
+				processedContent: contentForAI,
+				aiResponse: text,
+				parsedResponse: (() => {
+					try {
+						return JSON.parse(decodeAllEscapes(text));
+					} catch (e) {
+						return { error: 'Failed to parse AI response' };
+					}
+				})(),
+			});
 
 			// Pass the potentially extracted metadata image and the original URL to parseResponse
 			const details = this.parseResponse(text, image, decodedUrl); // Pass decodedUrl as sourceUrl
@@ -403,7 +435,6 @@ export class EventParserService {
 	private parseResponse(text: string, extractedImage: string | null, sourceUrl: string) {
 		try {
 			const data = JSON.parse(decodeAllEscapes(text));
-			console.log('Parsed AI Data:', data);
 			this.cleanAllTextFields(data);
 
 			// Process Date and Time using imported utility functions
@@ -557,5 +588,33 @@ export class EventParserService {
 
 		// Return undefined if try/catch failed or protocol was not http/https.
 		return undefined;
+	}
+
+	/**
+	 * Utility method to retrieve debug content from KV storage.
+	 * @param filename The filename to retrieve (without 'debug:' prefix).
+	 * @returns The debug content or null if not found.
+	 */
+	async getDebugContent(filename: string): Promise<string | null> {
+		try {
+			return await this.kv.get(`debug:${filename}`);
+		} catch (error) {
+			console.error('Failed to retrieve debug content:', error);
+			return null;
+		}
+	}
+
+	/**
+	 * List all debug files stored in KV.
+	 * @returns Array of debug file keys.
+	 */
+	async listDebugFiles(): Promise<string[]> {
+		try {
+			const list = await this.kv.list({ prefix: 'debug:' });
+			return list.keys.map((key) => key.name.replace('debug:', ''));
+		} catch (error) {
+			console.error('Failed to list debug files:', error);
+			return [];
+		}
 	}
 }

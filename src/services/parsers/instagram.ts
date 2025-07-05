@@ -62,7 +62,7 @@ export class InstagramParser {
 			if (!response.ok) {
 				response = await this.requestWithBackoff(url, { headers: this.headers }, 2);
 				if (!response.ok) {
-					console.error(`[InstagramParser] All fetch attempts failed for ${url}. Status: ${response.status}`);
+					console.error(`All fetch attempts failed for ${url}. Status: ${response.status}`);
 					throw new Error(`Failed to fetch from Instagram after retries. Status: ${response.status}`);
 				}
 			}
@@ -80,7 +80,7 @@ export class InstagramParser {
 			const htmlText = await response.clone().text();
 			return { content: htmlText, type: 'html' };
 		} catch (error) {
-			console.error(`[InstagramParser] fetchContent error for ${url}:`, error);
+			console.error(`fetchContent error for ${url}:`, error);
 			throw error instanceof Error ? error : new Error('Failed to fetch Instagram content');
 		}
 	}
@@ -137,7 +137,7 @@ export class InstagramParser {
 			try {
 				parsedJsonData = JSON.parse(decodeAllEscapes(jsonLdContent));
 			} catch (e) {
-				console.warn('[InstagramParser] Failed to parse JSON-LD content:', e);
+				console.warn('Failed to parse JSON-LD content:', e);
 			}
 		}
 
@@ -220,15 +220,12 @@ export class InstagramParser {
 				return await fetch(url, options);
 			} catch (error) {
 				lastError = error;
-				console.warn(
-					`[InstagramParser] requestWithBackoff: Attempt ${attempt + 1} for ${url} failed, retrying in ${delay}ms. Error:`,
-					error,
-				);
+				console.warn(`requestWithBackoff: Attempt ${attempt + 1} for ${url} failed, retrying in ${delay}ms. Error:`, error);
 				await new Promise((resolve) => setTimeout(resolve, delay));
 				delay *= 2;
 			}
 		}
-		console.error(`[InstagramParser] requestWithBackoff: All retries failed for ${url}. Last error:`, lastError);
+		console.error(`requestWithBackoff: All retries failed for ${url}. Last error:`, lastError);
 		throw lastError;
 	}
 

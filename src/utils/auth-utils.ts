@@ -49,13 +49,13 @@ export const createSessionValue = (user: CommonUser | ServerUser): string => {
  */
 export const verifySessionValue = async (value: string | null | undefined, kv: KVNamespace): Promise<ServerUser | null> => {
 	if (!value) {
-		console.log('[AuthVerify] No session value provided.');
+		console.log('No session value provided.');
 		return null;
 	}
 
 	// Check if the value has a valid username format
 	if (!isValidUsername(value)) {
-		console.log(`[AuthVerify] Invalid username format in session value: ${value}`);
+		console.log(`Invalid username format in session value: ${value}`);
 		return null;
 	}
 
@@ -75,11 +75,11 @@ export const verifySessionValue = async (value: string | null | undefined, kv: K
 				isAuthenticated: true,
 			};
 		} else {
-			console.log(`[AuthVerify] User NOT found in KV for session value: ${username}`);
+			console.log(`User NOT found in KV for session value: ${username}`);
 			return null;
 		}
 	} catch (error) {
-		console.error(`[AuthVerify] Error accessing KV for user ${username}:`, error);
+		console.error(`Error accessing KV for user ${username}:`, error);
 		return null;
 	}
 };
