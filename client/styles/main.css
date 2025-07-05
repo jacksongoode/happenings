@@ -318,15 +318,16 @@
 
 	@apply opacity-0 pointer-events-none;
 	transform: translateX(-50%) translateY(2rem);
-
-	transition:
-		opacity var(--transition-standard),
-		transform var(--transition-standard);
 }
 
 #statusBar.visible {
 	@apply opacity-100 pointer-events-auto;
 	transform: translateX(-50%) translateY(0);
+	visibility: visible;
+	transition:
+		opacity var(--transition-standard),
+		transform var(--transition-standard),
+		visibility 0ms;
 }
 
 #statusBar.error {
