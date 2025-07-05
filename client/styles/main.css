@@ -30,7 +30,7 @@
 }
 
 @layer components {
-	/* --- General UI & utility --- */
+	/* --- General & utility --- */
 	.loading-placeholder {
 		@apply bg-neutral-200 dark:bg-neutral-700 rounded-sm animate-pulse;
 	}
