@@ -87,7 +87,7 @@ export default {
 						headers,
 					});
 				} catch (r2Error: any) {
-					console.error(`[Worker] R2 Get Error for key ${objectKey}: ${r2Error.message}`);
+					console.error(`R2 Get Error for key ${objectKey}: ${r2Error.message}`);
 					return new Response('Error retrieving image', { status: 500 });
 				}
 			}
@@ -96,7 +96,7 @@ export default {
 			return await env.ASSETS.fetch(request);
 		} catch (err: any) {
 			// Log any errors that occur during API handling, R2 fetching, or asset fetching
-			console.error(`[Worker] Fetch Error: ${err instanceof Error ? err.stack : String(err)}`);
+			console.error(`Fetch Error: ${err instanceof Error ? err.stack : String(err)}`);
 			return new Response('Internal Server Error', { status: 500 });
 		}
 	},

@@ -56,18 +56,11 @@ const corsHeaders = {
 
 // Error handling utilities
 const createErrorResponse = (message: string, error: unknown, status = 500): ApiError => {
-	// Log the original error if it's an Error instance, otherwise log the error object itself.
-	// This helps in distinguishing between caught exceptions and other error-like objects.
-	if (error instanceof Error) {
-		console.error(`${message}:`, error.message, error.stack);
-	} else {
-		console.error(`${message}:`, error);
-	}
+	console.error(`${message}:`, error instanceof Error ? error.stack : error);
 	return {
 		success: false,
 		error: {
 			message,
-			// Provide more structured details if the error is an instance of Error
 			details: error instanceof Error ? `${error.name}: ${error.message}` : 'Unknown error',
 		},
 		status,
@@ -99,20 +92,13 @@ class ValidationError extends Error {
 const validateAddRequest = async (request: Request): Promise<string> => {
 	try {
 		const body = (await request.json()) as UrlRequest;
-		if (!body.url) {
-			throw new ValidationError('URL is required', 400);
-		}
+		if (!body.url) throw new ValidationError('URL is required', 400);
 
 		const decodedUrl = decodeURIComponent(body.url);
-		if (!isValidUrl(decodedUrl)) {
-			throw new ValidationError('Invalid URL format', 400);
-		}
+		if (!isValidUrl(decodedUrl)) throw new ValidationError('Invalid URL format', 400);
 		return decodedUrl;
 	} catch (error) {
-		if (error instanceof ValidationError) {
-			throw error; // Re-throw known validation errors
-		}
-		// Log and wrap other errors (e.g., JSON parsing) as a ValidationError
+		if (error instanceof ValidationError) throw error;
 		console.error('Request body processing error during validation:', error);
 		throw new ValidationError('Invalid request body', 400);
 	}
@@ -144,49 +130,32 @@ const generateICS = (entries: LinkEntry[]): string => {
 			Boolean(entry.details?.title && entry.details?.startDate),
 		)
 		.forEach((entry) => {
-			// Retrieve timezone, default to UTC if missing
 			const eventTimezone = entry.details.timezone || 'UTC';
 			const { startDate, startTime, endDate, endTime } = entry.details;
-			let isAllDay = true;
+			const isAllDay = !startTime;
 
-			// Define formats for parsing
 			const dateTimeFormat = 'YYYY-MM-DD hh:mm A';
 			const dateFormat = 'YYYY-MM-DD';
 
 			const startStringToParse = startTime ? `${startDate} ${startTime}` : startDate;
 			const startFormat = startTime ? dateTimeFormat : dateFormat;
 
-			// Parse using the specific event timezone
 			const parsedStartDayjs = dayjs.tz(startStringToParse, startFormat, eventTimezone);
-
-			if (!parsedStartDayjs.isValid()) {
-				console.warn(`[generateICS] Failed to parse start date/time for ${entry.url}: Date='${startDate}', Time='${startTime}'`);
-				return;
-			}
-			isAllDay = !startTime; // Determine if all-day before further processing
+			if (!parsedStartDayjs.isValid()) return;
 
 			let parsedEndDayjs: dayjs.Dayjs | null = null;
 			if (endDate || endTime) {
-				const finalEndDateStr = endDate || startDate; // Use startDate if endDate is missing
-				const finalEndTimeStr = isAllDay ? null : endTime || startTime; // Use startTime if endTime is missing for non-all-day
+				const finalEndDateStr = endDate || startDate;
+				const finalEndTimeStr = isAllDay ? null : endTime || startTime;
 				const formatToUse = isAllDay ? dateFormat : dateTimeFormat;
 				const stringToParse = finalEndTimeStr ? `${finalEndDateStr} ${finalEndTimeStr}` : finalEndDateStr;
 
 				const parsedEndAttempt = dayjs.tz(stringToParse, formatToUse, eventTimezone);
 				if (parsedEndAttempt.isValid() && parsedEndAttempt.isAfter(parsedStartDayjs)) {
 					parsedEndDayjs = isAllDay ? parsedEndAttempt.add(1, 'day') : parsedEndAttempt;
-				} else if (parsedEndAttempt.isValid()) {
-					console.warn(
-						`[generateICS] Calculated end time (${parsedEndAttempt.toISOString()}) is not after start time (${parsedStartDayjs.toISOString()}) for ${entry.url}. EndDateTime omitted.`,
-					);
-				} else {
-					console.warn(
-						`[generateICS] Failed to parse end date/time string: "${stringToParse}" with format "${formatToUse}" for ${entry.url}.`,
-					);
 				}
 			}
 
-			// Build description
 			const descriptionLines: string[] = [];
 			if (entry.details.description) descriptionLines.push(entry.details.description);
 			if (entry.details.price) descriptionLines.push(`Price: ${entry.details.price}`);
@@ -195,7 +164,7 @@ const generateICS = (entries: LinkEntry[]): string => {
 
 			const eventData: any = {
 				id: `happening-${entry.id}`,
-				start: parsedStartDayjs, // Pass Dayjs object
+				start: parsedStartDayjs,
 				summary: entry.details.title,
 				description: descriptionLines.join(' - '),
 				location: entry.details.location || undefined,
@@ -203,16 +172,10 @@ const generateICS = (entries: LinkEntry[]): string => {
 				allDay: isAllDay,
 			};
 
-			if (parsedEndDayjs) {
-				eventData.end = parsedEndDayjs; // Pass Dayjs object if valid
-			}
+			if (parsedEndDayjs) eventData.end = parsedEndDayjs;
 
 			const calEvent = calendar.createEvent(eventData);
-
-			// Set timezone on the event if available
-			if (entry.details.timezone) {
-				calEvent.timezone(entry.details.timezone);
-			}
+			if (entry.details.timezone) calEvent.timezone(entry.details.timezone);
 		});
 
 	return calendar.toString();
@@ -243,21 +206,24 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	const createResponse = (body: string | null | ArrayBuffer, status = 200, contentType = 'application/json', extraHeaders = {}) =>
 		new Response(body, {
 			status,
-			headers: {
-				...corsHeaders,
-				...(contentType && { 'Content-Type': contentType }), // Conditionally add Content-Type
-				...extraHeaders,
-			},
+			headers: { ...corsHeaders, ...(contentType && { 'Content-Type': contentType }), ...extraHeaders },
 		});
 
 	/** Helper to create a JSON response using the standardized ApiResponse format. */
-	const jsonResponse = <T>(response: ApiResponse<T>, createdStatus?: number, extraHeaders = {}) =>
-		createResponse(
-			JSON.stringify(response),
-			createdStatus ?? ('status' in response ? response.status : 200),
-			'application/json',
-			extraHeaders,
-		);
+	const jsonResponse = <T>(response: ApiResponse<T>, extraHeaders = {}) =>
+		createResponse(JSON.stringify(response), 'status' in response ? response.status : 200, 'application/json', extraHeaders);
+
+	/** Helper to handle common error patterns */
+	const handleCommonErrors = (error: unknown, defaultMessage: string) => {
+		const errorMessage = error instanceof Error ? error.message : String(error);
+		if (error instanceof ValidationError) {
+			return jsonResponse(createErrorResponse(errorMessage, error, error.status));
+		}
+		if (errorMessage === 'Link already exists') {
+			return jsonResponse(createErrorResponse('This content appears to be a duplicate or already exists.', error, 409));
+		}
+		return jsonResponse(createErrorResponse(defaultMessage, error));
+	};
 
 	type SourceInput =
 		| { type: 'url'; url: string }
@@ -359,9 +325,9 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			};
 			try {
 				const entries: LinkEntry[] = await linksService.getLinks();
-				return jsonResponse(createSuccessResponse(entries), 200, cacheHeaders);
+				return jsonResponse(createSuccessResponse(entries), cacheHeaders);
 			} catch (error) {
-				return jsonResponse(createErrorResponse('Failed to fetch events', error), 500, cacheHeaders);
+				return jsonResponse(createErrorResponse('Failed to fetch events', error), cacheHeaders);
 			}
 		},
 		true,
@@ -379,30 +345,25 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 				const contentType = request.headers.get('Content-Type');
 				const fileExtension = getMimeTypeExtension(contentType);
-
-				// It's crucial to clone the request to read its body multiple times if needed,
-				// or ensure it's read once into a buffer. Here, we read it into an ArrayBuffer.
 				const imageBuffer = await request.arrayBuffer();
 
 				// Calculate MD5 hash of the image data
 				const hashBuffer = await crypto.subtle.digest('MD5', imageBuffer);
 				const hashArray = Array.from(new Uint8Array(hashBuffer));
 				const fullHashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-				const shortHashHex = fullHashHex.substring(0, 16); // Use the first 16 characters of the hash
+				const shortHashHex = fullHashHex.substring(0, 16);
 
 				const hashBasedFilename = `${shortHashHex}.${fileExtension}`;
-				const objectKey = `uploads/${hashBasedFilename}`; // This is the full path for R2
+				const objectKey = `uploads/${hashBasedFilename}`;
 
-				// Upload to R2 using the ArrayBuffer
 				await env.IMAGE_BUCKET.put(objectKey, imageBuffer, {
 					httpMetadata: { contentType: contentType || 'application/octet-stream' },
-					customMetadata: { filename: hashBasedFilename }, // Store the hash-based filename (e.g., "hash.jpg")
+					customMetadata: { filename: hashBasedFilename },
 				});
 
-				// Return the full R2 objectKey (e.g., "uploads/hash.jpg") to the client
 				return jsonResponse(createSuccessResponse({ key: objectKey }), 201);
 			} catch (error: unknown) {
-				console.error(`[upload-image] Failed. Error:`, error instanceof Error ? error.stack : error);
+				console.error(`Upload image failed. Error:`, error instanceof Error ? error.stack : error);
 				return jsonResponse(createErrorResponse('Failed to upload image', error));
 			}
 		},
@@ -429,14 +390,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				});
 				return jsonResponse(createSuccessResponse(newEntry), 201);
 			} catch (error) {
-				const errorMessage = error instanceof Error ? error.message : String(error);
-				if (error instanceof ValidationError) {
-					return jsonResponse(createErrorResponse(errorMessage, error, error.status));
-				}
-				if (errorMessage === 'Link already exists') {
-					return jsonResponse(createErrorResponse('This photo appears to be a duplicate', error, 409));
-				}
-				return jsonResponse(createErrorResponse('R2 Photo analysis or event creation failed', error));
+				return handleCommonErrors(error, 'R2 Photo analysis or event creation failed');
 			}
 		},
 		true,
@@ -467,14 +421,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const newEntry = await _processSourceAndCreateEntry(request, eventParserServiceInstance, linksService, env, sourceInput);
 				return jsonResponse(createSuccessResponse(newEntry), 201);
 			} catch (error) {
-				const errorMessage = error instanceof Error ? error.message : String(error);
-				if (error instanceof ValidationError) {
-					return jsonResponse(createErrorResponse(errorMessage, error, error.status));
-				}
-				if (errorMessage === 'Link already exists') {
-					return jsonResponse(createErrorResponse('This content appears to be a duplicate or already exists.', error, 409));
-				}
-				return jsonResponse(createErrorResponse('Analysis or event creation failed', error));
+				return handleCommonErrors(error, 'Analysis or event creation failed');
 			}
 		},
 		true,
@@ -559,10 +506,9 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				return jsonResponse(createSuccessResponse(updatedEntry));
 			} catch (error) {
 				const errorMessage = error instanceof Error ? error.message : String(error);
-				if (errorMessage.includes('not found')) {
-					return jsonResponse(createErrorResponse('Event not found', error, 404));
-				}
-				return jsonResponse(createErrorResponse('Failed to update event', error));
+				const status = errorMessage.includes('not found') ? 404 : 500;
+				const message = errorMessage.includes('not found') ? 'Event not found' : 'Failed to update event';
+				return jsonResponse(createErrorResponse(message, error, status));
 			}
 		},
 		true,
@@ -597,16 +543,16 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				}
 			} catch (e) {
 				// Log if URL parsing fails for Referer, but proceed without it.
-				console.warn(`[Proxy] Could not set Referer for URL (${targetUrl}): ${e instanceof Error ? e.message : String(e)}`);
+				console.warn(`Could not set Referer for URL (${targetUrl}): ${e instanceof Error ? e.message : String(e)}`);
 			}
 
 			try {
-				console.log(`[Proxy] Fetching: ${targetUrl}`);
+				console.log(`Fetching: ${targetUrl}`);
 				const response = await fetch(targetUrl, { headers: fetchHeaders });
 
 				// Handle failed fetches directly
 				if (!response.ok) {
-					console.error(`[Proxy] Failed fetch for ${targetUrl}: Status ${response.status}`);
+					console.error(`Failed fetch for ${targetUrl}: Status ${response.status}`);
 					return new Response(`Proxy failed to fetch resource: ${response.status}`, {
 						// Slightly clearer error message
 						status: response.status,
@@ -629,7 +575,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					headers: responseHeaders,
 				});
 			} catch (error) {
-				console.error(`[Proxy] Network error fetching ${targetUrl}:`, error);
+				console.error(`Network error fetching ${targetUrl}:`, error);
 				// Use the existing error helper for consistency
 				return jsonResponse(createErrorResponse('Proxy fetch network error', error));
 			}
@@ -716,11 +662,11 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					Expires: '0',
 				});
 			} catch (error) {
-				console.error(`[ICS Generation Error] Token: ${token}`, error);
+				console.error(`Token: ${token}`, error);
 				// Ensure any error during ICS generation returns a plain text response
 				const errorMessage = error instanceof Error ? error.message : 'Unknown error during ICS generation';
 				console.error(
-					`[ICS Generation Error Details] Token: ${token}, Error: ${errorMessage}, Stack: ${error instanceof Error ? error.stack : 'N/A'}`,
+					`Token: ${token}, Error: ${errorMessage}, Stack: ${error instanceof Error ? error.stack : 'N/A'}`,
 				);
 				return createResponse(`Failed to generate calendar file: ${errorMessage}`, 500, 'text/plain; charset=utf-8');
 			}
@@ -936,6 +882,47 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			}
 		},
 		true,
+	);
+
+	// Debug endpoints - only in development/testing
+	router.add(
+		'GET',
+		'/api/debug/files',
+		async (request, env, _user) => {
+			try {
+				const eventParserService = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
+				const files = await eventParserService.listDebugFiles();
+				return jsonResponse(createSuccessResponse({ files }));
+			} catch (error) {
+				return jsonResponse(createErrorResponse('Failed to list debug files', error));
+			}
+		},
+		false, // No auth required for debug endpoints
+	);
+
+	router.add(
+		'GET',
+		'/api/debug/content/:filename',
+		async (request, env, _user, params) => {
+			try {
+				const filename = params?.filename;
+				if (!filename) {
+					return jsonResponse(createErrorResponse('Missing filename parameter', null, 400));
+				}
+
+				const eventParserService = new EventParserService(env.GROQ_API_KEY, env.HAPPENINGS);
+				const content = await eventParserService.getDebugContent(filename);
+
+				if (!content) {
+					return jsonResponse(createErrorResponse('Debug file not found', null, 404));
+				}
+
+				return createResponse(content, 200, 'text/html');
+			} catch (error) {
+				return jsonResponse(createErrorResponse('Failed to retrieve debug content', error));
+			}
+		},
+		false, // No auth required for debug endpoints
 	);
 
 	return router;

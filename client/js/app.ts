@@ -341,14 +341,14 @@ function showImagePreview(imageUrl: string, title?: string) {
 				// Fall through for direct load if proxy not required
 			} catch (e) {
 				// Fall through to direct load on URL parse error
-				console.warn(`[showImagePreview] Failed to parse URL, falling back to direct load: ${url}`, e);
+				console.warn(`Failed to parse URL, falling back to direct load: ${url}`, e);
 			}
 			// Direct load for non-proxied external URLs or on parse error
 			return url;
 		}
 
 		// Fallback for other cases (e.g., relative paths) - load directly
-		console.warn(`[showImagePreview] Using direct source for potentially relative/unknown URL format: ${url}`);
+		console.warn(`Using direct source for potentially relative/unknown URL format: ${url}`);
 		return url;
 	};
 
@@ -483,20 +483,20 @@ async function initializeAppAuth(): Promise<void> {
 	try {
 		initialLoadUser = getUserFromStorage();
 		if (initialLoadUser) {
-			console.log('Optimistic auth: Found stored user data for', initialLoadUser.username);
+			console.log('Found stored user data for', initialLoadUser.username);
 			currentUser = initialLoadUser;
 			setAuthState('authenticated');
 			updateUserInterface();
 
 			const cachedEntries = getUserEntriesFromStorage();
 			if (cachedEntries.length > 0) {
-				console.log('Optimistic data: Found cached entries for user.');
+				console.log('Found cached entries for user.');
 				updateLocalStateAndUI(cachedEntries);
 				optimisticallyLoadedEntries = true;
 			}
 			initializeData().catch(console.error);
 		} else {
-			console.log('Optimistic auth: No user data found.');
+			console.log('No user data found.');
 			currentUser = { username: 'anonymous', isAuthenticated: false };
 			setAuthState('unauthenticated');
 			updateUserInterface();
