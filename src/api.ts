@@ -665,9 +665,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				console.error(`Token: ${token}`, error);
 				// Ensure any error during ICS generation returns a plain text response
 				const errorMessage = error instanceof Error ? error.message : 'Unknown error during ICS generation';
-				console.error(
-					`Token: ${token}, Error: ${errorMessage}, Stack: ${error instanceof Error ? error.stack : 'N/A'}`,
-				);
+				console.error(`Token: ${token}, Error: ${errorMessage}, Stack: ${error instanceof Error ? error.stack : 'N/A'}`);
 				return createResponse(`Failed to generate calendar file: ${errorMessage}`, 500, 'text/plain; charset=utf-8');
 			}
 		},
@@ -755,7 +753,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				};
 				const sessionValue = createSessionValue(sessionUser);
 
-				const response = jsonResponse(createSuccessResponse({ username: sessionUser.username }));
+				const response = jsonResponse(createSuccessResponse(sessionUser));
 				response.headers.set('Set-Cookie', `happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
 				return response;
 			} catch (error) {
