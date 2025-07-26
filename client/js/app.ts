@@ -1,52 +1,24 @@
 import { normalizeEventUrl, isValidUrl, sortEntries, compareUrls, handleDirectPasteImage } from './utils';
-import type { LinkEntry, EntryDetails } from '../../common/types'; // Import EntryDetails
+import type { LinkEntry, EntryDetails, User } from '../../common/types'; // Import EntryDetails
 import { API } from './api';
 import { UI } from './ui';
 import ThemeManager from './theme';
-// Import Photon WASM parts - use the 'others' entry point for browser compatibility
-import { initPhoton, PhotonImage, resize, SamplingFilter } from '@cf-wasm/photon/others';
+import {
+	currentUser,
+	setCurrentUser,
+	getLocalEntries,
+	updateLocalStateAndUI,
+	getUserFromStorage,
+	saveUserToStorage,
+	getUserEntriesFromStorage,
+	setAuthState,
+	USER_ENTRIES_STORAGE_KEY,
+} from './state';
 
 // Domains that require the image proxy due to CORS or other issues
 const PROXY_REQUIRED_DOMAINS: string[] = ['instagram.com', '.cdninstagram.com'];
 
-let localEntries: LinkEntry[] = [];
-let photonInitialized = false; // Flag to track Photon initialization
-
-// Initialize Photon WASM - must be done before using Photon functions
-async function initializePhoton() {
-	if (photonInitialized) return;
-	try {
-		// Provide the path to the WASM file relative to the built JS bundle
-		// Load the correctly named wasm file (copied by the build script)
-		await initPhoton({
-			module_or_path: new URL('/photon_rs_bg.wasm', window.location.origin), // Match the copied filename
-		});
-		photonInitialized = true;
-		console.log('Photon WASM initialized successfully.');
-	} catch (error) {
-		console.error('Failed to initialize Photon WASM:', error);
-		UI.showError('Image processing library failed to load. Uploads may not work.');
-	}
-}
-
 // Export this function so it can be called from ui.ts
-export const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
-	const uniqueEntriesMap = new Map<string, LinkEntry>();
-	newEntries.forEach((entry) => {
-		if (entry.id) {
-			uniqueEntriesMap.set(entry.id, entry);
-		}
-	});
-	const uniqueEntries = Array.from(uniqueEntriesMap.values());
-
-	localEntries = sortEntries(uniqueEntries);
-	UI.updateList(localEntries);
-
-	// Save entries to localStorage if user is authenticated
-	if (currentUser && currentUser.isAuthenticated) {
-		saveUserEntriesToStorage(localEntries);
-	}
-};
 
 // Export this function so it can be called from ui.ts
 export const initializeData = async () => {
@@ -88,7 +60,7 @@ async function performOptimisticListUpdate<T>(
 
 		if (optimisticData && typeof optimisticData === 'object' && 'id' in optimisticData) {
 			const tempEntryId = optimisticData.id;
-			const cleanedEntries = localEntries.filter((entry) => entry.id !== tempEntryId);
+			const cleanedEntries = getLocalEntries().filter((entry) => entry.id !== tempEntryId);
 			updateLocalStateAndUI(cleanedEntries);
 		} else {
 			console.warn('Could not identify temporary entry ID for immediate removal.');
@@ -115,7 +87,7 @@ async function handleSubmit(e: Event) {
 	const normalizedUrl = normalizeEventUrl(url);
 	if (!normalizedUrl) return UI.showError('Could not process this URL');
 
-	const exists = localEntries.some((entry) => compareUrls(entry.url, normalizedUrl));
+	const exists = getLocalEntries().some((entry) => compareUrls(entry.url, normalizedUrl));
 	if (exists) {
 		UI.showStatusMessage('Link already exists in your list.');
 		input.focus();
@@ -131,7 +103,7 @@ async function handleSubmit(e: Event) {
 
 	await performOptimisticListUpdate(
 		() => {
-			updateLocalStateAndUI([loadingEntry, ...localEntries]);
+			updateLocalStateAndUI([loadingEntry, ...getLocalEntries()]);
 			UI.showStatusMessage('Analyzing event...');
 			return loadingEntry;
 		},
@@ -151,7 +123,7 @@ async function handleSubmit(e: Event) {
 			const finalEntry = response;
 			// Only update the UI if the API call was successful and returned a valid entry
 			if (finalEntry && finalEntry.id) {
-				updateLocalStateAndUI(localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
+				updateLocalStateAndUI(getLocalEntries().map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
 			}
 		},
 		'Event added successfully from link',
@@ -161,10 +133,6 @@ async function handleSubmit(e: Event) {
 
 // New function to handle photo upload and submission
 async function handlePhotoUpload(file: File) {
-	// if (!photonInitialized) {
-	// 	UI.showError('Image processing library not ready. Please wait or refresh.');
-	// 	return;
-	// }
 	if (!file) return UI.showError('No photo selected');
 
 	UI.clearInput(); // Clear link input if a photo is uploaded
@@ -183,7 +151,7 @@ async function handlePhotoUpload(file: File) {
 
 	await performOptimisticListUpdate(
 		() => {
-			updateLocalStateAndUI([loadingEntry, ...localEntries]);
+			updateLocalStateAndUI([loadingEntry, ...getLocalEntries()]);
 			UI.showStatusMessage('Compressing photo...');
 			return loadingEntry;
 		},
@@ -224,10 +192,10 @@ async function handlePhotoUpload(file: File) {
 
 			if (finalEntry && finalEntry.id) {
 				// Replace the temporary entry with the final one from the API
-				updateLocalStateAndUI(localEntries.map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
+				updateLocalStateAndUI(getLocalEntries().map((entry) => (entry.id === optimisticEntry.id ? finalEntry : entry)));
 			} else {
 				// If API failed but didn't throw (e.g., analysis failure), remove temp entry
-				updateLocalStateAndUI(localEntries.filter((entry) => entry.id !== optimisticEntry.id));
+				updateLocalStateAndUI(getLocalEntries().filter((entry) => entry.id !== optimisticEntry.id));
 			}
 		},
 		'Photo added successfully',
@@ -241,11 +209,11 @@ async function handleDelete(identifier: string, isUrl: boolean = true) {
 
 	if (isUrl) {
 		const urlToDelete = decodeURIComponent(identifier);
-		entryToDelete = localEntries.find((entry) => entry.url === urlToDelete);
+		entryToDelete = getLocalEntries().find((entry) => entry.url === urlToDelete);
 		idToDelete = entryToDelete?.id;
 	} else {
 		idToDelete = identifier;
-		entryToDelete = localEntries.find((entry) => entry.id === idToDelete);
+		entryToDelete = getLocalEntries().find((entry) => entry.id === idToDelete);
 	}
 
 	if (!entryToDelete || !idToDelete) {
@@ -255,11 +223,11 @@ async function handleDelete(identifier: string, isUrl: boolean = true) {
 	}
 
 	const deletedEntryData = { ...entryToDelete };
-	const originalIndex = localEntries.findIndex((e) => e.id === idToDelete);
+	const originalIndex = getLocalEntries().findIndex((e) => e.id === idToDelete);
 
 	await performOptimisticListUpdate(
 		() => {
-			const optimisticEntries = localEntries.filter((entry) => entry.id !== idToDelete);
+			const optimisticEntries = getLocalEntries().filter((entry) => entry.id !== idToDelete);
 			updateLocalStateAndUI(optimisticEntries);
 			UI.showStatusMessage('Deleting event...');
 			return { deletedEntryData, originalIndex };
@@ -276,7 +244,7 @@ async function handleDelete(identifier: string, isUrl: boolean = true) {
 async function handleClearAll() {
 	if (!confirm('Are you sure you want to clear all events? This cannot be undone.')) return;
 
-	const originalEntries = [...localEntries];
+	const originalEntries = [...getLocalEntries()];
 
 	await performOptimisticListUpdate(
 		() => {
@@ -410,71 +378,6 @@ async function handlePaste() {
 }
 
 // const USER_STORAGE_KEY = 'happenings_user'; // This is defined below, removing duplicate
-const USER_STORAGE_KEY = 'happenings_user';
-const USER_ENTRIES_STORAGE_KEY = 'happenings_user_entries';
-
-type User = { username: string; isAuthenticated: boolean; id?: string };
-let currentUser: User = { username: 'anonymous', isAuthenticated: false };
-
-const getUserFromStorage = (): User | null => {
-	try {
-		const userData = localStorage.getItem(USER_STORAGE_KEY);
-		if (userData) {
-			const parsed = JSON.parse(userData);
-			if (parsed && parsed.isAuthenticated && parsed.username) {
-				return parsed as User;
-			}
-		}
-	} catch (e) {
-		console.error('Error retrieving user from storage:', e);
-	}
-	return null;
-};
-
-const saveUserToStorage = (user: User | null): void => {
-	try {
-		if (user && user.isAuthenticated) {
-			localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-		} else {
-			localStorage.removeItem(USER_STORAGE_KEY);
-		}
-	} catch (e) {
-		console.error('Error saving user to storage:', e);
-	}
-};
-
-const getUserEntriesFromStorage = (): LinkEntry[] => {
-	const entriesData = localStorage.getItem(USER_ENTRIES_STORAGE_KEY);
-	if (!entriesData) {
-		return [];
-	}
-
-	try {
-		const parsed = JSON.parse(entriesData);
-		if (Array.isArray(parsed)) {
-			return parsed as LinkEntry[];
-		}
-		console.warn('User entries from storage was not an array. Clearing malformed data:', parsed);
-	} catch (e) {
-		console.error('Error parsing user entries from storage. Clearing potentially corrupted data:', e);
-	}
-
-	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
-	return [];
-};
-
-const saveUserEntriesToStorage = (entries: LinkEntry[]): void => {
-	try {
-		localStorage.setItem(USER_ENTRIES_STORAGE_KEY, JSON.stringify(entries));
-	} catch (e) {
-		console.error('Error saving user entries to storage:', e);
-	}
-};
-
-const setAuthState = (state: 'authenticated' | 'unauthenticated') => {
-	document.documentElement.classList.remove('authenticated', 'unauthenticated');
-	document.documentElement.classList.add(state);
-};
 
 async function initializeAppAuth(): Promise<void> {
 	let initialLoadUser: User | null = null;
@@ -484,7 +387,7 @@ async function initializeAppAuth(): Promise<void> {
 		initialLoadUser = getUserFromStorage();
 		if (initialLoadUser) {
 			console.log('Found stored user data for', initialLoadUser.username);
-			currentUser = initialLoadUser;
+			setCurrentUser(initialLoadUser);
 			setAuthState('authenticated');
 			updateUserInterface();
 
@@ -497,7 +400,7 @@ async function initializeAppAuth(): Promise<void> {
 			initializeData().catch(console.error);
 		} else {
 			console.log('No user data found.');
-			currentUser = { username: 'anonymous', isAuthenticated: false };
+			setCurrentUser({ username: 'anonymous', isAuthenticated: false });
 			setAuthState('unauthenticated');
 			updateUserInterface();
 			updateLocalStateAndUI([]);
@@ -505,7 +408,7 @@ async function initializeAppAuth(): Promise<void> {
 		}
 	} catch (e) {
 		console.error('Error during optimistic auth setup:', e);
-		currentUser = { username: 'anonymous', isAuthenticated: false };
+		setCurrentUser({ username: 'anonymous', isAuthenticated: false });
 		setAuthState('unauthenticated');
 		updateUserInterface();
 		updateLocalStateAndUI([]);
@@ -518,7 +421,7 @@ async function initializeAppAuth(): Promise<void> {
 		if (serverUser && serverUser.isAuthenticated) {
 			if (!currentUser.isAuthenticated || currentUser.username !== serverUser.username) {
 				console.log('Auth state corrected by server: Authenticated as', serverUser.username);
-				currentUser = serverUser;
+				setCurrentUser(serverUser);
 				saveUserToStorage(currentUser);
 				setAuthState('authenticated');
 				updateUserInterface();
@@ -564,7 +467,7 @@ function updateUserInterface() {
 
 function clearClientSessionState() {
 	saveUserToStorage(null);
-	currentUser = { username: 'anonymous', isAuthenticated: false };
+	setCurrentUser({ username: 'anonymous', isAuthenticated: false });
 	setAuthState('unauthenticated');
 	updateUserInterface();
 	updateLocalStateAndUI([]);
@@ -689,6 +592,7 @@ function setupAuthDialog() {
 				authDialog.close();
 				resetAuthForm();
 
+				setCurrentUser(response);
 				saveUserToStorage(response);
 
 				UI.showStatusMessage(`Welcome, ${response.username}!`);
@@ -890,7 +794,7 @@ function showUserDialog() {
 	accountUsername.textContent = currentUser.username;
 
 	// Enable/disable "Clear All Events" button based on localEntries
-	clearAllEventsBtn.disabled = localEntries.length === 0;
+	clearAllEventsBtn.disabled = getLocalEntries().length === 0;
 
 	const isDarkMode = document.documentElement.classList.contains('dark');
 	userDialog.classList.toggle('dark', isDarkMode);
@@ -1003,7 +907,6 @@ async function showCalendarDialog() {
 document.addEventListener('DOMContentLoaded', () => {
 	ThemeManager.init();
 	UI.initEventDelegation();
-	// initializePhoton();
 
 	initializeAppAuth().catch((error) => {
 		console.error('Critical error during app initialization:', error);

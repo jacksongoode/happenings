@@ -1,5 +1,6 @@
 import { getFavicon, sortEntries } from './utils';
-import { handleDelete, showImagePreview, updateLocalStateAndUI } from './app';
+import { handleDelete, showImagePreview } from './app';
+import { updateLocalStateAndUI } from './state';
 import { API } from './api';
 import type { LinkEntry, EntryDetails } from '../../common/types';
 
@@ -952,5 +953,4 @@ const UI = {
 		return this._currentEntries;
 	},
 };
-
 export { UI };
