@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import "tailwindcss";
 
 /* Configure dark mode */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -6,7 +6,8 @@
 :root {
 	--neutral-backdrop: rgba(0, 0, 0, 0.5);
 	--neutral-backdrop-dark: rgba(0, 0, 0, 0.7);
-	--dialog-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+	--dialog-shadow:
+		0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
 	--transition-standard: 200ms ease-out;
 	--btn-transition: background-color 150ms;
 }
@@ -61,7 +62,7 @@
 
 	/* --- Header --- */
 	.title-button {
-		@apply text-xl font-medium rounded-lg transition-colors opacity-80
+		@/* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ apply text-xl font-medium rounded-lg transition-colors opacity-80
 			   hover:bg-black/[.05] dark:hover:bg-neutral-800 hover:opacity-100
 			   focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800
 			   focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500
@@ -74,7 +75,7 @@
 	}
 
 	.header-icon-button {
-		@apply p-2 w-10 h-10 flex items-center justify-center /* Ensure consistent height and centering */
+		@/* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ apply p-2 w-10 h-10 flex items-center justify-center /* Ensure consistent height and centering */
 			   rounded-lg transition-colors opacity-80 hover:opacity-100
 			   hover:bg-black/[.05] dark:hover:bg-neutral-800
 			   focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800
@@ -94,7 +95,7 @@
 	#uploadPhotoButton svg,
 	.preview-btn svg,
 	.delete-btn svg,
-	button[type='submit'].form-adjacent-button svg {
+	button[type="submit"].form-adjacent-button svg {
 		@apply w-4 h-4;
 	}
 
@@ -123,7 +124,12 @@
 	/* Nested past events list styles */
 	.past-events-list {
 		/* Apply scroll fade mask */
-		mask-image: linear-gradient(transparent, black 1rem, black calc(100% - 1rem), transparent);
+		mask-image: linear-gradient(
+			transparent,
+			black 1rem,
+			black calc(100% - 1rem),
+			transparent
+		);
 		mask-size: 100% 100%;
 		mask-repeat: no-repeat;
 	}
@@ -223,9 +229,9 @@
 
 		/* Loading state */
 		&.loading::after {
-			content: '';
+			content: "";
 			@apply absolute w-10 h-10 border-4 border-neutral-200 rounded-full animate-spin;
-			border-top-color: theme('colors.neutral.500');
+			border-top-color: theme("colors.neutral.500");
 			z-index: 10;
 		}
 
@@ -237,7 +243,7 @@
 	.dark .image-dialog {
 		&.loading::after {
 			@apply border-neutral-700;
-			border-top-color: theme('colors.neutral.300');
+			border-top-color: theme("colors.neutral.300");
 		}
 	}
 
@@ -345,7 +351,12 @@
 
 /* Scroll fade for link list */
 #linkList {
-	mask-image: linear-gradient(transparent, black 1rem, black calc(100% - 1rem), transparent);
+	mask-image: linear-gradient(
+		transparent,
+		black 1rem,
+		black calc(100% - 1rem),
+		transparent
+	);
 	mask-size: 100% 100%;
 	mask-repeat: no-repeat;
 }

@@ -1,8 +1,12 @@
-import { normalizeEventUrl, isValidUrl, compareUrls } from '../../common/utils/url-utils';
-import type { LinkEntry, EntryDetails } from '../../common/types';
-import type { ServerUser } from '../utils/auth-utils';
-import { KVNamespace } from '@cloudflare/workers-types';
-import { v4 as uuidv4 } from 'uuid';
+import type { KVNamespace } from "@cloudflare/workers-types";
+import { v4 as uuidv4 } from "uuid";
+import type { EntryDetails, LinkEntry } from "../../common/types";
+import {
+	compareUrls,
+	isValidUrl,
+	normalizeEventUrl,
+} from "../../common/utils/url-utils";
+import type { ServerUser } from "../utils/auth-utils";
 
 /**
  * Service class for managing LinkEntry data stored in Cloudflare KV Namespace.
@@ -22,8 +26,15 @@ export class KVLinkService {
 	 */
 	constructor(kv: KVNamespace, user?: ServerUser) {
 		this.kv = kv;
-		this.user = user || { id: 'anonymous', username: 'anonymous', isAuthenticated: false }; // Default to anonymous
-		this.linksKey = this.user.id === 'anonymous' ? 'links:anonymous' : `links:${this.user.id}`;
+		this.user = user || {
+			id: "anonymous",
+			username: "anonymous",
+			isAuthenticated: false,
+		}; // Default to anonymous
+		this.linksKey =
+			this.user.id === "anonymous"
+				? "links:anonymous"
+				: `links:${this.user.id}`;
 	}
 
 	/**
@@ -31,7 +42,7 @@ export class KVLinkService {
 	 * @returns A promise resolving to an array of LinkEntry objects.
 	 */
 	public async getLinks(): Promise<LinkEntry[]> {
-		return JSON.parse((await this.kv.get(this.linksKey)) || '[]');
+		return JSON.parse((await this.kv.get(this.linksKey)) || "[]");
 	}
 
 	/**
@@ -46,15 +57,17 @@ export class KVLinkService {
 	async addLink(url: string, details: EntryDetails): Promise<LinkEntry> {
 		// Standard URL validation
 		if (!isValidUrl(url)) {
-			throw new Error('Invalid URL provided');
+			throw new Error("Invalid URL provided");
 		}
 		const normalized = normalizeEventUrl(url);
 		const currentLinks = await this.getLinks();
 
 		// Check if a link with the same normalized URL already exists
-		const existingEntry = currentLinks.find((link) => compareUrls(link.url, normalized));
+		const existingEntry = currentLinks.find((link) =>
+			compareUrls(link.url, normalized),
+		);
 		if (existingEntry) {
-			throw new Error('Link already exists'); // Duplicate check
+			throw new Error("Link already exists"); // Duplicate check
 		}
 
 		const mapLink = this._generateMapLink(details.location);
@@ -65,7 +78,11 @@ export class KVLinkService {
 		};
 
 		const newId = uuidv4();
-		const newEntry: LinkEntry = { id: newId, url: normalized, details: completeDetails };
+		const newEntry: LinkEntry = {
+			id: newId,
+			url: normalized,
+			details: completeDetails,
+		};
 
 		const updatedLinks = [newEntry, ...currentLinks]; // Prepend new entry
 		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
@@ -82,7 +99,10 @@ export class KVLinkService {
 	 * @returns A promise resolving to the updated LinkEntry.
 	 * @throws Error if the link entry with the given ID is not found.
 	 */
-	async updateLinkDetails(id: string, details: Partial<EntryDetails>): Promise<LinkEntry> {
+	async updateLinkDetails(
+		id: string,
+		details: Partial<EntryDetails>,
+	): Promise<LinkEntry> {
 		const currentLinks = await this.getLinks();
 		const linkIndex = currentLinks.findIndex((link) => link.id === id);
 
@@ -94,7 +114,7 @@ export class KVLinkService {
 
 		// Regenerate mapLink if location is being updated
 		let mapLinkToUpdate: string | undefined = entryToUpdate.details?.mapLink;
-		if (details.hasOwnProperty('location')) {
+		if (Object.hasOwn(details, "location")) {
 			mapLinkToUpdate = this._generateMapLink(details.location);
 		}
 
@@ -147,12 +167,16 @@ export class KVLinkService {
 		}
 		const currentLinks = await this.getLinks();
 		const idsToDeleteSet = new Set(ids);
-		const updatedLinks = currentLinks.filter((link) => !idsToDeleteSet.has(link.id));
+		const updatedLinks = currentLinks.filter(
+			(link) => !idsToDeleteSet.has(link.id),
+		);
 
 		if (updatedLinks.length !== currentLinks.length) {
 			await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
 		} else {
-			console.warn(`None of the provided IDs found for deletion: ${ids.join(', ')}`); // Log if no IDs matched
+			console.warn(
+				`None of the provided IDs found for deletion: ${ids.join(", ")}`,
+			); // Log if no IDs matched
 		}
 	}
 
@@ -176,7 +200,7 @@ export class KVLinkService {
 	 * @returns The cache key for the favicon.
 	 */
 	private getFaviconKey(domain: string): string {
-		const userId = this.user.id === 'anonymous' ? 'anonymous' : this.user.id;
+		const userId = this.user.id === "anonymous" ? "anonymous" : this.user.id;
 		return `favicon:${userId}:${domain}`;
 	}
 
@@ -196,10 +220,15 @@ export class KVLinkService {
 	 * @param faviconDataUrl The base64 data URL of the favicon.
 	 * @returns A promise that resolves when the favicon is stored.
 	 */
-	public async setFavicon(domain: string, faviconDataUrl: string): Promise<void> {
+	public async setFavicon(
+		domain: string,
+		faviconDataUrl: string,
+	): Promise<void> {
 		const key = this.getFaviconKey(domain);
 		// Store favicons with a TTL, e.g., 30 days, to allow for updates
 		// Expiration TTL is in seconds. 30 days = 30 * 24 * 60 * 60 = 2,592,000 seconds.
-		await this.kv.put(key, faviconDataUrl, { expirationTtl: KVLinkService.FAVICON_CACHE_TTL_SECONDS });
+		await this.kv.put(key, faviconDataUrl, {
+			expirationTtl: KVLinkService.FAVICON_CACHE_TTL_SECONDS,
+		});
 	}
 }

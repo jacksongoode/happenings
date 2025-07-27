@@ -1,5 +1,5 @@
-import type { ServerUser } from './utils/auth-utils';
-import type { Env } from './index'; // Assuming Env is defined in index.ts
+import type { Env } from "./index"; // Assuming Env is defined in index.ts
+import type { ServerUser } from "./utils/auth-utils";
 
 /**
  * Handler function for processing route requests.
@@ -9,7 +9,12 @@ import type { Env } from './index'; // Assuming Env is defined in index.ts
  * @param params Optional route parameters extracted from the URL
  * @returns Promise resolving to a Response
  */
-type Handler = (request: Request, env: Env, user: ServerUser, params?: Record<string, string>) => Promise<Response>;
+type Handler = (
+	request: Request,
+	env: Env,
+	user: ServerUser,
+	params?: Record<string, string>,
+) => Promise<Response>;
 
 /**
  * Represents a route configuration in the router.
@@ -45,16 +50,22 @@ export class Router {
 	 * @param authRequired Whether authentication is required
 	 * @returns The router instance for chaining
 	 */
-	add(method: string, path: string, handler: Handler, authRequired = false): Router {
+	add(
+		method: string,
+		path: string,
+		handler: Handler,
+		authRequired = false,
+	): Router {
 		const paramNames: string[] = [];
 
 		// Convert path segments like /:id into regex capture groups
-		const pathRegex = path.replace(/\/:([^\/]+)/g, (_, name) => {
+		const pathRegex = path.replace(/\/:([^/]+)/g, (_, name) => {
 			paramNames.push(name);
-			return '/([^/]+)'; // Capture group for the parameter value
+			return "/([^/]+)"; // Capture group for the parameter value
 		});
 
-		const regex = paramNames.length > 0 ? new RegExp(`^${pathRegex}$`) : undefined;
+		const regex =
+			paramNames.length > 0 ? new RegExp(`^${pathRegex}$`) : undefined;
 
 		this.routes.push({
 			method,
@@ -75,7 +86,11 @@ export class Router {
 	 * @param user The authenticated user information
 	 * @returns Promise resolving to a Response, or null if no route matches
 	 */
-	async handle(request: Request, env: Env, user: ServerUser): Promise<Response | null> {
+	async handle(
+		request: Request,
+		env: Env,
+		user: ServerUser,
+	): Promise<Response | null> {
 		const url = new URL(request.url);
 		const method = request.method;
 		const pathname = url.pathname;
@@ -92,7 +107,7 @@ export class Router {
 			// If we have a match (params can be undefined for non-parameterized routes)
 			if (params !== null) {
 				// Check authentication if required
-				if (route.authRequired && (!user || user.id === 'anonymous')) {
+				if (route.authRequired && (!user || user.id === "anonymous")) {
 					return this.createAuthError();
 				}
 
@@ -111,7 +126,10 @@ export class Router {
 	 * @param pathname The URL pathname to match
 	 * @returns Record of parameters if matched, null if not matched
 	 */
-	private matchRoute(route: Route, pathname: string): Record<string, string> | undefined | null {
+	private matchRoute(
+		route: Route,
+		pathname: string,
+	): Record<string, string> | undefined | null {
 		// If the route has a regex pattern, try to match with it
 		if (route.regex && route.paramNames && route.paramNames.length > 0) {
 			const match = pathname.match(route.regex);
@@ -144,13 +162,13 @@ export class Router {
 	private createAuthError(): Response {
 		const apiError = {
 			success: false,
-			error: { message: 'Authentication required' },
+			error: { message: "Authentication required" },
 			status: 401,
 		};
 
 		return new Response(JSON.stringify(apiError), {
 			status: 401,
-			headers: { 'Content-Type': 'application/json' },
+			headers: { "Content-Type": "application/json" },
 		});
 	}
 }

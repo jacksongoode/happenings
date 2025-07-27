@@ -1,22 +1,32 @@
-import type { LinkEntry, User } from '../../common/types';
-import { UI } from './ui';
-import { sortEntries } from './utils';
+import { atom, onSet } from "nanostores";
+import type { LinkEntry, User } from "../../common/types";
+import { sortEntries } from "./utils";
 
-export const USER_STORAGE_KEY = 'happenings_user';
-export const USER_ENTRIES_STORAGE_KEY = 'happenings_user_entries';
+// --- Store Definitions ---
 
-export let currentUser: User = { username: 'anonymous', isAuthenticated: false };
-export let localEntries: LinkEntry[] = [];
+export const USER_STORAGE_KEY = "happenings_user";
+export const USER_ENTRIES_STORAGE_KEY = "happenings_user_entries";
 
-export function getLocalEntries() {
-	return localEntries;
-}
+/**
+ * Holds the current user's state.
+ * Initial state is loaded from localStorage.
+ */
+export const $currentUser = atom<User>(getUserFromStorage());
 
-export function setCurrentUser(user: User) {
-	currentUser = user;
-}
+/**
+ * Holds the list of all link entries.
+ * Initial state is loaded from localStorage.
+ */
+export const $localEntries = atom<LinkEntry[]>(getUserEntriesFromStorage());
 
-export const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
+// --- State-Modifying Functions ---
+
+/**
+ * Updates the entire list of local entries.
+ * Ensures entries are unique and sorted.
+ * @param newEntries The new array of LinkEntry objects.
+ */
+export const setLocalEntries = (newEntries: LinkEntry[]) => {
 	const uniqueEntriesMap = new Map<string, LinkEntry>();
 	newEntries.forEach((entry) => {
 		if (entry.id) {
@@ -24,22 +34,56 @@ export const updateLocalStateAndUI = (newEntries: LinkEntry[]) => {
 		}
 	});
 	const uniqueEntries = Array.from(uniqueEntriesMap.values());
+	$localEntries.set(sortEntries(uniqueEntries));
+};
 
-	localEntries = sortEntries(uniqueEntries);
-	UI.updateList(localEntries);
+/**
+ * Sets the authentication state and updates the user object.
+ * @param user The user object. If null, it signifies logout.
+ */
+export const setAuthenticatedUser = (user: User | null) => {
+	const authState =
+		user && user.isAuthenticated ? "authenticated" : "unauthenticated";
+	document.documentElement.classList.remove("authenticated", "unauthenticated");
+	document.documentElement.classList.add(authState);
+	$currentUser.set(user ?? { username: "anonymous", isAuthenticated: false });
+};
 
-	// Save entries to localStorage if user is authenticated
-	if (currentUser && currentUser.isAuthenticated) {
-		saveUserEntriesToStorage(localEntries);
+// --- Persistence (Side-Effects) ---
+
+/**
+ * Listens for changes to the currentUser store and saves them to localStorage.
+ */
+onSet($currentUser, ({ newValue }) => {
+	try {
+		if (newValue && newValue.isAuthenticated) {
+			localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(newValue));
+		} else {
+			localStorage.removeItem(USER_STORAGE_KEY);
+		}
+	} catch (e) {
+		console.error("Error saving user to storage:", e);
 	}
-};
+});
 
-export const setAuthState = (state: 'authenticated' | 'unauthenticated') => {
-	document.documentElement.classList.remove('authenticated', 'unauthenticated');
-	document.documentElement.classList.add(state);
-};
+/**
+ * Listens for changes to the localEntries store and saves them to localStorage
+ * ONLY if the user is authenticated.
+ */
+onSet($localEntries, ({ newValue }) => {
+	const user = $currentUser.get();
+	if (user && user.isAuthenticated) {
+		try {
+			localStorage.setItem(USER_ENTRIES_STORAGE_KEY, JSON.stringify(newValue));
+		} catch (e) {
+			console.error("Error saving user entries to storage:", e);
+		}
+	}
+});
 
-export const getUserFromStorage = (): User | null => {
+// --- Utility functions to get initial state ---
+
+function getUserFromStorage(): User {
 	try {
 		const userData = localStorage.getItem(USER_STORAGE_KEY);
 		if (userData) {
@@ -49,47 +93,29 @@ export const getUserFromStorage = (): User | null => {
 			}
 		}
 	} catch (e) {
-		console.error('Error retrieving user from storage:', e);
+		console.error("Error retrieving user from storage:", e);
 	}
-	return null;
-};
+	return { username: "anonymous", isAuthenticated: false };
+}
 
-export const saveUserToStorage = (user: User | null): void => {
-	try {
-		if (user && user.isAuthenticated) {
-			localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-		} else {
-			localStorage.removeItem(USER_STORAGE_KEY);
-		}
-	} catch (e) {
-		console.error('Error saving user to storage:', e);
-	}
-};
-
-export const getUserEntriesFromStorage = (): LinkEntry[] => {
+function getUserEntriesFromStorage(): LinkEntry[] {
 	const entriesData = localStorage.getItem(USER_ENTRIES_STORAGE_KEY);
 	if (!entriesData) {
 		return [];
 	}
-
 	try {
 		const parsed = JSON.parse(entriesData);
 		if (Array.isArray(parsed)) {
 			return parsed as LinkEntry[];
 		}
-		console.warn('User entries from storage was not an array. Clearing malformed data:', parsed);
+		console.warn(
+			"User entries from storage was not an array. Clearing malformed data.",
+		);
 	} catch (e) {
-		console.error('Error parsing user entries from storage. Clearing potentially corrupted data:', e);
+		console.error(
+			"Error parsing user entries from storage. Clearing potentially corrupted data.",
+		);
 	}
-
 	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
 	return [];
-};
-
-export const saveUserEntriesToStorage = (entries: LinkEntry[]): void => {
-	try {
-		localStorage.setItem(USER_ENTRIES_STORAGE_KEY, JSON.stringify(entries));
-	} catch (e) {
-		console.error('Error saving user entries to storage:', e);
-	}
-};
+}

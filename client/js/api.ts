@@ -2,15 +2,15 @@
  * This module encapsulates all API functions for interacting with the backend
  */
 
-import { sleep, withRetries } from './utils';
-import type { LinkEntry, EntryDetails, User } from '../../common/types'; // Import shared types
+import type { EntryDetails, LinkEntry, User } from "../../common/types"; // Import shared types
+import { sleep, withRetries } from "./utils";
 
 // Define type for user cache
 type UserCacheData = User & { id: string }; // Ensure ID is present
 
 const defaultOptions = {
 	headers: {
-		'Content-Type': 'application/json',
+		"Content-Type": "application/json",
 	},
 };
 
@@ -42,8 +42,8 @@ async function handleApiResponse(response: Response): Promise<any> {
 	}
 
 	// Check if the response is JSON
-	const contentType = response.headers.get('content-type');
-	if (!contentType || !contentType.includes('application/json')) {
+	const contentType = response.headers.get("content-type");
+	if (!contentType || !contentType.includes("application/json")) {
 		// If not JSON, return null (or potentially the text content if needed)
 		return null;
 	}
@@ -52,15 +52,15 @@ async function handleApiResponse(response: Response): Promise<any> {
 	try {
 		const body = await response.json();
 		// If body exists and has a 'data' property, return that
-		if (body && body.hasOwnProperty('data')) {
+		if (body && Object.hasOwn(body, "data")) {
 			return body.data;
 		}
 		// Otherwise, return the whole body (handles cases without the wrapper)
 		return body;
 	} catch (e) {
 		// Handle JSON parsing error
-		console.error('Failed to parse JSON response', e);
-		throw new Error('Invalid JSON response from server');
+		console.error("Failed to parse JSON response", e);
+		throw new Error("Invalid JSON response from server");
 	}
 }
 
@@ -82,9 +82,12 @@ const API = {
 				const res = await fetch(`/api/${endpoint}`, mergedOptions);
 
 				if (res.status === 429) {
-					const retryAfter = parseInt(res.headers.get('Retry-After') || '1', 10);
+					const retryAfter = parseInt(
+						res.headers.get("Retry-After") || "1",
+						10,
+					);
 					await sleep(retryAfter * 1000);
-					throw new Error('Rate limited');
+					throw new Error("Rate limited");
 				}
 
 				// Let handleApiResponse deal with response data/errors
@@ -98,7 +101,15 @@ const API = {
 		};
 
 		// Skip retries for auth-related endpoints
-		const authEndpoints = ['me', 'login', 'logout', 'register', 'account', 'me/calendar-url', 'me/regenerate-calendar-token'];
+		const authEndpoints = [
+			"me",
+			"login",
+			"logout",
+			"register",
+			"account",
+			"me/calendar-url",
+			"me/regenerate-calendar-token",
+		];
 		// Check if endpoint *starts* with any of these (to handle /account delete)
 		if (authEndpoints.some((authEp) => endpoint.startsWith(authEp))) {
 			return makeRequest();
@@ -115,11 +126,11 @@ const API = {
 		withRetries(async () => {
 			try {
 				// API.request now returns the data array directly (or null)
-				const data = await API.request('happenings');
+				const data = await API.request("happenings");
 				return data || []; // Return data or empty array if data is missing/null
 			} catch (error) {
 				// Specify error type
-				console.error('Error fetching events:', error);
+				console.error("Error fetching events:", error);
 				return []; // Return empty array on failure
 			}
 		}),
@@ -136,17 +147,17 @@ const API = {
 			// Always send IDs in the body
 			const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
 			if (ids.length === 0) {
-				console.warn('API.delete called with empty ID array.');
+				console.warn("API.delete called with empty ID array.");
 				return null; // Nothing to delete
 			}
 
 			return await API.request(`happenings`, {
-				method: 'DELETE',
+				method: "DELETE",
 				// Send IDs in the body
 				body: JSON.stringify({ ids }),
 			});
 		} catch (error: any) {
-			const idString = Array.isArray(idOrIds) ? idOrIds.join(', ') : idOrIds;
+			const idString = Array.isArray(idOrIds) ? idOrIds.join(", ") : idOrIds;
 			console.error(`Error deleting event(s) with ID(s) ${idString}:`, error);
 			throw error; // Re-throw to allow UI handling
 		}
@@ -159,8 +170,8 @@ const API = {
 	 */
 	addLink: (url: string): Promise<LinkEntry> => {
 		// Calls the backend endpoint that performs analysis *before* adding.
-		return API.request('happenings/analyze', {
-			method: 'POST',
+		return API.request("happenings/analyze", {
+			method: "POST",
 			body: JSON.stringify({ url }),
 		});
 	},
@@ -171,15 +182,18 @@ const API = {
 	 * @param {string} filename - The original filename.
 	 * @returns {Promise<{ key: string }>} Promise resolving to an object containing the R2 object key.
 	 */
-	uploadPhoto: async (blob: Blob, filename: string): Promise<{ key: string }> => {
+	uploadPhoto: async (
+		blob: Blob,
+		filename: string,
+	): Promise<{ key: string }> => {
 		// We need to send raw binary data, not JSON
 		const headers = {
-			'Content-Type': blob.type || 'image/jpeg', // Send the blob's MIME type
-			'X-Filename': encodeURIComponent(filename), // Send filename via header
+			"Content-Type": blob.type || "image/jpeg", // Send the blob's MIME type
+			"X-Filename": encodeURIComponent(filename), // Send filename via header
 		};
 		// Use fetch directly here as API.request assumes JSON request/response
-		const response = await fetch('/api/happenings/upload-image', {
-			method: 'POST',
+		const response = await fetch("/api/happenings/upload-image", {
+			method: "POST",
 			headers: headers,
 			body: blob,
 		});
@@ -197,7 +211,9 @@ const API = {
 		// Expecting { success: true, data: { key: '...' } }
 		const result = await response.json();
 		if (!result.success || !result.data?.key) {
-			throw new Error('Image upload succeeded but server did not return a valid key.');
+			throw new Error(
+				"Image upload succeeded but server did not return a valid key.",
+			);
 		}
 		return result.data; // Should be { key: '...' }
 	},
@@ -210,8 +226,8 @@ const API = {
 	 */
 	analyzePhotoByKey: (key: string, filename: string): Promise<LinkEntry> => {
 		// This endpoint now expects the R2 key, not the data URL
-		return API.request('happenings/analyze-photo', {
-			method: 'POST',
+		return API.request("happenings/analyze-photo", {
+			method: "POST",
 			body: JSON.stringify({ key, filename }),
 		});
 	},
@@ -221,8 +237,8 @@ const API = {
 	 * @returns {Promise<null>} Null on success.
 	 */
 	clearAll: async (): Promise<null> => {
-		return API.request('happenings/clear', {
-			method: 'POST',
+		return API.request("happenings/clear", {
+			method: "POST",
 		});
 	},
 
@@ -231,8 +247,8 @@ const API = {
 	 * @returns {Promise<any>} Backend confirmation message.
 	 */
 	forceClear: (): Promise<{ message: string }> => {
-		return API.request('happenings/force-clear', {
-			method: 'POST',
+		return API.request("happenings/force-clear", {
+			method: "POST",
 		});
 	},
 
@@ -242,10 +258,13 @@ const API = {
 	 * @param {Partial<EntryDetails>} updates - The updates to apply.
 	 * @returns {Promise<LinkEntry>} The updated happening entry.
 	 */
-	update: async (id: string, updates: Partial<EntryDetails>): Promise<LinkEntry> => {
+	update: async (
+		id: string,
+		updates: Partial<EntryDetails>,
+	): Promise<LinkEntry> => {
 		try {
 			return await API.request(`happenings/${id}`, {
-				method: 'PATCH',
+				method: "PATCH",
 				body: JSON.stringify({ updates }),
 			});
 		} catch (error: any) {
@@ -258,7 +277,9 @@ const API = {
 	 * Gets current user info.
 	 * @returns {Promise<UserCacheData | { username: string, isAuthenticated: false }>} User info.
 	 */
-	getUser: async (): Promise<UserCacheData | { username: string; isAuthenticated: false }> => {
+	getUser: async (): Promise<
+		UserCacheData | { username: string; isAuthenticated: false }
+	> => {
 		// 1. Check in-memory cache
 		if (userCache) {
 			return userCache;
@@ -266,10 +287,14 @@ const API = {
 
 		// 2. If not in memory, ALWAYS try calling /api/me.
 		try {
-			const userData = (await API.request('me')) as UserCacheData | null;
+			const userData = (await API.request("me")) as UserCacheData | null;
 
 			if (userData?.username && userData?.id) {
-				userCache = { id: userData.id, username: userData.username, isAuthenticated: true };
+				userCache = {
+					id: userData.id,
+					username: userData.username,
+					isAuthenticated: true,
+				};
 				return userCache as UserCacheData;
 			} else {
 				userCache = null;
@@ -279,7 +304,7 @@ const API = {
 		}
 
 		// 3. If all else fails, return anonymous user
-		return { username: 'anonymous', isAuthenticated: false };
+		return { username: "anonymous", isAuthenticated: false };
 	},
 
 	/**
@@ -306,8 +331,8 @@ const API = {
 	 * @returns {Promise<UserCacheData>} Login result including user data.
 	 */
 	login: (username: string, password: string): Promise<UserCacheData> => {
-		return API.request('login', {
-			method: 'POST',
+		return API.request("login", {
+			method: "POST",
 			body: JSON.stringify({ username, password }),
 		});
 	},
@@ -317,8 +342,8 @@ const API = {
 	 * @returns {Promise<any>} Logout result (structure depends on backend).
 	 */
 	logout: (): Promise<any> => {
-		return API.request('logout', {
-			method: 'POST',
+		return API.request("logout", {
+			method: "POST",
 		});
 	},
 
@@ -329,8 +354,8 @@ const API = {
 	 * @returns {Promise<UserCacheData>} Registration result including user data.
 	 */
 	register: (username: string, password: string): Promise<UserCacheData> => {
-		return API.request('register', {
-			method: 'POST',
+		return API.request("register", {
+			method: "POST",
 			body: JSON.stringify({ username, password }),
 		});
 	},
@@ -340,8 +365,8 @@ const API = {
 	 * @returns {Promise<any>} Result of account deletion.
 	 */
 	deleteAccount: (): Promise<any> => {
-		return API.request('account', {
-			method: 'DELETE',
+		return API.request("account", {
+			method: "DELETE",
 		});
 	},
 
@@ -357,7 +382,9 @@ const API = {
 	 * @returns {Promise<string>} The calendar URL.
 	 */
 	getCalendarUrl: async (): Promise<string> => {
-		const responseData = (await API.request('me/calendar-url')) as { calendarUrl: string };
+		const responseData = (await API.request("me/calendar-url")) as {
+			calendarUrl: string;
+		};
 		return responseData.calendarUrl;
 	},
 
@@ -366,8 +393,8 @@ const API = {
 	 * @returns {Promise<string>} The new calendar URL.
 	 */
 	regenerateCalendarToken: async (): Promise<string> => {
-		const responseData = (await API.request('me/regenerate-calendar-token', {
-			method: 'POST',
+		const responseData = (await API.request("me/regenerate-calendar-token", {
+			method: "POST",
 		})) as { calendarUrl: string };
 		return responseData.calendarUrl;
 	},

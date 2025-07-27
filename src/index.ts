@@ -1,5 +1,5 @@
-import { createApiRouter } from './api';
-import { verifySessionValue, type ServerUser } from './utils/auth-utils';
+import { createApiRouter } from "./api";
+import { type ServerUser, verifySessionValue } from "./utils/auth-utils";
 
 /**
  * Defines the environment variables and bindings expected by the Worker.
@@ -25,16 +25,25 @@ export interface Env {
  * @param env The environment bindings, specifically needing `env.HAPPENINGS`.
  * @returns A Promise resolving to a ServerUser object representing the identified user.
  */
-async function getUserFromRequest(request: Request, env: Env): Promise<ServerUser> {
-	const cookieHeader = request.headers.get('Cookie');
-	const cookies = cookieHeader ? Object.fromEntries(cookieHeader.split(';').map((c) => c.trim().split('='))) : {};
-	const sessionValue = cookies['happenings_session'];
+async function getUserFromRequest(
+	request: Request,
+	env: Env,
+): Promise<ServerUser> {
+	const cookieHeader = request.headers.get("Cookie");
+	const cookies = cookieHeader
+		? Object.fromEntries(
+				cookieHeader.split(";").map((c) => c.trim().split("=")),
+			)
+		: {};
+	const sessionValue = cookies["happenings_session"];
 
 	// Await the result from the async verification function, passing the KV namespace
 	const verifiedUser = await verifySessionValue(sessionValue, env.HAPPENINGS);
 
 	// Return the verified user or a default anonymous user object
-	return verifiedUser ? verifiedUser : { id: 'anonymous', username: 'anonymous', isAuthenticated: false };
+	return verifiedUser
+		? verifiedUser
+		: { id: "anonymous", username: "anonymous", isAuthenticated: false };
 }
 
 export default {
@@ -48,20 +57,24 @@ export default {
 	 * @param ctx The execution context.
 	 * @returns A Promise resolving to the Response.
 	 */
-	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	async fetch(
+		request: Request,
+		env: Env,
+		ctx: ExecutionContext,
+	): Promise<Response> {
 		const url = new URL(request.url);
 		// Await the user verification since it's now async
 		const user = await getUserFromRequest(request, env);
 
 		try {
 			// Handle API routes
-			if (url.pathname.startsWith('/api/')) {
+			if (url.pathname.startsWith("/api/")) {
 				const apiRouter = createApiRouter(env, user);
 				const response = await apiRouter.handle(request, env, user);
 
 				// If the router didn't handle the route, return 404
 				if (response === null) {
-					return new Response('API endpoint not found.', { status: 404 });
+					return new Response("API endpoint not found.", { status: 404 });
 				}
 				return response; // Return the API response
 			}
@@ -74,21 +87,23 @@ export default {
 					const object = await env.IMAGE_BUCKET.get(objectKey);
 
 					if (object === null) {
-						return new Response('Image not found', { status: 404 });
+						return new Response("Image not found", { status: 404 });
 					}
 
 					// Set appropriate headers
 					const headers = new Headers();
 					object.writeHttpMetadata(headers); // Copies metadata like Content-Type, Cache-Control etc.
-					headers.set('etag', object.httpEtag); // Set ETag for caching
+					headers.set("etag", object.httpEtag); // Set ETag for caching
 
 					// Return the image data
 					return new Response(object.body, {
 						headers,
 					});
 				} catch (r2Error: any) {
-					console.error(`R2 Get Error for key ${objectKey}: ${r2Error.message}`);
-					return new Response('Error retrieving image', { status: 500 });
+					console.error(
+						`R2 Get Error for key ${objectKey}: ${r2Error.message}`,
+					);
+					return new Response("Error retrieving image", { status: 500 });
 				}
 			}
 
@@ -96,8 +111,10 @@ export default {
 			return await env.ASSETS.fetch(request);
 		} catch (err: any) {
 			// Log any errors that occur during API handling, R2 fetching, or asset fetching
-			console.error(`Fetch Error: ${err instanceof Error ? err.stack : String(err)}`);
-			return new Response('Internal Server Error', { status: 500 });
+			console.error(
+				`Fetch Error: ${err instanceof Error ? err.stack : String(err)}`,
+			);
+			return new Response("Internal Server Error", { status: 500 });
 		}
 	},
 } satisfies ExportedHandler<Env>;

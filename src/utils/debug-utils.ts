@@ -1,4 +1,4 @@
-import { KVNamespace } from '@cloudflare/workers-types';
+import type { KVNamespace } from "@cloudflare/workers-types";
 
 export interface DebugInfo {
 	url: string;
@@ -23,21 +23,25 @@ export class DebugLogger {
 	 * Creates a debug session and returns the debug URL.
 	 * Call this before AI processing to set up the initial debug page.
 	 */
-	async createDebugSession(info: Omit<DebugInfo, 'aiResponse' | 'parsedResponse'>): Promise<string> {
-		const urlHash = btoa(info.url).replace(/[/+=]/g, '_').slice(0, 30);
+	async createDebugSession(
+		info: Omit<DebugInfo, "aiResponse" | "parsedResponse">,
+	): Promise<string> {
+		const urlHash = btoa(info.url).replace(/[/+=]/g, "_").slice(0, 30);
 		const timestamp = Date.now();
 		const filename = `debug-${urlHash}-${timestamp}.html`;
 
-		const debugContent = this.generateDebugHTML(info, filename, 'processing');
+		const debugContent = this.generateDebugHTML(info, filename, "processing");
 
 		try {
-			await this.kv.put(`debug:${filename}`, debugContent, { expirationTtl: 86400 });
+			await this.kv.put(`debug:${filename}`, debugContent, {
+				expirationTtl: 86400,
+			});
 			const debugUrl = `http://localhost:8787/api/debug/content/${filename}`;
 			console.log(`🔍 Debug: ${debugUrl}`);
 			return debugUrl;
 		} catch (error) {
-			console.warn('Failed to save debug content:', error);
-			return '';
+			console.warn("Failed to save debug content:", error);
+			return "";
 		}
 	}
 
@@ -48,24 +52,30 @@ export class DebugLogger {
 	async updateDebugSession(debugUrl: string, info: DebugInfo): Promise<void> {
 		if (!debugUrl) return;
 
-		const filename = debugUrl.split('/').pop();
+		const filename = debugUrl.split("/").pop();
 		if (!filename) return;
 
-		const debugContent = this.generateDebugHTML(info, filename, 'complete');
+		const debugContent = this.generateDebugHTML(info, filename, "complete");
 
 		try {
-			await this.kv.put(`debug:${filename}`, debugContent, { expirationTtl: 86400 });
+			await this.kv.put(`debug:${filename}`, debugContent, {
+				expirationTtl: 86400,
+			});
 		} catch (error) {
-			console.warn('Failed to update debug content:', error);
+			console.warn("Failed to update debug content:", error);
 		}
 	}
 
 	/**
 	 * Generates the HTML content for the debug page.
 	 */
-	private generateDebugHTML(info: DebugInfo, filename: string, status: 'processing' | 'complete'): string {
-		const isProcessing = status === 'processing';
-		const title = isProcessing ? 'Query Result (failed)' : 'Query Result';
+	private generateDebugHTML(
+		info: DebugInfo,
+		filename: string,
+		status: "processing" | "complete",
+	): string {
+		const isProcessing = status === "processing";
+		const title = isProcessing ? "Query Result (failed)" : "Query Result";
 
 		return `<!DOCTYPE html>
 <html>
@@ -97,8 +107,8 @@ export class DebugLogger {
             <h3>Request Info</h3>
             <div class="metadata">
                 <span class="meta-label">URL:</span><span class="meta-value">${info.url}</span>
-                <span class="meta-label">Parser:</span><span class="meta-value">${info.parser || 'None'}</span>
-                <span class="meta-label">Image:</span><span class="meta-value">${info.image || 'None'}</span>
+                <span class="meta-label">Parser:</span><span class="meta-value">${info.parser || "None"}</span>
+                <span class="meta-label">Image:</span><span class="meta-value">${info.image || "None"}</span>
                 <span class="meta-label">Original Size:</span><span class="meta-value">${info.originalSize} chars</span>
                 <span class="meta-label">Processed Size:</span><span class="meta-value">${info.processedSize} chars</span>
             </div>
@@ -127,12 +137,12 @@ export class DebugLogger {
         
         <div class="section">
             <h3>Original HTML</h3>
-            <pre>${this.escapeHtml(typeof info.originalContent === 'string' ? info.originalContent : JSON.stringify(info.originalContent, null, 2))}</pre>
+            <pre>${this.escapeHtml(typeof info.originalContent === "string" ? info.originalContent : JSON.stringify(info.originalContent, null, 2))}</pre>
         </div>
 
         <div class="section">
             <h3>Processed Content (Sent to AI)</h3>
-            <pre class="${isProcessing ? 'pending' : ''}">${this.escapeHtml(info.processedContent)}</pre>
+            <pre class="${isProcessing ? "pending" : ""}">${this.escapeHtml(info.processedContent)}</pre>
         </div>
     </div>
 </body>
@@ -143,7 +153,7 @@ export class DebugLogger {
 	 * Escapes HTML characters for safe display.
 	 */
 	private escapeHtml(text: string): string {
-		return text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+		return text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 	}
 
 	/**

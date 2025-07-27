@@ -1,4 +1,4 @@
-import type { User as CommonUser } from '../../common/types';
+import type { User as CommonUser } from "../../common/types";
 
 // Define the User type specific to the server-side context
 // (potentially including fields not sent to the client)
@@ -27,7 +27,8 @@ export const isValidUsername = (username: string): boolean => {
 export const isValidEmojiPassword = (password: string): boolean => {
 	// This is a simplified check. A more robust check might involve Unicode ranges.
 	// Checks if the string contains exactly 1 character that is likely an emoji.
-	const emojiRegex = /^(?:[\p{Emoji_Presentation}\p{Emoji_Modifier_Base}\p{Emoji_Component}\u{200D}]){1}$/u;
+	const emojiRegex =
+		/^(?:[\p{Emoji_Presentation}\p{Emoji_Modifier_Base}\p{Emoji_Component}\u{200D}]){1}$/u;
 	return emojiRegex.test(password);
 };
 
@@ -47,9 +48,12 @@ export const createSessionValue = (user: CommonUser | ServerUser): string => {
  * @param kv The KVNamespace instance (env.HAPPENINGS).
  * @returns A Promise resolving to the User object if valid and found, otherwise null.
  */
-export const verifySessionValue = async (value: string | null | undefined, kv: KVNamespace): Promise<ServerUser | null> => {
+export const verifySessionValue = async (
+	value: string | null | undefined,
+	kv: KVNamespace,
+): Promise<ServerUser | null> => {
 	if (!value) {
-		console.log('No session value provided.');
+		console.log("No session value provided.");
 		return null;
 	}
 
