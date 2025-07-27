@@ -1,4 +1,4 @@
-import type { EntryDetails, LinkEntry, User } from "../../common/types";
+import type { LinkEntry } from "../../common/types";
 import { API } from "./api";
 import {
 	$currentUser,
@@ -124,15 +124,11 @@ async function handleSubmit(e: Event) {
 					ANALYSIS_TIMEOUT_MS,
 				),
 			);
-			try {
-				return await Promise.race([API.addLink(normalizedUrl), timeoutPromise]);
-			} catch (error) {
-				throw error;
-			}
+			return await Promise.race([API.addLink(normalizedUrl), timeoutPromise]);
 		},
 		(response, optimisticEntry) => {
 			const finalEntry = response;
-			if (finalEntry && finalEntry.id) {
+			if (finalEntry?.id) {
 				const currentEntries = $localEntries.get();
 				const updatedEntries = currentEntries.map((entry) =>
 					entry.id === optimisticEntry.id ? finalEntry : entry,
@@ -200,7 +196,7 @@ async function handlePhotoUpload(file: File) {
 				URL.revokeObjectURL(optimisticEntry.tempPreviewUrl);
 			}
 			const currentEntries = $localEntries.get();
-			if (finalEntry && finalEntry.id) {
+			if (finalEntry?.id) {
 				const updatedEntries = currentEntries.map((entry) =>
 					entry.id === optimisticEntry.id ? finalEntry : entry,
 				);
@@ -403,7 +399,7 @@ async function initializeAppAuth() {
 	const user = $currentUser.get();
 	let optimisticallyLoadedEntries = false;
 
-	if (user && user.isAuthenticated) {
+	if (user?.isAuthenticated) {
 		console.log("Found stored user data for", user.username);
 		setAuthenticatedUser(user);
 
@@ -423,7 +419,7 @@ async function initializeAppAuth() {
 		const serverUser = await API.getUser();
 		const localUser = $currentUser.get();
 
-		if (serverUser && serverUser.isAuthenticated) {
+		if (serverUser?.isAuthenticated) {
 			if (
 				!localUser.isAuthenticated ||
 				localUser.username !== serverUser.username
@@ -454,7 +450,7 @@ async function initializeAppAuth() {
 		}
 	} catch (error) {
 		console.error("API auth verification failed:", error);
-		if (user && user.isAuthenticated) {
+		if (user?.isAuthenticated) {
 			console.warn(
 				"Maintaining optimistic authenticated state despite API error for user verification.",
 			);
@@ -968,7 +964,6 @@ document.addEventListener("DOMContentLoaded", () => {
 		UI.showError("App failed to initialize properly.");
 	});
 
-	// Listen for changes to the user store and update the UI
 	$currentUser.subscribe((user) => {
 		const userButton = document.getElementById(
 			"userButton",

@@ -63,12 +63,11 @@ interface ApiSuccess<T> {
 type ApiResponse<T> = ApiError | ApiSuccess<T>;
 
 const corsHeaders = {
-	"Access-Control-Allow-Origin": "*", // Consider restricting in production
+	"Access-Control-Allow-Origin": "*",
 	"Access-Control-Allow-Methods": "GET,POST,DELETE,PATCH,OPTIONS",
 	"Access-Control-Allow-Headers": "Content-Type",
 };
 
-// Error handling utilities
 const createErrorResponse = (
 	message: string,
 	error: unknown,
@@ -255,7 +254,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		isAuthenticated: false,
 	});
 
-	/** Helper to create a standard Response object with CORS headers. */
 	const createResponse = (
 		body: string | null | ArrayBuffer,
 		status = 200,
@@ -271,7 +269,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			},
 		});
 
-	/** Helper to create a JSON response using the standardized ApiResponse format. */
 	const jsonResponse = <T>(response: ApiResponse<T>, extraHeaders = {}) =>
 		createResponse(
 			JSON.stringify(response),
@@ -280,7 +277,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 			extraHeaders,
 		);
 
-	/** Helper to handle common error patterns */
 	const handleCommonErrors = (error: unknown, defaultMessage: string) => {
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		if (error instanceof ValidationError) {
@@ -458,7 +454,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		true,
 	);
 
-	// Endpoint to upload image blob to R2
 	router.add(
 		"POST",
 		"/api/happenings/upload-image",
@@ -510,7 +505,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		true,
 	);
 
-	// Endpoint to trigger analysis of an image stored in R2 (using its key)
 	router.add(
 		"POST",
 		"/api/happenings/analyze-photo",
@@ -549,7 +543,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 	router.add(
 		"POST",
-		"/api/happenings/analyze", // Keep the original endpoint for URLs
+		"/api/happenings/analyze",
 		async (request) => {
 			let validatedUrl: string;
 			try {
@@ -593,7 +587,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		"/api/happenings",
 		async (request: Request) => {
 			try {
-				// Expect a body with an array of IDs
 				const body = (await request.json()) as BatchDeleteRequest;
 				const ids = body.ids;
 
@@ -607,9 +600,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 					);
 				}
 
-				// Use the new batch delete method
 				await linksService.deleteLinks(ids);
-				return createResponse(null, 204, undefined); // Return 204 No Content
+				return createResponse(null, 204, undefined);
 			} catch (error) {
 				return jsonResponse(
 					createErrorResponse("Failed to delete happenings", error),
@@ -625,7 +617,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		async () => {
 			try {
 				await linksService.clearAll();
-				return createResponse(null, 204, undefined); // Return 204 No Content
+				return createResponse(null, 204, undefined);
 			} catch (error) {
 				return jsonResponse(
 					createErrorResponse("Failed to clear events", error),
@@ -725,7 +717,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				);
 			}
 
-			// Prepare headers - TODO: Maybe there's a better way to do this than hardcoding?
 			const fetchHeaders = new Headers({
 				"User-Agent":
 					"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -735,7 +726,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const { origin } = new URL(targetUrl);
 				// Ensure origin is http/https to avoid errors with data URLs or other schemes
 				if (origin.startsWith("http")) {
-					fetchHeaders.set("Referer", origin + "/");
+					fetchHeaders.set("Referer", `${origin}/`);
 				}
 			} catch (e) {
 				// Log if URL parsing fails for Referer, but proceed without it.
@@ -958,9 +949,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const calendarToken = uuidv4();
 				const tokenKey = `token:${calendarToken}`;
 
-				// A user has one calendar token at a time
-				// TODO: There might be a reason why we shouldn't use the username as plain text
-				// and instead maybe use a UUID as the id
 				const newUser: ServerUser & {
 					password: string;
 					calendarToken: string;
@@ -997,7 +985,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		false,
 	);
 
-	// Login
 	router.add(
 		"POST",
 		"/api/login",
@@ -1065,12 +1052,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	router.add(
 		"GET",
 		"/api/me",
-		async (
-			_request: Request,
-			_env: Env,
-			user: ServerUser /* THIS is the user from the cookie */,
-		) => {
-			// Prepare client-safe user data
+		async (_request: Request, _env: Env, user: ServerUser) => {
 			const clientUser: CommonUser = {
 				username: user.username,
 				isAuthenticated: user.isAuthenticated,
@@ -1079,7 +1061,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 			return jsonResponse(createSuccessResponse(clientUser));
 		},
-		true, // Requires authentication
+		true,
 	);
 
 	router.add(
@@ -1162,7 +1144,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	router.add(
 		"DELETE",
 		"/api/account",
-		async (request, env, authenticatedUser) => {
+		async (_request, env, authenticatedUser) => {
 			try {
 				const userKey = `user:${authenticatedUser.username}`;
 				const userJson = await env.HAPPENINGS.get(userKey);
@@ -1199,11 +1181,10 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		true,
 	);
 
-	// Debug endpoints - only in development/testing
 	router.add(
 		"GET",
 		"/api/debug/files",
-		async (request, env, _user) => {
+		async (_request, env, _user) => {
 			try {
 				const eventParserService = new EventParserService(
 					env.GROQ_API_KEY,
@@ -1223,7 +1204,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	router.add(
 		"GET",
 		"/api/debug/content/:filename",
-		async (request, env, _user, params) => {
+		async (_request, env, _user, params) => {
 			try {
 				const filename = params?.filename;
 				if (!filename) {

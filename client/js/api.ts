@@ -5,8 +5,7 @@
 import type { EntryDetails, LinkEntry, User } from "../../common/types"; // Import shared types
 import { sleep, withRetries } from "./utils";
 
-// Define type for user cache
-type UserCacheData = User & { id: string }; // Ensure ID is present
+type UserCacheData = User & { id: string };
 
 const defaultOptions = {
 	headers: {
@@ -14,7 +13,6 @@ const defaultOptions = {
 	},
 };
 
-// Cache for user authentication data
 let userCache: UserCacheData | null = null;
 
 /**
@@ -24,41 +22,33 @@ let userCache: UserCacheData | null = null;
  * @throws Will throw if response is not ok
  */
 async function handleApiResponse(response: Response): Promise<any> {
-	// For 204 No Content, return null (successful delete/clear operations)
 	if (response.status === 204) {
 		return null;
 	}
 
 	if (!response.ok) {
-		// Try to get the error JSON
 		let errorMessage: string;
 		try {
 			const errorData = await response.json();
 			errorMessage = errorData.message || `HTTP error ${response.status}`;
-		} catch (e) {
+		} catch (_e) {
 			errorMessage = `HTTP error ${response.status}`;
 		}
 		throw new Error(errorMessage);
 	}
 
-	// Check if the response is JSON
 	const contentType = response.headers.get("content-type");
 	if (!contentType || !contentType.includes("application/json")) {
-		// If not JSON, return null (or potentially the text content if needed)
 		return null;
 	}
 
-	// Parse JSON and check for the common .data wrapper
 	try {
 		const body = await response.json();
-		// If body exists and has a 'data' property, return that
 		if (body && Object.hasOwn(body, "data")) {
 			return body.data;
 		}
-		// Otherwise, return the whole body (handles cases without the wrapper)
 		return body;
 	} catch (e) {
-		// Handle JSON parsing error
 		console.error("Failed to parse JSON response", e);
 		throw new Error("Invalid JSON response from server");
 	}
@@ -78,7 +68,6 @@ const API = {
 		const mergedOptions = { ...defaultOptions, ...options };
 		const makeRequest = async () => {
 			try {
-				// Use template literal for endpoint construction
 				const res = await fetch(`/api/${endpoint}`, mergedOptions);
 
 				if (res.status === 429) {
@@ -90,7 +79,6 @@ const API = {
 					throw new Error("Rate limited");
 				}
 
-				// Let handleApiResponse deal with response data/errors
 				return handleApiResponse(res);
 			} catch (error: any) {
 				if (error.message) {
@@ -125,11 +113,9 @@ const API = {
 	get: (): Promise<LinkEntry[]> =>
 		withRetries(async () => {
 			try {
-				// API.request now returns the data array directly (or null)
 				const data = await API.request("happenings");
-				return data || []; // Return data or empty array if data is missing/null
+				return data || [];
 			} catch (error) {
-				// Specify error type
 				console.error("Error fetching events:", error);
 				return []; // Return empty array on failure
 			}
@@ -143,17 +129,14 @@ const API = {
 	 */
 	delete: async (idOrIds: string | string[]): Promise<null> => {
 		try {
-			// No need to construct endpoint with ID in path anymore
-			// Always send IDs in the body
 			const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
 			if (ids.length === 0) {
 				console.warn("API.delete called with empty ID array.");
-				return null; // Nothing to delete
+				return null;
 			}
 
 			return await API.request(`happenings`, {
 				method: "DELETE",
-				// Send IDs in the body
 				body: JSON.stringify({ ids }),
 			});
 		} catch (error: any) {
@@ -169,7 +152,6 @@ const API = {
 	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
 	addLink: (url: string): Promise<LinkEntry> => {
-		// Calls the backend endpoint that performs analysis *before* adding.
 		return API.request("happenings/analyze", {
 			method: "POST",
 			body: JSON.stringify({ url }),
@@ -203,7 +185,7 @@ const API = {
 			try {
 				const errorData = await response.json();
 				errorMessage = errorData?.error?.message || errorMessage;
-			} catch (e) {
+			} catch (_e) {
 				// Ignore JSON parsing error if response is not JSON
 			}
 			throw new Error(errorMessage);
@@ -225,7 +207,6 @@ const API = {
 	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
 	analyzePhotoByKey: (key: string, filename: string): Promise<LinkEntry> => {
-		// This endpoint now expects the R2 key, not the data URL
 		return API.request("happenings/analyze-photo", {
 			method: "POST",
 			body: JSON.stringify({ key, filename }),
@@ -299,29 +280,12 @@ const API = {
 			} else {
 				userCache = null;
 			}
-		} catch (error: any) {
+		} catch (_error: any) {
 			userCache = null;
 		}
 
 		// 3. If all else fails, return anonymous user
 		return { username: "anonymous", isAuthenticated: false };
-	},
-
-	/**
-	 * Internal helper to update client-side user state.
-	 * @param {UserCacheData | null} userData - User data from server or null to clear.
-	 * @private
-	 */
-	_updateUserState: (userData: UserCacheData | null) => {
-		if (userData && userData.id && userData.username) {
-			userCache = {
-				id: userData.id,
-				username: userData.username,
-				isAuthenticated: true,
-			};
-		} else {
-			userCache = null;
-		}
 	},
 
 	/**

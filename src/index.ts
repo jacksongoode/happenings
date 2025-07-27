@@ -35,7 +35,7 @@ async function getUserFromRequest(
 				cookieHeader.split(";").map((c) => c.trim().split("=")),
 			)
 		: {};
-	const sessionValue = cookies["happenings_session"];
+	const sessionValue = cookies.happenings_session;
 
 	// Await the result from the async verification function, passing the KV namespace
 	const verifiedUser = await verifySessionValue(sessionValue, env.HAPPENINGS);
@@ -60,7 +60,7 @@ export default {
 	async fetch(
 		request: Request,
 		env: Env,
-		ctx: ExecutionContext,
+		_ctx: ExecutionContext,
 	): Promise<Response> {
 		const url = new URL(request.url);
 		// Await the user verification since it's now async
@@ -81,7 +81,7 @@ export default {
 
 			// Handle image serving from R2
 			const imageMatch = url.pathname.match(/^\/images\/(.+)/);
-			if (imageMatch && imageMatch[1]) {
+			if (imageMatch?.[1]) {
 				const objectKey = imageMatch[1];
 				try {
 					const object = await env.IMAGE_BUCKET.get(objectKey);

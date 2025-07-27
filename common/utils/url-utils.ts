@@ -102,7 +102,7 @@ export const isDirectImageUrl = (url: string): boolean => {
 	try {
 		const path = new URL(url).pathname.toLowerCase();
 		return /\.(jpg|jpeg|png|gif|webp|svg)$/.test(path);
-	} catch (e) {
+	} catch (_e) {
 		return false; // Invalid URL
 	}
 };
