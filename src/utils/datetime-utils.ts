@@ -143,7 +143,7 @@ export function processTimeInfo(timeData: any): {
 			startTime = parsedStart.formatted;
 			displayTime = startTime;
 			// Check for valid end time that is after start
-			if (parsedEnd && parsedEnd.time.isAfter(parsedStart.time)) {
+			if (parsedEnd?.time.isAfter(parsedStart.time)) {
 				endTime = parsedEnd.formatted;
 				if (endTime !== startTime) {
 					// Only update display if end time is different

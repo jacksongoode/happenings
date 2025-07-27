@@ -42,7 +42,7 @@ export class EventParserService {
 	 */
 	async parseEventDetailsFromPhotoUrl(
 		photoUrl: string,
-		filename?: string,
+		_filename?: string,
 		visitorTimezone?: string,
 		visitorLanguage?: string,
 	) {
@@ -99,7 +99,7 @@ export class EventParserService {
 					{
 						method: "POST",
 						headers: {
-							Authorization: "Bearer " + this.apiKey,
+							Authorization: `Bearer ${this.apiKey}`,
 							"Content-Type": "application/json",
 						},
 						body: JSON.stringify({
@@ -160,8 +160,6 @@ export class EventParserService {
 
 			console.log("Photo URL Details:", details);
 
-			// await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 }); // Add caching if desired
-
 			return details;
 		} catch (error) {
 			console.error(
@@ -192,7 +190,6 @@ export class EventParserService {
 	private extractMetadata(html: string): { [key: string]: string } {
 		const metadata: { [key: string]: string } = {};
 
-		// Extract Open Graph image first
 		const ogImageMatch = html.match(
 			/<meta\s+property="og:image"\s+content="([^"]*)"/i,
 		);
@@ -200,7 +197,6 @@ export class EventParserService {
 			metadata.image = ogImageMatch[1];
 		}
 
-		// If no OG image, try extracting from JSON-LD
 		if (!metadata.image) {
 			const jsonLdMatch = html.match(
 				/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i,
@@ -209,7 +205,6 @@ export class EventParserService {
 				try {
 					const jsonContent = JSON.parse(jsonLdMatch[1]);
 
-					// Slightly more concise helper
 					const getImageUrl = (imageInfo: any): string | undefined => {
 						if (typeof imageInfo === "string") return imageInfo;
 						const img = Array.isArray(imageInfo) ? imageInfo[0] : imageInfo;
@@ -220,7 +215,6 @@ export class EventParserService {
 						return undefined;
 					};
 
-					// Check potential sources: root object, then first @graph element (if it exists)
 					const potentialSources = [
 						jsonContent,
 						jsonContent["@graph"]?.[0],
@@ -230,7 +224,7 @@ export class EventParserService {
 						const foundImage = getImageUrl(source?.image);
 						if (foundImage) {
 							metadata.image = foundImage;
-							break; // Found the first one, stop checking
+							break;
 						}
 					}
 				} catch (e) {
@@ -239,7 +233,6 @@ export class EventParserService {
 			}
 		}
 
-		// Extract Open Graph title
 		const ogTitleMatch = html.match(
 			/<meta\s+property="og:title"\s+content="([^"]*)"/i,
 		);
@@ -247,7 +240,6 @@ export class EventParserService {
 			metadata.title = ogTitleMatch[1];
 		}
 
-		// Extract Open Graph description
 		const ogDescMatch = html.match(
 			/<meta\s+property="og:description"\s+content="([^"]*)"/i,
 		);
@@ -280,20 +272,17 @@ export class EventParserService {
 		const decodedUrl = decodeURIComponent(url);
 		const cacheKey = `analysis:${decodedUrl}`;
 
-		// Declare image variable outside the try block
 		let image: string | null = null;
 
 		try {
 			const cached = await this.kv.get(cacheKey);
 			if (cached) {
 				const parsedCache = JSON.parse(cached);
-				// Also invalidate cache if the image is missing
 				if (
 					!parsedCache.title ||
 					!parsedCache.startDate ||
 					!parsedCache.image
 				) {
-					// Check for startDate now
 					await this.kv.delete(cacheKey);
 				} else {
 					return parsedCache;
@@ -303,11 +292,9 @@ export class EventParserService {
 			let initialContent: string | Record<string, any> = "";
 			let contentType: "json" | "html" = "html";
 
-			// Check for custom parser first
 			const parser = ParserRegistry.getParser(decodedUrl);
 			if (parser) {
 				try {
-					// Use the parser's fetch method if it's an Instagram parser
 					if (parser instanceof InstagramParser) {
 						const result = await parser.fetchContent(decodedUrl);
 						initialContent = result.content;
@@ -318,7 +305,6 @@ export class EventParserService {
 				}
 			}
 
-			// If we haven't gotten content yet, try regular fetch
 			if (!initialContent) {
 				const response = await fetch(decodedUrl, {
 					headers: {
@@ -339,18 +325,13 @@ export class EventParserService {
 				contentType = "html";
 			}
 
-			// Pre-process content for AI
 			let contentForAI: string;
-			// image is declared outside now, assign here
 			image = null;
 
-			// Use custom parser if available, otherwise process as HTML
 			if (parser instanceof InstagramParser) {
-				// Parse the Instagram content using the already-fetched data
 				const details = parser.parseContent(initialContent, contentType);
 				image = details?.image || null;
 
-				// Construct the input for the AI using the parsed details
 				const aiInput = {
 					_type: "instagram",
 					caption: details?.description || "",
@@ -362,7 +343,6 @@ export class EventParserService {
 				};
 				contentForAI = JSON.stringify(aiInput, null, 2);
 			} else {
-				// Handle as HTML content
 				const htmlContent =
 					typeof initialContent === "string"
 						? initialContent
@@ -372,7 +352,6 @@ export class EventParserService {
 				contentForAI = this.cleanHtml(htmlContent);
 			}
 
-			// Debug: Create debug session
 			const debugUrl = await this.debugLogger.createDebugSession({
 				url: decodedUrl,
 				parser: parser?.constructor.name,
@@ -387,7 +366,6 @@ export class EventParserService {
 			});
 
 			const currentYear = new Date().getFullYear();
-			// Use visitor's timezone if provided, otherwise default to server's timezone
 			const currentTimezone =
 				visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 			const browserLanguage =
@@ -408,7 +386,6 @@ export class EventParserService {
 						"Content-Type": "application/json",
 					},
 					body: JSON.stringify({
-						// model: 'llama-3.1-8b-instant',
 						model: "llama-3.3-70b-versatile",
 						messages: [
 							{
@@ -440,7 +417,6 @@ export class EventParserService {
 				return this.getFallback(image);
 			}
 
-			// Update debug content with AI response
 			await this.debugLogger.updateDebugSession(debugUrl, {
 				url: decodedUrl,
 				parser: parser?.constructor.name,
@@ -456,17 +432,15 @@ export class EventParserService {
 				parsedResponse: (() => {
 					try {
 						return JSON.parse(decodeAllEscapes(text));
-					} catch (e) {
+					} catch (_e) {
 						return { error: "Failed to parse AI response" };
 					}
 				})(),
 			});
 
-			// Pass the potentially extracted metadata image and the original URL to parseResponse
-			const details = this.parseResponse(text, image, decodedUrl); // Pass decodedUrl as sourceUrl
+			const details = this.parseResponse(text, image, decodedUrl);
 
 			if (!details.title || !details.startDate) {
-				// Check startDate instead of date
 				console.error(
 					"Missing required fields (title or startDate) after parsing",
 				);
@@ -484,7 +458,6 @@ export class EventParserService {
 				`Error during event URL parsing for ${url}:`,
 				error instanceof Error ? error.message : error,
 			);
-			// image is now accessible here
 			return this.getFallback(image);
 		}
 	}
@@ -563,17 +536,13 @@ export class EventParserService {
 	private cleanAllTextFields(obj: any): void {
 		if (!obj || typeof obj !== "object") return;
 
-		// Process all properties of the object
 		for (const key in obj) {
 			if (Object.hasOwn(obj, key)) {
 				const value = obj[key];
 
-				// Clean string values
 				if (typeof value === "string") {
 					obj[key] = decodeAllEscapes(value);
-				}
-				// Recursively process objects and arrays
-				else if (typeof value === "object" && value !== null) {
+				} else if (typeof value === "object" && value !== null) {
 					this.cleanAllTextFields(value);
 				}
 			}
@@ -618,22 +587,20 @@ export class EventParserService {
 	 * Returns string | undefined.
 	 */
 	private extractImageUrl(text: string): string | undefined {
-		// Check for direct image property
 		const imageMatch = text.match(/"image":\s*"([^"]*)"/);
-		if (imageMatch && imageMatch[1]) {
+		if (imageMatch?.[1]) {
 			return imageMatch[1];
 		}
 
-		// Check if this might be Instagram data with a nested media object
-		const originalText = text.replace(/\\"/g, '"'); // Fix potential escaping issues
+		const originalText = text.replace(/\\"/g, '"');
 		const mediaMatch = originalText.match(
 			/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/,
 		);
-		if (mediaMatch && mediaMatch[1]) {
+		if (mediaMatch?.[1]) {
 			return mediaMatch[1];
 		}
 
-		return undefined; // Return undefined instead of null
+		return undefined;
 	}
 
 	/**
@@ -651,7 +618,6 @@ export class EventParserService {
 		}
 
 		try {
-			// Attempt to resolve imageUrl against sourceUrl.
 			const resolvedUrl = new URL(imageUrl, sourceUrl);
 
 			if (
@@ -660,15 +626,11 @@ export class EventParserService {
 			) {
 				return resolvedUrl.href;
 			}
-			// If protocol is something else, treat it as unresolvable for our purposes.
 			console.warn(
 				`Resolved URL "${resolvedUrl.href}" has non-HTTP(S) protocol.`,
 			);
-		} catch (e) {
-			// Catches errors from invalid imageUrl or invalid sourceUrl (when needed for relative paths).
-		}
+		} catch (_e) {}
 
-		// Return undefined if try/catch failed or protocol was not http/https.
 		return undefined;
 	}
 

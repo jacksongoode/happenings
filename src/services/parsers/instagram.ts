@@ -197,7 +197,7 @@ export class InstagramParser {
 					scriptData.edge_media_to_caption?.edges?.[0]?.node?.text,
 				accessibilityCaption: accessibilityCaption || undefined,
 			};
-		} catch (e) {
+		} catch (_e) {
 			// Fallback: regex extraction on script content only
 			const postCaption = this._extractStringWithRegex(
 				scriptContent,
@@ -245,7 +245,7 @@ export class InstagramParser {
 		options: RequestInit,
 		retries = InstagramParser.DEFAULT_REQUEST_RETRIES,
 	): Promise<Response> {
-		let lastError;
+		let lastError: unknown;
 		let delay = InstagramParser.INITIAL_REQUEST_DELAY_MS;
 		for (let attempt = 0; attempt < retries; attempt++) {
 			try {
@@ -282,7 +282,7 @@ export class InstagramParser {
 		applyDecode: boolean = true,
 	): string | undefined {
 		const match = text.match(pattern);
-		if (match && match[groupIndex]) {
+		if (match?.[groupIndex]) {
 			return applyDecode
 				? decodeAllEscapes(match[groupIndex])
 				: match[groupIndex];

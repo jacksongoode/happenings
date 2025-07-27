@@ -62,11 +62,10 @@
 
 	/* --- Header --- */
 	.title-button {
-		@/* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ /* Use standard padding, align items, and set explicit height */ apply text-xl font-medium rounded-lg transition-colors opacity-80
+		@apply text-xl font-medium rounded-lg transition-colors opacity-80
 			   hover:bg-black/[.05] dark:hover:bg-neutral-800 hover:opacity-100
 			   focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800
 			   focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500
-			   /* Use standard padding, align items, and set explicit height */
 			   p-2 flex items-center h-10;
 	}
 
@@ -75,7 +74,7 @@
 	}
 
 	.header-icon-button {
-		@/* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ /* Ensure consistent height and centering */ apply p-2 w-10 h-10 flex items-center justify-center /* Ensure consistent height and centering */
+		@apply p-2 w-10 h-10 flex items-center justify-center
 			   rounded-lg transition-colors opacity-80 hover:opacity-100
 			   hover:bg-black/[.05] dark:hover:bg-neutral-800
 			   focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800

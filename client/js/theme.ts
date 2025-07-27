@@ -1,16 +1,12 @@
-// ThemeManager.js
 const ThemeManager = {
 	init() {
 		const toggle = document.getElementById("theme-toggle");
 		if (!toggle) return;
 
-		// Set initial theme
 		this.applyTheme(this.getPreferredTheme());
 
-		// Update toggle text
 		this.updateToggleText(toggle);
 
-		// Add event listener
 		toggle.addEventListener("click", () => {
 			const newTheme = document.documentElement.classList.contains("dark")
 				? "light"
@@ -20,7 +16,6 @@ const ThemeManager = {
 			this.updateToggleText(toggle);
 		});
 
-		// Listen for system preference changes
 		window
 			.matchMedia("(prefers-color-scheme: dark)")
 			.addEventListener("change", (e) => {
@@ -33,11 +28,9 @@ const ThemeManager = {
 	},
 
 	getPreferredTheme() {
-		// Check for user preference first
 		const userTheme = this.getUserTheme();
 		if (userTheme) return userTheme;
 
-		// Fall back to system preference
 		return window.matchMedia("(prefers-color-scheme: dark)").matches
 			? "dark"
 			: "light";

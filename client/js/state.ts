@@ -2,8 +2,6 @@ import { atom, onSet } from "nanostores";
 import type { LinkEntry, User } from "../../common/types";
 import { sortEntries } from "./utils";
 
-// --- Store Definitions ---
-
 export const USER_STORAGE_KEY = "happenings_user";
 export const USER_ENTRIES_STORAGE_KEY = "happenings_user_entries";
 
@@ -18,8 +16,6 @@ export const $currentUser = atom<User>(getUserFromStorage());
  * Initial state is loaded from localStorage.
  */
 export const $localEntries = atom<LinkEntry[]>(getUserEntriesFromStorage());
-
-// --- State-Modifying Functions ---
 
 /**
  * Updates the entire list of local entries.
@@ -42,21 +38,18 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
  * @param user The user object. If null, it signifies logout.
  */
 export const setAuthenticatedUser = (user: User | null) => {
-	const authState =
-		user && user.isAuthenticated ? "authenticated" : "unauthenticated";
+	const authState = user?.isAuthenticated ? "authenticated" : "unauthenticated";
 	document.documentElement.classList.remove("authenticated", "unauthenticated");
 	document.documentElement.classList.add(authState);
 	$currentUser.set(user ?? { username: "anonymous", isAuthenticated: false });
 };
-
-// --- Persistence (Side-Effects) ---
 
 /**
  * Listens for changes to the currentUser store and saves them to localStorage.
  */
 onSet($currentUser, ({ newValue }) => {
 	try {
-		if (newValue && newValue.isAuthenticated) {
+		if (newValue?.isAuthenticated) {
 			localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(newValue));
 		} else {
 			localStorage.removeItem(USER_STORAGE_KEY);
@@ -72,7 +65,7 @@ onSet($currentUser, ({ newValue }) => {
  */
 onSet($localEntries, ({ newValue }) => {
 	const user = $currentUser.get();
-	if (user && user.isAuthenticated) {
+	if (user?.isAuthenticated) {
 		try {
 			localStorage.setItem(USER_ENTRIES_STORAGE_KEY, JSON.stringify(newValue));
 		} catch (e) {
@@ -81,14 +74,12 @@ onSet($localEntries, ({ newValue }) => {
 	}
 });
 
-// --- Utility functions to get initial state ---
-
 function getUserFromStorage(): User {
 	try {
 		const userData = localStorage.getItem(USER_STORAGE_KEY);
 		if (userData) {
 			const parsed = JSON.parse(userData);
-			if (parsed && parsed.isAuthenticated && parsed.username) {
+			if (parsed?.isAuthenticated && parsed.username) {
 				return parsed as User;
 			}
 		}
@@ -111,7 +102,7 @@ function getUserEntriesFromStorage(): LinkEntry[] {
 		console.warn(
 			"User entries from storage was not an array. Clearing malformed data.",
 		);
-	} catch (e) {
+	} catch (_e) {
 		console.error(
 			"Error parsing user entries from storage. Clearing potentially corrupted data.",
 		);

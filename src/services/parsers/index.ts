@@ -32,10 +32,6 @@ export interface Parser {
  * Registry for managing and retrieving website-specific parsers.
  */
 export class ParserRegistry {
-	private static parsers = new Map<string, new () => Parser>([
-		["instagram.com", InstagramParser],
-	]);
-
 	/**
 	 * Retrieves a parser instance suitable for the given URL, if one exists.
 	 * Currently only supports Instagram.

@@ -90,7 +90,7 @@ export async function handleDirectPasteImage(
 	event: ClipboardEvent,
 	photoHandlerCallback: (file: File) => Promise<void>,
 ): Promise<boolean> {
-	if (event.clipboardData && event.clipboardData.items) {
+	if (event.clipboardData?.items) {
 		for (const item of event.clipboardData.items) {
 			if (item.kind === "file" && item.type.startsWith("image/")) {
 				const file = item.getAsFile();

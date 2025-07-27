@@ -71,7 +71,7 @@ export class DebugLogger {
 	 */
 	private generateDebugHTML(
 		info: DebugInfo,
-		filename: string,
+		_filename: string,
 		status: "processing" | "complete",
 	): string {
 		const isProcessing = status === "processing";
