@@ -1,8 +1,9 @@
-import { getFavicon, sortEntries } from './utils';
-import { handleDelete, showImagePreview } from './app';
-import { updateLocalStateAndUI } from './state';
-import { API } from './api';
-import type { LinkEntry, EntryDetails } from '../../common/types';
+import { onSet } from "nanostores";
+import type { EntryDetails, LinkEntry } from "../../common/types";
+import { API } from "./api";
+import { handleDelete, showImagePreview } from "./app";
+import { $localEntries, setLocalEntries } from "./state";
+import { getFavicon } from "./utils";
 
 /**
  * Creates a Date object from a date string for sorting and comparison
@@ -26,10 +27,10 @@ function createLocalDate(dateStr: string | undefined): Date {
 	}
 
 	// Handle formatted dates with commas first
-	if (dateStr.includes(',')) {
-		if (dateStr.includes(' - ')) {
+	if (dateStr.includes(",")) {
+		if (dateStr.includes(" - ")) {
 			// It's a range, e.g., "Sat, Feb 1, 2025 - Sun, Feb 16, 2025"
-			const parts = dateStr.split(' - ');
+			const parts = dateStr.split(" - ");
 			const startDate = tryParseDate(parts[0]);
 			const endDate = tryParseDate(parts[1]);
 
@@ -50,8 +51,12 @@ function createLocalDate(dateStr: string | undefined): Date {
 		}
 	}
 	// Handle ISO format dates like "2025-05-17" (if no comma was present)
-	else if (dateStr && dateStr.includes('-') && dateStr.split('-').length === 3) {
-		const [year, month, day] = dateStr.split('-').map(Number);
+	else if (
+		dateStr &&
+		dateStr.includes("-") &&
+		dateStr.split("-").length === 3
+	) {
+		const [year, month, day] = dateStr.split("-").map(Number);
 		if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
 			return new Date(year, month - 1, day);
 		}
@@ -73,7 +78,7 @@ function createLocalDate(dateStr: string | undefined): Date {
  * @returns {boolean} True if the date is in the past
  */
 function isInPast(dateStr: string | undefined): boolean {
-	if (!dateStr || dateStr === 'Date TBD') return false;
+	if (!dateStr || dateStr === "Date TBD") return false;
 	const eventDate = createLocalDate(dateStr);
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
@@ -82,11 +87,11 @@ function isInPast(dateStr: string | undefined): boolean {
 
 const UI = {
 	_statusTimeout: null as NodeJS.Timeout | null,
-	_currentEntries: [] as LinkEntry[],
 	// Constants for animation classes
-	_expandedDetailClassesStr: 'max-h-screen opacity-100 visible',
-	_collapsedDetailClassesStr: 'max-h-0 opacity-0 invisible',
-	_detailsBaseClasses: 'transition-all duration-300 ease-in-out overflow-hidden',
+	_expandedDetailClassesStr: "max-h-screen opacity-100 visible",
+	_collapsedDetailClassesStr: "max-h-0 opacity-0 invisible",
+	_detailsBaseClasses:
+		"transition-all duration-300 ease-in-out overflow-hidden",
 
 	/**
 	 * Renders a single event card
@@ -96,7 +101,7 @@ const UI = {
 	 */
 	renderEventCard(entry: LinkEntry, isPast = false): HTMLElement {
 		const url = entry.url;
-		if (!url) return document.createElement('li');
+		if (!url) return document.createElement("li");
 
 		const faviconUrl = getFavicon(url);
 		const details = entry.details || {};
@@ -104,13 +109,13 @@ const UI = {
 
 		const isPastEvent = !isLoading && isPast;
 
-		const li = document.createElement('li');
-		li.className = `event-card ${isPastEvent ? 'past-event' : ''}`;
+		const li = document.createElement("li");
+		li.className = `event-card ${isPastEvent ? "past-event" : ""}`;
 		li.dataset.url = encodeURIComponent(url);
 		li.dataset.id = entry.id;
 		li.tabIndex = 0; // Make the list item focusable
-		li.setAttribute('role', 'button');
-		li.setAttribute('aria-expanded', 'false'); // Initial state
+		li.setAttribute("role", "button");
+		li.setAttribute("aria-expanded", "false"); // Initial state
 
 		// Store image URL in data attribute for easy access by event delegation
 		if (details?.image) {
@@ -118,7 +123,7 @@ const UI = {
 		}
 
 		// Use the new .loading-placeholder component class
-		const placeholderClass = 'loading-placeholder';
+		const placeholderClass = "loading-placeholder";
 
 		li.innerHTML = `
 			<div class="flex justify-between items-center p-4 cursor-pointer">
@@ -128,7 +133,7 @@ const UI = {
 							? `<div class="favicon-container w-6 h-6 shrink-0">
 									<img src="${entry.tempPreviewUrl}" alt="Uploading..." class="w-full h-full rounded-sm object-contain event-favicon">
 								 </div>`
-							: url.includes('/images/') // R2 Image (already processed)
+							: url.includes("/images/") // R2 Image (already processed)
 								? `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`
 								: faviconUrl // Regular URL with favicon
 									? `<div class="favicon-container w-6 h-6 shrink-0">
@@ -144,7 +149,7 @@ const UI = {
 							${
 								isLoading
 									? `<div class="h-5 w-48 ${placeholderClass}"></div>`
-									: url.startsWith('photo://')
+									: url.startsWith("photo://")
 										? `<a href="#" class="photo-link-text hover:underline" aria-label="Preview photo">${details.title || url}</a>` // Make photo title clickable
 										: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>` // Regular title
 							}
@@ -153,9 +158,9 @@ const UI = {
 							${
 								isLoading
 									? `<div class="h-4 w-32 ${placeholderClass}"></div>`
-									: `${details.date !== 'Date TBD' ? `<span>${details.date}</span> • ` : ''}
-									${details.time !== 'No specific time' ? `<span>${details.time}</span> • ` : ''}
-									<span>${details.location?.split(',')[0] || 'Location TBD'}</span>`
+									: `${details.date !== "Date TBD" ? `<span>${details.date}</span> • ` : ""}
+									${details.time !== "No specific time" ? `<span>${details.time}</span> • ` : ""}
+									<span>${details.location?.split(",")[0] || "Location TBD"}</span>`
 							}
 						</div>
 					</div>
@@ -171,7 +176,7 @@ const UI = {
 					>
 						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-image-icon lucide-image"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
 					</button>`
-							: '' // No preview button if no image or loading
+							: "" // No preview button if no image or loading
 					}
 					${
 						!isLoading
@@ -184,7 +189,7 @@ const UI = {
 					>
 						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash-icon lucide-trash"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
 					</button>`
-							: ''
+							: ""
 					}
 				</div>
 			</div>
@@ -193,13 +198,13 @@ const UI = {
 					// Inner content
 					!isLoading
 						? `
-					<div class="p-4 space-y-3"> ${/* Padding applied here */ ''}
-						${this._renderDetailRow(details, 'date', 'Date')}
-						${this._renderDetailRow(details, 'time', 'Time')}
-						${this._renderDetailRow(details, 'location', 'Location')}
-						${this._renderDetailRow(details, 'price', 'Price')}
-						${this._renderDetailRow(details, 'organizer', 'Organizer')}
-						${this._renderDetailRow(details, 'description', 'Details')}
+					<div class="p-4 space-y-3"> ${/* Padding applied here */ ""}
+						${this._renderDetailRow(details, "date", "Date")}
+						${this._renderDetailRow(details, "time", "Time")}
+						${this._renderDetailRow(details, "location", "Location")}
+						${this._renderDetailRow(details, "price", "Price")}
+						${this._renderDetailRow(details, "organizer", "Organizer")}
+						${this._renderDetailRow(details, "description", "Details")}
 
 						<div class="details-grid">
 							<span class="details-label">Site</span>
@@ -232,14 +237,18 @@ const UI = {
 	 * @param {string} label - The display label for the field.
 	 * @returns {string} HTML string for the detail row, or empty string if field is missing or details are null.
 	 */
-	_renderDetailRow(details: EntryDetails | null, field: keyof EntryDetails, label: string): string {
+	_renderDetailRow(
+		details: EntryDetails | null,
+		field: keyof EntryDetails,
+		label: string,
+	): string {
 		// Early return if details are null or the specific field value is missing/falsy
 		const value = details?.[field];
-		if (!details || !value) return '';
+		if (!details || !value) return "";
 
 		let valueHtml: string;
 		// Special case for location to include map link if available
-		if (field === 'location' && details.mapLink) {
+		if (field === "location" && details.mapLink) {
 			valueHtml = `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${value}</a>`;
 		} else {
 			// Ensure the field name is correctly passed to data-field
@@ -261,54 +270,59 @@ const UI = {
 	 * @returns {void}
 	 */
 	_setExpansionState(item: HTMLElement, expand: boolean): void {
-		const details = item.querySelector('.expandedDetails');
+		const details = item.querySelector(".expandedDetails");
 		if (!details) return;
 
 		if (expand) {
-			details.classList.remove(...this._collapsedDetailClassesStr.split(' '));
-			details.classList.add(...this._expandedDetailClassesStr.split(' '));
-			item.setAttribute('aria-expanded', 'true');
+			details.classList.remove(...this._collapsedDetailClassesStr.split(" "));
+			details.classList.add(...this._expandedDetailClassesStr.split(" "));
+			item.setAttribute("aria-expanded", "true");
 		} else {
-			details.classList.remove(...this._expandedDetailClassesStr.split(' '));
-			details.classList.add(...this._collapsedDetailClassesStr.split(' '));
-			item.setAttribute('aria-expanded', 'false');
+			details.classList.remove(...this._expandedDetailClassesStr.split(" "));
+			details.classList.add(...this._collapsedDetailClassesStr.split(" "));
+			item.setAttribute("aria-expanded", "false");
 			// If collapsing while editing, restore fields
-			if (item.classList.contains('editing')) {
+			if (item.classList.contains("editing")) {
 				this._restoreFields(item);
 			}
 		}
 	},
 
 	/**
-	 * Updates the list of events in the UI
+	 * Renders the list of events in the UI.
+	 * This function is called automatically when the $localEntries store changes.
 	 * @param {LinkEntry[]} entries - The entries to display
 	 * @returns {void}
 	 */
-	updateList(entries: LinkEntry[]): void {
-		this._currentEntries = entries;
-		const list = document.getElementById('linkList');
+	renderList(entries: LinkEntry[]): void {
+		const list = document.getElementById("linkList");
 		if (!list) return;
 
 		// Store expanded states before updating
 		const expandedUrls = new Set<string>();
-		document.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]').forEach((expandedLi) => {
-			const listItem = expandedLi as HTMLElement;
-			if (listItem && listItem.dataset.url) {
-				const decodedUrl = decodeURIComponent(listItem.dataset.url);
-				expandedUrls.add(decodedUrl);
-			}
-		});
+		document
+			.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]')
+			.forEach((expandedLi) => {
+				const listItem = expandedLi as HTMLElement;
+				if (listItem && listItem.dataset.url) {
+					const decodedUrl = decodeURIComponent(listItem.dataset.url);
+					expandedUrls.add(decodedUrl);
+				}
+			});
 
 		// Check and store the expanded state of the past events container
-		const pastEventsContainer = document.querySelector('li[data-role="past-events-container"]');
-		const wasPastEventsExpanded = pastEventsContainer?.getAttribute('aria-expanded') === 'true';
+		const pastEventsContainer = document.querySelector(
+			'li[data-role="past-events-container"]',
+		);
+		const wasPastEventsExpanded =
+			pastEventsContainer?.getAttribute("aria-expanded") === "true";
 
 		// Separate dated and undated entries
 		const datedEntries: LinkEntry[] = [];
 		const undatedEntries: LinkEntry[] = [];
 
 		entries.forEach((entry) => {
-			if (entry.details?.date && entry.details.date !== 'Date TBD') {
+			if (entry.details?.date && entry.details.date !== "Date TBD") {
 				datedEntries.push(entry);
 			} else {
 				// Prioritize entries without details (being analyzed) at the top
@@ -318,8 +332,8 @@ const UI = {
 
 		// Sort dated entries by date
 		datedEntries.sort((a, b) => {
-			if (!a.details?.date || a.details.date === 'Date TBD') return 1;
-			if (!b.details?.date || b.details.date === 'Date TBD') return -1;
+			if (!a.details?.date || a.details.date === "Date TBD") return 1;
+			if (!b.details?.date || b.details.date === "Date TBD") return -1;
 
 			const dateA = createLocalDate(a.details.date);
 			const dateB = createLocalDate(b.details.date);
@@ -331,7 +345,7 @@ const UI = {
 			return dateA.getTime() - dateB.getTime();
 		});
 
-		list.innerHTML = ''; // Clear the list
+		list.innerHTML = ""; // Clear the list
 
 		// Separate past and future events
 		const pastEvents: LinkEntry[] = [];
@@ -353,7 +367,7 @@ const UI = {
 
 			entriesToGroup.forEach((entry) => {
 				// Skip entries with invalid dates
-				if (!entry.details?.date || entry.details.date === 'Date TBD') {
+				if (!entry.details?.date || entry.details.date === "Date TBD") {
 					return;
 				}
 
@@ -388,23 +402,35 @@ const UI = {
 
 		// Updated rendering flow
 		if (undatedEntries.length > 0) {
-			list.appendChild(this._createSection('Fetching details', undatedEntries, null, expandedUrls));
+			list.appendChild(
+				this._createSection(
+					"Fetching details",
+					undatedEntries,
+					null,
+					expandedUrls,
+				),
+			);
 		}
 
 		// Only group future events by date
 		const futureGroups = groupEntries(futureEvents);
 		futureGroups.forEach((group) => {
-			list.appendChild(this._createSection('', group.entries, group.date, expandedUrls));
+			list.appendChild(
+				this._createSection("", group.entries, group.date, expandedUrls),
+			);
 		});
 
 		// Restore the expanded state of the past events container if it exists and was expanded
-		const newPastEventsContainer = list.querySelector('li[data-role="past-events-container"]') as HTMLElement | null;
+		const newPastEventsContainer = list.querySelector(
+			'li[data-role="past-events-container"]',
+		) as HTMLElement | null;
 		if (newPastEventsContainer && wasPastEventsExpanded) {
 			this._setExpansionState(newPastEventsContainer, true);
 			// Also update the toggle indicator arrow
-			const toggleButton = newPastEventsContainer.querySelector('.toggle-indicator');
+			const toggleButton =
+				newPastEventsContainer.querySelector(".toggle-indicator");
 			if (toggleButton) {
-				toggleButton.classList.add('rotate-90');
+				toggleButton.classList.add("rotate-90");
 			}
 		}
 
@@ -412,9 +438,9 @@ const UI = {
 		// Ensure this runs after the DOM has been updated with the new list items
 		requestAnimationFrame(() => {
 			if (entries.length > 0) {
-				list.classList.add('list-visible');
+				list.classList.add("list-visible");
 			} else {
-				list.classList.remove('list-visible');
+				list.classList.remove("list-visible");
 			}
 		});
 	},
@@ -425,17 +451,21 @@ const UI = {
 	 * @param {Set<string>} expandedUrls - Set of URLs for expanded event cards
 	 * @returns {HTMLElement} The past events section element
 	 */
-	createPastEventsSection(pastEvents: LinkEntry[], expandedUrls: Set<string>): HTMLElement {
-		const sectionLi = document.createElement('li');
-		sectionLi.className = 'event-card';
+	createPastEventsSection(
+		pastEvents: LinkEntry[],
+		expandedUrls: Set<string>,
+	): HTMLElement {
+		const sectionLi = document.createElement("li");
+		sectionLi.className = "event-card";
 		sectionLi.tabIndex = 0;
-		sectionLi.setAttribute('role', 'button');
-		sectionLi.setAttribute('aria-expanded', 'false');
-		sectionLi.dataset.role = 'past-events-container';
+		sectionLi.setAttribute("role", "button");
+		sectionLi.setAttribute("aria-expanded", "false");
+		sectionLi.dataset.role = "past-events-container";
 
 		// Header content (inside the clickable card area)
-		const headerDiv = document.createElement('div');
-		headerDiv.className = 'flex justify-between items-center py-2 px-4 cursor-pointer';
+		const headerDiv = document.createElement("div");
+		headerDiv.className =
+			"flex justify-between items-center py-2 px-4 cursor-pointer";
 		headerDiv.innerHTML = `
             <div class="flex items-center gap-4 min-w-0">
                 <div class="min-w-0">
@@ -449,12 +479,13 @@ const UI = {
         `;
 
 		// Expanded details container (holds the scrollable list)
-		const detailsDiv = document.createElement('div');
+		const detailsDiv = document.createElement("div");
 		detailsDiv.className = `expandedDetails ${this._detailsBaseClasses} ${this._collapsedDetailClassesStr} bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700`;
 
 		// Inner scrollable list container
-		const innerUl = document.createElement('ul');
-		innerUl.className = 'past-events-list space-y-3 p-4 max-h-[1000px] overflow-y-auto';
+		const innerUl = document.createElement("ul");
+		innerUl.className =
+			"past-events-list space-y-3 p-4 max-h-[1000px] overflow-y-auto";
 
 		// Add past event cards to the inner list
 		pastEvents.forEach((entry) => {
@@ -483,34 +514,37 @@ const UI = {
 	 * @param {LinkEntry[]} pastEvents - Array of past event entries
 	 * @returns {void}
 	 */
-	_setupPastEventsSectionHandlers(sectionLi: HTMLElement, pastEvents: LinkEntry[]): void {
-		const toggleButton = sectionLi.querySelector('.toggle-indicator'); // Find the indicator again
+	_setupPastEventsSectionHandlers(
+		sectionLi: HTMLElement,
+		pastEvents: LinkEntry[],
+	): void {
+		const toggleButton = sectionLi.querySelector(".toggle-indicator"); // Find the indicator again
 
 		const toggleSection = () => {
-			const isExpanding = sectionLi.getAttribute('aria-expanded') !== 'true';
+			const isExpanding = sectionLi.getAttribute("aria-expanded") !== "true";
 			this._setExpansionState(sectionLi, isExpanding);
 			if (toggleButton) {
-				toggleButton.classList.toggle('rotate-90', isExpanding);
+				toggleButton.classList.toggle("rotate-90", isExpanding);
 			}
 		};
 
 		// Toggle when clicking the indicator icon
-		toggleButton?.addEventListener('click', (e) => {
+		toggleButton?.addEventListener("click", (e) => {
 			e.stopPropagation();
 			toggleSection();
 		});
 
 		// Toggle when clicking the main header area (excluding buttons)
-		sectionLi.addEventListener('click', (e) => {
+		sectionLi.addEventListener("click", (e) => {
 			const target = e.target as HTMLElement;
-			if (!target.closest('button') && !target.closest('.expandedDetails')) {
+			if (!target.closest("button") && !target.closest(".expandedDetails")) {
 				toggleSection();
 			}
 		});
 
 		// Toggle with Enter/Space key
-		sectionLi.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
+		sectionLi.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" || e.key === " ") {
 				// Ensure the event target is the main li itself, not an inner element
 				if (e.target === sectionLi) {
 					e.preventDefault();
@@ -520,46 +554,62 @@ const UI = {
 		});
 
 		// Add clear all functionality
-		const clearPastBtn = sectionLi.querySelector('.clear-past-btn') as HTMLButtonElement | null;
+		const clearPastBtn = sectionLi.querySelector(
+			".clear-past-btn",
+		) as HTMLButtonElement | null;
 		if (clearPastBtn) {
 			// Remove pastEvents from the closure dependency
-			clearPastBtn.addEventListener('click', async (e) => {
+			clearPastBtn.addEventListener("click", async (e) => {
 				e.stopPropagation();
 
 				// Derive past IDs directly from current state at time of click
-				const currentPastEntries = this.getCurrentEntries().filter((entry) => entry.details?.date && isInPast(entry.details.date));
-				const pastIds = currentPastEntries.map((entry) => entry.id).filter((id): id is string => !!id);
+				const currentPastEntries = $localEntries
+					.get()
+					.filter(
+						(entry) => entry.details?.date && isInPast(entry.details.date),
+					);
+				const pastIds = currentPastEntries
+					.map((entry) => entry.id)
+					.filter((id): id is string => !!id);
 				const uniquePastIds = Array.from(new Set(pastIds)) as string[]; // Use Array.from and cast
 
 				// Combine checks and confirmation using unique count
-				if (uniquePastIds.length === 0 || !confirm(`Delete all ${uniquePastIds.length} past events?`)) {
+				if (
+					uniquePastIds.length === 0 ||
+					!confirm(`Delete all ${uniquePastIds.length} past events?`)
+				) {
 					return;
 				}
 
 				clearPastBtn.disabled = true;
-				clearPastBtn.textContent = 'Clearing...';
+				clearPastBtn.textContent = "Clearing...";
 
 				try {
 					// Use the already derived uniquePastIds
 					await API.delete(uniquePastIds); // Call the standard delete with the array of IDs
-					this.showStatusMessage(`Deleted ${uniquePastIds.length} past event(s)`);
+					this.showStatusMessage(
+						`Deleted ${uniquePastIds.length} past event(s)`,
+					);
 
 					// Update local state directly instead of full refresh
 					// Filter based on the IDs we just successfully deleted
 					const deletedIdSet = new Set(uniquePastIds);
-					const remainingEntries = this.getCurrentEntries().filter((entry) => !entry.id || !deletedIdSet.has(entry.id));
-					updateLocalStateAndUI(remainingEntries);
+					const remainingEntries = $localEntries
+						.get()
+						.filter((entry) => !entry.id || !deletedIdSet.has(entry.id));
+					setLocalEntries(remainingEntries);
 				} catch (error) {
-					console.error('Error deleting past events:', error);
+					console.error("Error deleting past events:", error);
 					// Safely get error message
-					const errorMessage = error instanceof Error ? error.message : String(error);
+					const errorMessage =
+						error instanceof Error ? error.message : String(error);
 					this.showError(`Error deleting past event(s): ${errorMessage}`);
 					// If deletion failed, refresh from server to ensure consistency
 					this.refreshList();
 				} finally {
 					// No refresh needed on success, state updated directly
 					clearPastBtn.disabled = false;
-					clearPastBtn.textContent = 'Clear All';
+					clearPastBtn.textContent = "Clear All";
 				}
 			});
 		}
@@ -572,21 +622,21 @@ const UI = {
 	 * @returns {void}
 	 */
 	showStatusMessage(message: string, isError = false): void {
-		const statusBar = document.getElementById('statusBar');
+		const statusBar = document.getElementById("statusBar");
 		if (!statusBar) return;
 
 		clearTimeout(this._statusTimeout);
 
 		statusBar.textContent = message;
-		statusBar.classList.toggle('error', isError);
-		statusBar.classList.add('visible');
+		statusBar.classList.toggle("error", isError);
+		statusBar.classList.add("visible");
 
 		if (this._statusTimeout) {
 			clearTimeout(this._statusTimeout);
 		}
 
 		this._statusTimeout = setTimeout(() => {
-			statusBar.classList.remove('visible');
+			statusBar.classList.remove("visible");
 		}, 3000);
 	},
 
@@ -604,9 +654,11 @@ const UI = {
 	 * @returns {void}
 	 */
 	clearInput(): void {
-		const linkInput = document.getElementById('linkInput') as HTMLInputElement | null;
+		const linkInput = document.getElementById(
+			"linkInput",
+		) as HTMLInputElement | null;
 		if (linkInput) {
-			linkInput.value = '';
+			linkInput.value = "";
 		}
 	},
 
@@ -616,11 +668,11 @@ const UI = {
 	 */
 	async refreshList(): Promise<void> {
 		try {
-			const { initializeData } = await import('./app');
+			const { initializeData } = await import("./app");
 			await initializeData();
 		} catch (error) {
-			console.error('Failed to refresh list:', error);
-			this.showError('Failed to refresh event list');
+			console.error("Failed to refresh list:", error);
+			this.showError("Failed to refresh event list");
 		}
 	},
 
@@ -629,33 +681,37 @@ const UI = {
 	 * @returns {void}
 	 */
 	initEventDelegation(): void {
-		const listElement = document.getElementById('linkList');
+		const listElement = document.getElementById("linkList");
 		if (!listElement) return;
 
-		listElement.addEventListener('click', (e) => {
+		listElement.addEventListener("click", (e) => {
 			const target = e.target as HTMLElement;
-			const listItem = target.closest('li[data-url][tabindex="0"]') as HTMLElement | null; // Ensure it's our focusable li
+			const listItem = target.closest(
+				'li[data-url][tabindex="0"]',
+			) as HTMLElement | null; // Ensure it's our focusable li
 			if (!listItem) return;
 
-			const url = listItem.dataset.url ? decodeURIComponent(listItem.dataset.url) : '';
+			const url = listItem.dataset.url
+				? decodeURIComponent(listItem.dataset.url)
+				: "";
 			if (!url) return;
 
 			// Handle different actions based on click target within the list item
-			if (target.closest('.delete-btn')) {
+			if (target.closest(".delete-btn")) {
 				const idToDelete = listItem.dataset.id; // Get ID from the listItem
 
 				if (idToDelete) {
 					// Call handleDelete with the ID and isUrl = false
 					handleDelete(idToDelete, false);
 				} else {
-					console.error('Could not find ID on list item for URL:', url);
-					this.showError('Could not delete item: ID missing.');
+					console.error("Could not find ID on list item for URL:", url);
+					this.showError("Could not delete item: ID missing.");
 				}
 				return;
 			}
 
 			// Handle clicking the photo link text
-			if (target.closest('.photo-link-text')) {
+			if (target.closest(".photo-link-text")) {
 				e.preventDefault(); // Prevent the anchor link default behavior
 				const imgUrl = listItem.dataset.imageUrl;
 				const title = target.textContent; // Use the link text as title
@@ -663,42 +719,46 @@ const UI = {
 				return; // Stop further processing for this click
 			}
 
-			if (target.closest('.preview-btn')) {
+			if (target.closest(".preview-btn")) {
 				// Get image info directly from DOM attributes
 				const imgUrl = listItem.dataset.imageUrl;
-				const title = listItem.querySelector('[data-field="title"]')?.textContent;
+				const title = listItem.querySelector(
+					'[data-field="title"]',
+				)?.textContent;
 				if (imgUrl) showImagePreview(imgUrl, title || undefined);
 				return;
 			}
 
-			if (target.closest('.edit-mode-btn')) {
-				const editBtn = target.closest('.edit-mode-btn') as HTMLButtonElement | null;
+			if (target.closest(".edit-mode-btn")) {
+				const editBtn = target.closest(
+					".edit-mode-btn",
+				) as HTMLButtonElement | null;
 				if (!editBtn) return;
-				const isEditing = listItem.classList.contains('editing');
+				const isEditing = listItem.classList.contains("editing");
 
 				if (!isEditing) {
 					// Enter edit mode
-					listItem.classList.add('editing');
-					editBtn.textContent = 'Save';
+					listItem.classList.add("editing");
+					editBtn.textContent = "Save";
 
 					// Convert editable fields to inputs
 					const fields: Record<string, string> = {};
-					listItem.querySelectorAll('.editable').forEach((field) => {
+					listItem.querySelectorAll(".editable").forEach((field) => {
 						const fieldElement = field as HTMLElement;
 						if (!fieldElement.dataset.field) return;
-						fields[fieldElement.dataset.field] = fieldElement.textContent || '';
-						const input = document.createElement('textarea');
-						input.value = fieldElement.textContent || '';
+						fields[fieldElement.dataset.field] = fieldElement.textContent || "";
+						const input = document.createElement("textarea");
+						input.value = fieldElement.textContent || "";
 						input.dataset.field = fieldElement.dataset.field;
 
 						// Get computed styles
 						const styles = window.getComputedStyle(fieldElement);
 
-						input.className = 'edit-input';
+						input.className = "edit-input";
 
 						// Base styles applied to all inputs
 						input.style.cssText = `
-							height: ${styles.height || 'auto'};
+							height: ${styles.height || "auto"};
 							width: 100%; /* Ensure full width */
 							font-size: inherit;
 							font-family: inherit;
@@ -716,22 +776,24 @@ const UI = {
 						`;
 
 						// Single-line specific adjustments (including title)
-						const isSingleLine = ['title', 'date', 'time', 'price'].includes(fieldElement.dataset.field);
+						const isSingleLine = ["title", "date", "time", "price"].includes(
+							fieldElement.dataset.field,
+						);
 						if (isSingleLine) {
 							input.rows = 1; // Explicitly set rows to 1
-							input.style.whiteSpace = 'nowrap'; // Prevent wrapping
+							input.style.whiteSpace = "nowrap"; // Prevent wrapping
 							// overflow: hidden is already set in base styles
 
 							// Add keydown listener to prevent Enter key
-							input.addEventListener('keydown', function (e) {
-								if (e.key === 'Enter') e.preventDefault();
+							input.addEventListener("keydown", (e) => {
+								if (e.key === "Enter") e.preventDefault();
 							});
 						}
 
 						// Description specific adjustments
-						if (fieldElement.dataset.field === 'description') {
-							input.style.overflowY = 'auto'; // Allow scrolling vertically
-							input.style.whiteSpace = 'normal'; // Allow wrapping
+						if (fieldElement.dataset.field === "description") {
+							input.style.overflowY = "auto"; // Allow scrolling vertically
+							input.style.whiteSpace = "normal"; // Allow wrapping
 							// Retain computed height for description but allow scroll
 							input.style.height = styles.height;
 							// width: 100% is already set in base styles
@@ -746,14 +808,14 @@ const UI = {
 					listItem.dataset.originals = JSON.stringify(fields);
 
 					// Add cancel button
-					const cancel = document.createElement('button');
-					cancel.className = 'cancel-edit';
-					cancel.textContent = 'Cancel';
+					const cancel = document.createElement("button");
+					cancel.className = "cancel-edit";
+					cancel.textContent = "Cancel";
 					editBtn.after(cancel);
 				} else {
 					// Save edits
 					const updates: Record<string, string> = {};
-					listItem.querySelectorAll('.edit-input').forEach((input) => {
+					listItem.querySelectorAll(".edit-input").forEach((input) => {
 						const inputElement = input as HTMLTextAreaElement;
 						if (inputElement.dataset.field) {
 							updates[inputElement.dataset.field] = inputElement.value.trim();
@@ -761,37 +823,41 @@ const UI = {
 					});
 
 					// Find the ID associated with the URL
-					const entryToUpdate = this._currentEntries.find((entry) => entry.url === url);
+					const entryToUpdate = $localEntries
+						.get()
+						.find((entry) => entry.url === url);
 					if (!entryToUpdate?.id) {
-						console.error('Cannot update entry, ID not found for URL:', url);
-						this.showError('Failed to save: Event ID missing');
+						console.error("Cannot update entry, ID not found for URL:", url);
+						this.showError("Failed to save: Event ID missing");
 						return; // Exit if ID cannot be found
 					}
 					const entryId = entryToUpdate.id;
 
 					editBtn.disabled = true;
-					const cancelButton = listItem.querySelector('.cancel-edit') as HTMLButtonElement | null;
+					const cancelButton = listItem.querySelector(
+						".cancel-edit",
+					) as HTMLButtonElement | null;
 					if (cancelButton) cancelButton.disabled = true;
 
 					const self = this; // Reference 'this' for use inside Promise
 					API.update(entryId, updates as Partial<EntryDetails>)
 						.then((updatedEntry: LinkEntry) => {
-							self.showStatusMessage('Changes saved');
+							self.showStatusMessage("Changes saved");
 							self.refreshList();
 						})
 						.catch((error) => {
-							console.error('Update error:', error);
-							self.showError('Failed to save changes');
+							console.error("Update error:", error);
+							self.showError("Failed to save changes");
 							// Restore fields but keep edited values on failure
 							self._restoreFields(listItem, true);
 						})
 						.finally(() => {
-							if (!listItem.classList.contains('editing')) {
+							if (!listItem.classList.contains("editing")) {
 								editBtn.disabled = false;
 								if (cancelButton) cancelButton.disabled = false;
-								editBtn.textContent = 'Edit';
-								listItem.classList.remove('editing');
-								listItem.querySelector('.cancel-edit')?.remove();
+								editBtn.textContent = "Edit";
+								listItem.classList.remove("editing");
+								listItem.querySelector(".cancel-edit")?.remove();
 							}
 						});
 				}
@@ -799,7 +865,7 @@ const UI = {
 			}
 
 			// Handle cancel button
-			if (target.closest('.cancel-edit')) {
+			if (target.closest(".cancel-edit")) {
 				this._restoreFields(listItem);
 				return;
 			}
@@ -807,15 +873,19 @@ const UI = {
 			// Toggle details logic refined for nesting
 			// Check if the click is within the header area (first direct div child) of the identified listItem,
 			// and not on an interactive element within that header.
-			const headerDiv = listItem.querySelector(':scope > div:first-child'); // Assumes header is first div
-			if (headerDiv && headerDiv.contains(target) && !target.closest('button, a, input, textarea')) {
+			const headerDiv = listItem.querySelector(":scope > div:first-child"); // Assumes header is first div
+			if (
+				headerDiv &&
+				headerDiv.contains(target) &&
+				!target.closest("button, a, input, textarea")
+			) {
 				this._toggleItemExpansion(listItem);
 			}
 		});
 
 		// Add keydown listener for keyboard interaction (Enter/Space to toggle)
-		listElement.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
+		listElement.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" || e.key === " ") {
 				const target = e.target as HTMLElement;
 				// Check if the event target is one of our focusable list items
 				if (target.matches('li[data-url][tabindex="0"]')) {
@@ -832,18 +902,21 @@ const UI = {
 	 * @returns {void}
 	 */
 	_toggleItemExpansion(listItem: HTMLElement): void {
-		const targetDetails = listItem.querySelector('.expandedDetails');
+		const targetDetails = listItem.querySelector(".expandedDetails");
 		if (!targetDetails) return;
 
-		const isCurrentlyVisible = listItem.getAttribute('aria-expanded') === 'true';
+		const isCurrentlyVisible =
+			listItem.getAttribute("aria-expanded") === "true";
 		const expandTarget = !isCurrentlyVisible;
 
 		// First, collapse all *other* items using the helper
-		document.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]').forEach((expandedLi) => {
-			if (expandedLi !== listItem) {
-				this._setExpansionState(expandedLi as HTMLElement, false);
-			}
-		});
+		document
+			.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]')
+			.forEach((expandedLi) => {
+				if (expandedLi !== listItem) {
+					this._setExpansionState(expandedLi as HTMLElement, false);
+				}
+			});
 
 		// Now, handle the target item using the helper
 		this._setExpansionState(listItem, expandTarget);
@@ -859,22 +932,22 @@ const UI = {
 		try {
 			if (!keepValues && item.dataset.originals) {
 				const originals = JSON.parse(item.dataset.originals);
-				item.querySelectorAll('.edit-input').forEach((input) => {
+				item.querySelectorAll(".edit-input").forEach((input) => {
 					const inputElement = input as HTMLTextAreaElement;
-					const field = document.createElement('span');
-					field.className = 'editable';
+					const field = document.createElement("span");
+					field.className = "editable";
 					if (inputElement.dataset.field) {
 						field.dataset.field = inputElement.dataset.field;
-						field.textContent = originals[inputElement.dataset.field] || '';
+						field.textContent = originals[inputElement.dataset.field] || "";
 					}
 					inputElement.replaceWith(field);
 				});
 			} else {
 				// Keep edited values but convert back to spans
-				item.querySelectorAll('.edit-input').forEach((input) => {
+				item.querySelectorAll(".edit-input").forEach((input) => {
 					const inputElement = input as HTMLTextAreaElement;
-					const field = document.createElement('span');
-					field.className = 'editable';
+					const field = document.createElement("span");
+					field.className = "editable";
 					if (inputElement.dataset.field) {
 						field.dataset.field = inputElement.dataset.field;
 						field.textContent = inputElement.value;
@@ -884,13 +957,13 @@ const UI = {
 			}
 
 			// Reset UI state
-			const editBtn = item.querySelector('.edit-mode-btn');
-			if (editBtn) editBtn.textContent = 'Edit';
-			item.classList.remove('editing');
-			item.querySelector('.cancel-edit')?.remove();
+			const editBtn = item.querySelector(".edit-mode-btn");
+			if (editBtn) editBtn.textContent = "Edit";
+			item.classList.remove("editing");
+			item.querySelector(".cancel-edit")?.remove();
 			delete item.dataset.originals;
 		} catch (e) {
-			console.error('Error restoring fields:', e);
+			console.error("Error restoring fields:", e);
 		}
 	},
 
@@ -902,16 +975,24 @@ const UI = {
 	 * @param {Set<string>|null} expandedUrls - Set of URLs for expanded event cards
 	 * @returns {HTMLElement} The section element
 	 */
-	_createSection(title: string, entries: LinkEntry[], dateObj: Date | null = null, expandedUrls: Set<string> | null = null): HTMLElement {
-		const section = document.createElement('li');
-		section.className = 'day-section';
+	_createSection(
+		title: string,
+		entries: LinkEntry[],
+		dateObj: Date | null = null,
+		expandedUrls: Set<string> | null = null,
+	): HTMLElement {
+		const section = document.createElement("li");
+		section.className = "day-section";
 
 		const dateLabel = dateObj
 			? dateObj.toLocaleDateString(undefined, {
-					weekday: 'long',
-					month: 'long',
-					day: 'numeric',
-					year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined,
+					weekday: "long",
+					month: "long",
+					day: "numeric",
+					year:
+						dateObj.getFullYear() !== new Date().getFullYear()
+							? "numeric"
+							: undefined,
 				})
 			: title;
 
@@ -925,7 +1006,7 @@ const UI = {
 			<ul class="events-container space-y-3"></ul>
 		`;
 
-		const container = section.querySelector('.events-container');
+		const container = section.querySelector(".events-container");
 		if (container) {
 			entries.forEach((entry) => {
 				const card = this.renderEventCard(entry);
@@ -933,7 +1014,7 @@ const UI = {
 				const entryUrl = entry.url;
 				// Restore expanded state by applying expanded classes
 				if (entryUrl && expandedUrls && expandedUrls.has(entryUrl)) {
-					const detailsElement = card.querySelector('.expandedDetails');
+					const detailsElement = card.querySelector(".expandedDetails");
 					if (detailsElement) {
 						// Use the centralized method instead of direct class manipulation
 						this._setExpansionState(card, true);
@@ -944,13 +1025,11 @@ const UI = {
 
 		return section;
 	},
-
-	/**
-	 * Retrieves the currently cached entries
-	 * @returns {LinkEntry[]} The current entries
-	 */
-	getCurrentEntries(): LinkEntry[] {
-		return this._currentEntries;
-	},
 };
+
+// Listen for changes in the local entries store and re-render the list
+onSet($localEntries, ({ newValue }) => {
+	UI.renderList(newValue);
+});
+
 export { UI };

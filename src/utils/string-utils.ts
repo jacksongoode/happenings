@@ -1,4 +1,4 @@
-import { decodeHTML } from 'entities';
+import { decodeHTML } from "entities";
 
 /**
  * Decodes various escape sequences in a text string, including HTML entities,
@@ -32,12 +32,12 @@ export function decodeAllEscapes(text: string): string {
 		}
 
 		// Step 4: Final cleanup - normalize multiple whitespace characters to a single space and trim.
-		decoded = decoded.replace(/\s+/g, ' ').trim();
+		decoded = decoded.replace(/\s+/g, " ").trim();
 
 		return decoded;
 	} catch (e) {
 		// Log general decoding errors and return the original text to prevent crashes.
-		console.error('Error during string decoding:', e);
+		console.error("Error during string decoding:", e);
 		return text;
 	}
 }

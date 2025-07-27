@@ -1,13 +1,13 @@
-import { KVNamespace } from '@cloudflare/workers-types';
-import dayjs from 'dayjs';
-import { InstagramParser } from './parsers/instagram';
-import { ParserRegistry } from './parsers';
-import eventPromptTemplate from './prompts/event.txt?raw';
-import eventPhotoPromptTemplate from './prompts/event_photo.txt?raw';
-import { isValidUrl } from '../../common/utils/url-utils';
-import { processDateInfo, processTimeInfo } from '../utils/datetime-utils';
-import { decodeAllEscapes } from '../utils/string-utils';
-import { DebugLogger } from '../utils/debug-utils';
+import type { KVNamespace } from "@cloudflare/workers-types";
+import dayjs from "dayjs";
+import { isValidUrl } from "../../common/utils/url-utils";
+import { processDateInfo, processTimeInfo } from "../utils/datetime-utils";
+import { DebugLogger } from "../utils/debug-utils";
+import { decodeAllEscapes } from "../utils/string-utils";
+import { ParserRegistry } from "./parsers";
+import { InstagramParser } from "./parsers/instagram";
+import eventPromptTemplate from "./prompts/event.txt?raw";
+import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
 
 /**
  * Service class responsible for fetching content from a URL, using AI to parse
@@ -27,7 +27,7 @@ export class EventParserService {
 		private kv: KVNamespace,
 	) {
 		if (!this.apiKey) {
-			console.error('Missing Groq API key');
+			console.error("Missing Groq API key");
 		}
 		this.debugLogger = new DebugLogger(this.kv);
 	}
@@ -40,40 +40,49 @@ export class EventParserService {
 	 * @param visitorLanguage Optional visitor language (e.g., "en", "es").
 	 * @returns A promise resolving to the extracted event details object.
 	 */
-	async parseEventDetailsFromPhotoUrl(photoUrl: string, filename?: string, visitorTimezone?: string, visitorLanguage?: string) {
+	async parseEventDetailsFromPhotoUrl(
+		photoUrl: string,
+		filename?: string,
+		visitorTimezone?: string,
+		visitorLanguage?: string,
+	) {
 		if (!this.apiKey) {
-			console.error('No API key available for photo URL analysis');
+			console.error("No API key available for photo URL analysis");
 			return this.getFallback(photoUrl); // Use photoUrl as potential image fallback
 		}
 		if (!isValidUrl(photoUrl)) {
-			console.error('Invalid photo URL provided for analysis:', photoUrl);
+			console.error("Invalid photo URL provided for analysis:", photoUrl);
 			return this.getFallback(photoUrl);
 		}
 
 		try {
 			const currentYear = new Date().getFullYear();
-			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-			const browserLanguage = visitorLanguage || Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0] || 'en';
+			const currentTimezone =
+				visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			const browserLanguage =
+				visitorLanguage ||
+				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
+				"en";
 			const processedPrompt = eventPhotoPromptTemplate
-				.replace('{{CURRENT_YEAR}}', currentYear.toString())
-				.replace('{{TIMEZONE}}', currentTimezone)
-				.replace('{{BROWSER_LANGUAGE}}', browserLanguage);
+				.replace("{{CURRENT_YEAR}}", currentYear.toString())
+				.replace("{{TIMEZONE}}", currentTimezone)
+				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
 
 			// Prepare messages for Groq Vision API using the photo URL
 			const messages = [
 				{
-					role: 'system',
+					role: "system",
 					content: processedPrompt,
 				},
 				{
-					role: 'user',
+					role: "user",
 					content: [
 						{
-							type: 'text',
+							type: "text",
 							text: `Extract event details from the following image. Provide the response in the requested JSON format.`,
 						},
 						{
-							type: 'image_url',
+							type: "image_url",
 							image_url: {
 								url: photoUrl, // Pass the R2 public URL
 							},
@@ -82,23 +91,26 @@ export class EventParserService {
 				},
 			];
 
-			console.log('Sending photo URL to Groq Vision API:', photoUrl);
+			console.log("Sending photo URL to Groq Vision API:", photoUrl);
 			let groqResponse: Response;
 			try {
-				groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-					method: 'POST',
-					headers: {
-						Authorization: 'Bearer ' + this.apiKey,
-						'Content-Type': 'application/json',
+				groqResponse = await fetch(
+					"https://api.groq.com/openai/v1/chat/completions",
+					{
+						method: "POST",
+						headers: {
+							Authorization: "Bearer " + this.apiKey,
+							"Content-Type": "application/json",
+						},
+						body: JSON.stringify({
+							model: "meta-llama/llama-4-maverick-17b-128e-instruct",
+							messages: messages,
+							temperature: 0.1,
+							max_completion_tokens: 2048,
+							response_format: { type: "json_object" },
+						}),
 					},
-					body: JSON.stringify({
-						model: 'meta-llama/llama-4-maverick-17b-128e-instruct',
-						messages: messages,
-						temperature: 0.1,
-						max_completion_tokens: 2048,
-						response_format: { type: 'json_object' },
-					}),
-				});
+				);
 			} catch (fetchError) {
 				console.error(
 					`Groq vision API fetch failed (URL method) for ${photoUrl}:`,
@@ -109,11 +121,11 @@ export class EventParserService {
 
 			if (!groqResponse.ok) {
 				const errorText = await groqResponse.text();
-				console.error('Groq vision API error (URL method):', errorText);
+				console.error("Groq vision API error (URL method):", errorText);
 				return this.getFallback(photoUrl);
 			}
 
-			let rawResponseText = '';
+			let rawResponseText = "";
 			let result: Record<string, any> | null = null;
 			try {
 				rawResponseText = await groqResponse.text();
@@ -130,7 +142,9 @@ export class EventParserService {
 			const text = result?.choices?.[0]?.message?.content;
 
 			if (!text) {
-				console.error('No content in Groq vision response (URL method). Full response logged above.');
+				console.error(
+					"No content in Groq vision response (URL method). Full response logged above.",
+				);
 				return this.getFallback(photoUrl);
 			}
 
@@ -138,17 +152,22 @@ export class EventParserService {
 			const details = this.parseResponse(text, photoUrl, photoUrl); // Pass photoUrl as sourceUrl too
 
 			if (!details.title || !details.startDate) {
-				console.error('Missing required fields (title or startDate) after photo URL parsing');
+				console.error(
+					"Missing required fields (title or startDate) after photo URL parsing",
+				);
 				return this.getFallback(photoUrl);
 			}
 
-			console.log('Photo URL Details:', details);
+			console.log("Photo URL Details:", details);
 
 			// await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 }); // Add caching if desired
 
 			return details;
 		} catch (error) {
-			console.error(`Error during photo URL parsing for ${photoUrl}:`, error instanceof Error ? error.message : error);
+			console.error(
+				`Error during photo URL parsing for ${photoUrl}:`,
+				error instanceof Error ? error.message : error,
+			);
 			return this.getFallback(photoUrl);
 		}
 	}
@@ -158,11 +177,11 @@ export class EventParserService {
 	 */
 	private cleanHtml(html: string): string {
 		return html
-			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-			.replace(/<[^>]+>/g, ' ')
-			.replace(/<!--.*?-->/gs, '')
-			.replace(/\s+/g, ' ')
+			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
+			.replace(/<[^>]+>/g, " ")
+			.replace(/<!--.*?-->/gs, "")
+			.replace(/\s+/g, " ")
 			.trim()
 			.slice(0, 30000);
 	}
@@ -174,31 +193,38 @@ export class EventParserService {
 		const metadata: { [key: string]: string } = {};
 
 		// Extract Open Graph image first
-		const ogImageMatch = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/i);
+		const ogImageMatch = html.match(
+			/<meta\s+property="og:image"\s+content="([^"]*)"/i,
+		);
 		if (ogImageMatch?.[1]) {
 			metadata.image = ogImageMatch[1];
 		}
 
 		// If no OG image, try extracting from JSON-LD
 		if (!metadata.image) {
-			const jsonLdMatch = html.match(/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);
+			const jsonLdMatch = html.match(
+				/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i,
+			);
 			if (jsonLdMatch?.[1]) {
 				try {
 					const jsonContent = JSON.parse(jsonLdMatch[1]);
 
 					// Slightly more concise helper
 					const getImageUrl = (imageInfo: any): string | undefined => {
-						if (typeof imageInfo === 'string') return imageInfo;
+						if (typeof imageInfo === "string") return imageInfo;
 						const img = Array.isArray(imageInfo) ? imageInfo[0] : imageInfo;
-						if (typeof img === 'string') return img;
-						if (typeof img === 'object' && img !== null) {
-							return img.url || img.contentUrl || img['@id'];
+						if (typeof img === "string") return img;
+						if (typeof img === "object" && img !== null) {
+							return img.url || img.contentUrl || img["@id"];
 						}
 						return undefined;
 					};
 
 					// Check potential sources: root object, then first @graph element (if it exists)
-					const potentialSources = [jsonContent, jsonContent['@graph']?.[0]].filter(Boolean);
+					const potentialSources = [
+						jsonContent,
+						jsonContent["@graph"]?.[0],
+					].filter(Boolean);
 
 					for (const source of potentialSources) {
 						const foundImage = getImageUrl(source?.image);
@@ -208,19 +234,23 @@ export class EventParserService {
 						}
 					}
 				} catch (e) {
-					console.warn('Failed to parse JSON-LD script content:', e);
+					console.warn("Failed to parse JSON-LD script content:", e);
 				}
 			}
 		}
 
 		// Extract Open Graph title
-		const ogTitleMatch = html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i);
+		const ogTitleMatch = html.match(
+			/<meta\s+property="og:title"\s+content="([^"]*)"/i,
+		);
 		if (ogTitleMatch?.[1]) {
 			metadata.title = ogTitleMatch[1];
 		}
 
 		// Extract Open Graph description
-		const ogDescMatch = html.match(/<meta\s+property="og:description"\s+content="([^"]*)"/i);
+		const ogDescMatch = html.match(
+			/<meta\s+property="og:description"\s+content="([^"]*)"/i,
+		);
 		if (ogDescMatch?.[1]) {
 			metadata.description = ogDescMatch[1];
 		}
@@ -237,9 +267,13 @@ export class EventParserService {
 	 * @param visitorLanguage Optional: The language code of the visitor (e.g., "en", "es").
 	 * @returns A promise resolving to the extracted event details object, or a fallback object on failure.
 	 */
-	async parseEventDetails(url: string, visitorTimezone?: string, visitorLanguage?: string) {
+	async parseEventDetails(
+		url: string,
+		visitorTimezone?: string,
+		visitorLanguage?: string,
+	) {
 		if (!this.apiKey) {
-			console.error('No API key available');
+			console.error("No API key available");
 			return this.getFallback();
 		}
 
@@ -254,7 +288,11 @@ export class EventParserService {
 			if (cached) {
 				const parsedCache = JSON.parse(cached);
 				// Also invalidate cache if the image is missing
-				if (!parsedCache.title || !parsedCache.startDate || !parsedCache.image) {
+				if (
+					!parsedCache.title ||
+					!parsedCache.startDate ||
+					!parsedCache.image
+				) {
 					// Check for startDate now
 					await this.kv.delete(cacheKey);
 				} else {
@@ -262,8 +300,8 @@ export class EventParserService {
 				}
 			}
 
-			let initialContent: string | Record<string, any> = '';
-			let contentType: 'json' | 'html' = 'html';
+			let initialContent: string | Record<string, any> = "";
+			let contentType: "json" | "html" = "html";
 
 			// Check for custom parser first
 			const parser = ParserRegistry.getParser(decodedUrl);
@@ -276,7 +314,7 @@ export class EventParserService {
 						contentType = result.type;
 					}
 				} catch (error) {
-					console.error('Parser fetch failed:', error);
+					console.error("Parser fetch failed:", error);
 				}
 			}
 
@@ -284,9 +322,11 @@ export class EventParserService {
 			if (!initialContent) {
 				const response = await fetch(decodedUrl, {
 					headers: {
-						'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-						Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-						'Accept-Language': 'en-US,en;q=0.5',
+						"User-Agent":
+							"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+						Accept:
+							"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+						"Accept-Language": "en-US,en;q=0.5",
 					},
 				});
 
@@ -296,7 +336,7 @@ export class EventParserService {
 				}
 
 				initialContent = await response.text();
-				contentType = 'html';
+				contentType = "html";
 			}
 
 			// Pre-process content for AI
@@ -312,9 +352,9 @@ export class EventParserService {
 
 				// Construct the input for the AI using the parsed details
 				const aiInput = {
-					_type: 'instagram',
-					caption: details?.description || '',
-					accessibility_caption: details?.accessibility_caption || '',
+					_type: "instagram",
+					caption: details?.description || "",
+					accessibility_caption: details?.accessibility_caption || "",
 					image: details?.image,
 					hashtags: details?.hashtags || [],
 					mentions: details?.mentions || [],
@@ -323,7 +363,10 @@ export class EventParserService {
 				contentForAI = JSON.stringify(aiInput, null, 2);
 			} else {
 				// Handle as HTML content
-				const htmlContent = typeof initialContent === 'string' ? initialContent : JSON.stringify(initialContent);
+				const htmlContent =
+					typeof initialContent === "string"
+						? initialContent
+						: JSON.stringify(initialContent);
 				const metadata = this.extractMetadata(htmlContent);
 				image = metadata.image || null;
 				contentForAI = this.cleanHtml(htmlContent);
@@ -334,7 +377,10 @@ export class EventParserService {
 				url: decodedUrl,
 				parser: parser?.constructor.name,
 				image,
-				originalSize: typeof initialContent === 'string' ? initialContent.length : JSON.stringify(initialContent).length,
+				originalSize:
+					typeof initialContent === "string"
+						? initialContent.length
+						: JSON.stringify(initialContent).length,
 				processedSize: contentForAI.length,
 				originalContent: initialContent,
 				processedContent: contentForAI,
@@ -342,40 +388,47 @@ export class EventParserService {
 
 			const currentYear = new Date().getFullYear();
 			// Use visitor's timezone if provided, otherwise default to server's timezone
-			const currentTimezone = visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-			const browserLanguage = visitorLanguage || Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0] || 'en';
+			const currentTimezone =
+				visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+			const browserLanguage =
+				visitorLanguage ||
+				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
+				"en";
 			const processedPrompt = eventPromptTemplate
-				.replace('{{CURRENT_YEAR}}', currentYear.toString())
-				.replace('{{TIMEZONE}}', currentTimezone)
-				.replace('{{BROWSER_LANGUAGE}}', browserLanguage);
+				.replace("{{CURRENT_YEAR}}", currentYear.toString())
+				.replace("{{TIMEZONE}}", currentTimezone)
+				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
 
-			const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-				method: 'POST',
-				headers: {
-					Authorization: `Bearer ${this.apiKey}`,
-					'Content-Type': 'application/json',
+			const groqResponse = await fetch(
+				"https://api.groq.com/openai/v1/chat/completions",
+				{
+					method: "POST",
+					headers: {
+						Authorization: `Bearer ${this.apiKey}`,
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({
+						// model: 'llama-3.1-8b-instant',
+						model: "llama-3.3-70b-versatile",
+						messages: [
+							{
+								role: "system",
+								content: processedPrompt,
+							},
+							{
+								role: "user",
+								content: contentForAI,
+							},
+						],
+						temperature: 0.1,
+						response_format: { type: "json_object" },
+					}),
 				},
-				body: JSON.stringify({
-					// model: 'llama-3.1-8b-instant',
-					model: 'llama-3.3-70b-versatile',
-					messages: [
-						{
-							role: 'system',
-							content: processedPrompt,
-						},
-						{
-							role: 'user',
-							content: contentForAI,
-						},
-					],
-					temperature: 0.1,
-					response_format: { type: 'json_object' },
-				}),
-			});
+			);
 
 			if (!groqResponse.ok) {
 				const errorText = await groqResponse.text();
-				console.error('Groq API error:', errorText);
+				console.error("Groq API error:", errorText);
 				return this.getFallback(image);
 			}
 
@@ -383,7 +436,7 @@ export class EventParserService {
 
 			const text = result.choices?.[0]?.message?.content;
 			if (!text) {
-				console.error('No content in Groq URL response');
+				console.error("No content in Groq URL response");
 				return this.getFallback(image);
 			}
 
@@ -392,7 +445,10 @@ export class EventParserService {
 				url: decodedUrl,
 				parser: parser?.constructor.name,
 				image,
-				originalSize: typeof initialContent === 'string' ? initialContent.length : JSON.stringify(initialContent).length,
+				originalSize:
+					typeof initialContent === "string"
+						? initialContent.length
+						: JSON.stringify(initialContent).length,
 				processedSize: contentForAI.length,
 				originalContent: initialContent,
 				processedContent: contentForAI,
@@ -401,7 +457,7 @@ export class EventParserService {
 					try {
 						return JSON.parse(decodeAllEscapes(text));
 					} catch (e) {
-						return { error: 'Failed to parse AI response' };
+						return { error: "Failed to parse AI response" };
 					}
 				})(),
 			});
@@ -411,16 +467,23 @@ export class EventParserService {
 
 			if (!details.title || !details.startDate) {
 				// Check startDate instead of date
-				console.error('Missing required fields (title or startDate) after parsing');
+				console.error(
+					"Missing required fields (title or startDate) after parsing",
+				);
 				return this.getFallback(image);
 			}
 
-			console.log('Details:', details);
+			console.log("Details:", details);
 
-			await this.kv.put(cacheKey, JSON.stringify(details), { expirationTtl: 86400 });
+			await this.kv.put(cacheKey, JSON.stringify(details), {
+				expirationTtl: 86400,
+			});
 			return details;
 		} catch (error) {
-			console.error(`Error during event URL parsing for ${url}:`, error instanceof Error ? error.message : error);
+			console.error(
+				`Error during event URL parsing for ${url}:`,
+				error instanceof Error ? error.message : error,
+			);
 			// image is now accessible here
 			return this.getFallback(image);
 		}
@@ -432,7 +495,11 @@ export class EventParserService {
 	 * @param extractedImage The image URL extracted from metadata (or null).
 	 * @param sourceUrl The original URL the content was fetched from (used to resolve relative image paths).
 	 */
-	private parseResponse(text: string, extractedImage: string | null, sourceUrl: string) {
+	private parseResponse(
+		text: string,
+		extractedImage: string | null,
+		sourceUrl: string,
+	) {
 		try {
 			const data = JSON.parse(decodeAllEscapes(text));
 			this.cleanAllTextFields(data);
@@ -443,27 +510,32 @@ export class EventParserService {
 
 			// Calculate SortDateTime
 			const sortDateTime = startDate
-				? `${startDate}T${startTime ? dayjs(startTime, 'hh:mm A').format('HH:mm:ss') : '00:00:00'}`
-				: '9999-12-31T00:00:00';
+				? `${startDate}T${startTime ? dayjs(startTime, "hh:mm A").format("HH:mm:ss") : "00:00:00"}`
+				: "9999-12-31T00:00:00";
 
 			// Generate Map Link
-			const location = data.location || 'Location Unknown';
+			const location = data.location || "Location Unknown";
 			const isPhysical = data.is_physical_location === true;
 			// Ensure mapLink is string | undefined
 			const mapLink =
-				location && isPhysical ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}` : undefined;
+				location && isPhysical
+					? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
+					: undefined;
 
 			return {
-				title: data.title || 'Untitled Event',
+				title: data.title || "Untitled Event",
 				date: displayDate,
 				time: displayTime,
 				location,
 				mapLink,
-				description: data.description || 'No description available',
-				accessibility_caption: data.accessibility_caption || '',
-				price: data.price || 'Price not specified',
-				organizer: data.organizer || 'Organizer not specified',
-				image: this.resolveImageUrl(extractedImage || this.extractImageUrl(text), sourceUrl), // Resolve potential relative URL
+				description: data.description || "No description available",
+				accessibility_caption: data.accessibility_caption || "",
+				price: data.price || "Price not specified",
+				organizer: data.organizer || "Organizer not specified",
+				image: this.resolveImageUrl(
+					extractedImage || this.extractImageUrl(text),
+					sourceUrl,
+				), // Resolve potential relative URL
 
 				// Include structured data from helpers
 				startDate,
@@ -476,11 +548,11 @@ export class EventParserService {
 				isPhysicalLocation: isPhysical,
 			};
 		} catch (error) {
-			console.error('Error during parseResponse processing:', error);
+			console.error("Error during parseResponse processing:", error);
 			// Use the original extractedImage for the fallback if parsing fails
 			return {
 				...this.getFallback(extractedImage), // Ensure fallback includes necessary fields
-				sortDateTime: '9999-12-31T23:59:59',
+				sortDateTime: "9999-12-31T23:59:59",
 			};
 		}
 	}
@@ -489,19 +561,19 @@ export class EventParserService {
 	 * Recursively clean all string fields in an object
 	 */
 	private cleanAllTextFields(obj: any): void {
-		if (!obj || typeof obj !== 'object') return;
+		if (!obj || typeof obj !== "object") return;
 
 		// Process all properties of the object
 		for (const key in obj) {
-			if (Object.prototype.hasOwnProperty.call(obj, key)) {
+			if (Object.hasOwn(obj, key)) {
 				const value = obj[key];
 
 				// Clean string values
-				if (typeof value === 'string') {
+				if (typeof value === "string") {
 					obj[key] = decodeAllEscapes(value);
 				}
 				// Recursively process objects and arrays
-				else if (typeof value === 'object' && value !== null) {
+				else if (typeof value === "object" && value !== null) {
 					this.cleanAllTextFields(value);
 				}
 			}
@@ -524,20 +596,20 @@ export class EventParserService {
 	 */
 	private getFallback(image: string | null = null) {
 		return {
-			title: 'Unable to parse event',
-			date: 'Date TBD',
-			time: 'No specific time',
-			location: 'Location unknown',
-			description: 'No description available',
-			price: 'Price not specified',
-			organizer: 'Organizer not specified',
+			title: "Unable to parse event",
+			date: "Date TBD",
+			time: "No specific time",
+			location: "Location unknown",
+			description: "No description available",
+			price: "Price not specified",
+			organizer: "Organizer not specified",
 			image: image || undefined,
-			accessibility_caption: '',
+			accessibility_caption: "",
 			startDate: undefined,
 			endDate: undefined,
 			startTime: undefined,
 			endTime: undefined,
-			sortDateTime: '9999-12-31T23:59:59',
+			sortDateTime: "9999-12-31T23:59:59",
 		};
 	}
 
@@ -554,7 +626,9 @@ export class EventParserService {
 
 		// Check if this might be Instagram data with a nested media object
 		const originalText = text.replace(/\\"/g, '"'); // Fix potential escaping issues
-		const mediaMatch = originalText.match(/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/);
+		const mediaMatch = originalText.match(
+			/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/,
+		);
 		if (mediaMatch && mediaMatch[1]) {
 			return mediaMatch[1];
 		}
@@ -568,7 +642,10 @@ export class EventParserService {
 	 * @param sourceUrl The original URL the content was fetched from.
 	 * @returns The absolute image URL (string) or undefined if no valid image URL could be determined.
 	 */
-	private resolveImageUrl(imageUrl: string | null | undefined, sourceUrl: string): string | undefined {
+	private resolveImageUrl(
+		imageUrl: string | null | undefined,
+		sourceUrl: string,
+	): string | undefined {
 		if (!imageUrl) {
 			return undefined;
 		}
@@ -577,11 +654,16 @@ export class EventParserService {
 			// Attempt to resolve imageUrl against sourceUrl.
 			const resolvedUrl = new URL(imageUrl, sourceUrl);
 
-			if (resolvedUrl.protocol === 'http:' || resolvedUrl.protocol === 'https:') {
+			if (
+				resolvedUrl.protocol === "http:" ||
+				resolvedUrl.protocol === "https:"
+			) {
 				return resolvedUrl.href;
 			}
 			// If protocol is something else, treat it as unresolvable for our purposes.
-			console.warn(`Resolved URL "${resolvedUrl.href}" has non-HTTP(S) protocol.`);
+			console.warn(
+				`Resolved URL "${resolvedUrl.href}" has non-HTTP(S) protocol.`,
+			);
 		} catch (e) {
 			// Catches errors from invalid imageUrl or invalid sourceUrl (when needed for relative paths).
 		}
@@ -599,7 +681,7 @@ export class EventParserService {
 		try {
 			return await this.kv.get(`debug:${filename}`);
 		} catch (error) {
-			console.error('Failed to retrieve debug content:', error);
+			console.error("Failed to retrieve debug content:", error);
 			return null;
 		}
 	}
@@ -610,10 +692,10 @@ export class EventParserService {
 	 */
 	async listDebugFiles(): Promise<string[]> {
 		try {
-			const list = await this.kv.list({ prefix: 'debug:' });
-			return list.keys.map((key) => key.name.replace('debug:', ''));
+			const list = await this.kv.list({ prefix: "debug:" });
+			return list.keys.map((key) => key.name.replace("debug:", ""));
 		} catch (error) {
-			console.error('Failed to list debug files:', error);
+			console.error("Failed to list debug files:", error);
 			return [];
 		}
 	}

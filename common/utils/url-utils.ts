@@ -1,10 +1,23 @@
-import normalizeUrl from 'normalize-url';
+import normalizeUrl from "normalize-url";
 
 // Common URL normalization options
 export const URL_NORMALIZATION_OPTIONS = {
 	stripHash: true,
 	stripWWW: true,
-	removeQueryParameters: [/^utm_/i, 'fbclid', 'gclid', 'dclid', 'gbraid', 'mc_cid', 'mc_eid', '_ga', 'ref', 'source', 'campaign', 'medium'],
+	removeQueryParameters: [
+		/^utm_/i,
+		"fbclid",
+		"gclid",
+		"dclid",
+		"gbraid",
+		"mc_cid",
+		"mc_eid",
+		"_ga",
+		"ref",
+		"source",
+		"campaign",
+		"medium",
+	],
 	forceHttps: true,
 	stripProtocol: false,
 	removeTrailingSlash: true,
@@ -27,8 +40,8 @@ export const safeUrlOperation = <T>(operation: () => T, fallback: T): T => {
 export const normalizeInstagramUrl = (url: string): string =>
 	safeUrlOperation(() => {
 		const urlObj = new URL(url);
-		if (!urlObj.hostname.includes('instagram.com')) return url;
-		const match = urlObj.pathname.match(/\/p\/([^\/]+)/);
+		if (!urlObj.hostname.includes("instagram.com")) return url;
+		const match = urlObj.pathname.match(/\/p\/([^/]+)/);
 		return match ? `https://instagram.com/p/${match[1]}/` : url; // Ensure trailing slash for consistency if needed
 	}, url);
 
@@ -53,25 +66,32 @@ export const isValidUrl = (url: string): boolean =>
 	safeUrlOperation(() => {
 		new URL(url);
 		// Add a check for http/https protocols if desired
-		return url.startsWith('http://') || url.startsWith('https://');
+		return url.startsWith("http://") || url.startsWith("https://");
 	}, false);
 
 /**
  * Compare two URLs accounting for normalization
  */
 export const compareUrls = (url1: string, url2: string): boolean =>
-	safeUrlOperation(() => normalizeEventUrl(url1) === normalizeEventUrl(url2), false);
+	safeUrlOperation(
+		() => normalizeEventUrl(url1) === normalizeEventUrl(url2),
+		false,
+	);
 
 /**
  * Extract domain from URL
  */
 export const getDomain = (url: string): string =>
-	safeUrlOperation(() => new URL(normalizeEventUrl(url)).hostname.replace(/^www\./, ''), ''); // Also strip www. here
+	safeUrlOperation(
+		() => new URL(normalizeEventUrl(url)).hostname.replace(/^www\./, ""),
+		"",
+	); // Also strip www. here
 
 /**
  * Check if URL is an Instagram URL
  */
-export const isInstagramUrl = (url: string): boolean => safeUrlOperation(() => getDomain(url) === 'instagram.com', false);
+export const isInstagramUrl = (url: string): boolean =>
+	safeUrlOperation(() => getDomain(url) === "instagram.com", false);
 
 /**
  * Helper to check if a URL is a direct image URL by its path extension.
@@ -93,14 +113,14 @@ export const isDirectImageUrl = (url: string): boolean => {
  * @returns The corresponding file extension (e.g., "jpg") or "bin" if not recognized or null.
  */
 export const getMimeTypeExtension = (mimeType: string | null): string => {
-	if (!mimeType) return 'bin';
-	const parts = mimeType.split('/');
-	if (parts.length === 2 && parts[0] === 'image') {
+	if (!mimeType) return "bin";
+	const parts = mimeType.split("/");
+	if (parts.length === 2 && parts[0] === "image") {
 		const subType = parts[1].toLowerCase();
-		if (subType === 'jpeg') return 'jpg';
-		if (['png', 'gif', 'webp', 'svg+xml'].includes(subType)) {
-			return subType.replace('+xml', '');
+		if (subType === "jpeg") return "jpg";
+		if (["png", "gif", "webp", "svg+xml"].includes(subType)) {
+			return subType.replace("+xml", "");
 		}
 	}
-	return 'bin';
+	return "bin";
 };

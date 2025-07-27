@@ -1,9 +1,22 @@
 // Import shared utilities and types
-import { getDomain, isValidUrl, normalizeInstagramUrl, normalizeEventUrl, compareUrls } from '../../common/utils/url-utils';
-import type { LinkEntry } from '../../common/types';
+
+import type { LinkEntry } from "../../common/types";
+import {
+	compareUrls,
+	getDomain,
+	isValidUrl,
+	normalizeEventUrl,
+	normalizeInstagramUrl,
+} from "../../common/utils/url-utils";
 
 // Re-export shared functions needed directly by other client modules
-export { normalizeInstagramUrl, normalizeEventUrl, isValidUrl, compareUrls, getDomain };
+export {
+	normalizeInstagramUrl,
+	normalizeEventUrl,
+	isValidUrl,
+	compareUrls,
+	getDomain,
+};
 // Re-export shared types
 export type { LinkEntry };
 
@@ -16,7 +29,7 @@ export const getFavicon = (url: string): string => {
 	const domain = getDomain(url);
 	// This URL will be used in <img src="...">.
 	// The backend at /api/favicon must serve an image directly or a data URL.
-	return domain ? `/api/favicon?domain=${encodeURIComponent(domain)}` : '';
+	return domain ? `/api/favicon?domain=${encodeURIComponent(domain)}` : "";
 };
 
 /**
@@ -26,8 +39,8 @@ export const getFavicon = (url: string): string => {
  */
 export function sortEntries(entries: LinkEntry[]): LinkEntry[] {
 	return [...entries].sort((a, b) => {
-		const dateA = a.details?.sortDateTime || '9999-12-31T23:59:59';
-		const dateB = b.details?.sortDateTime || '9999-12-31T23:59:59';
+		const dateA = a.details?.sortDateTime || "9999-12-31T23:59:59";
+		const dateB = b.details?.sortDateTime || "9999-12-31T23:59:59";
 		return dateA.localeCompare(dateB);
 	});
 }
@@ -37,7 +50,8 @@ export function sortEntries(entries: LinkEntry[]): LinkEntry[] {
  * @param {number} ms - Milliseconds to sleep
  * @returns {Promise<void>} Promise that resolves after the timeout
  */
-export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number): Promise<void> =>
+	new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Executes a function with retry capability
@@ -46,7 +60,11 @@ export const sleep = (ms: number): Promise<void> => new Promise((resolve) => set
  * @param {number} delay - Milliseconds between retries
  * @returns {Promise<T|undefined>} Result of the function or undefined
  */
-export const withRetries = async <T>(fn: () => Promise<T>, retries = 3, delay = 1000): Promise<T | undefined> => {
+export const withRetries = async <T>(
+	fn: () => Promise<T>,
+	retries = 3,
+	delay = 1000,
+): Promise<T | undefined> => {
 	for (let attempt = 0; attempt < retries; attempt++) {
 		try {
 			return await fn();
@@ -68,10 +86,13 @@ export const withRetries = async <T>(fn: () => Promise<T>, retries = 3, delay = 
  * @param photoHandlerCallback A function to call if an image file is found.
  * @returns True if an image was handled, false otherwise (allowing default paste).
  */
-export async function handleDirectPasteImage(event: ClipboardEvent, photoHandlerCallback: (file: File) => Promise<void>): Promise<boolean> {
+export async function handleDirectPasteImage(
+	event: ClipboardEvent,
+	photoHandlerCallback: (file: File) => Promise<void>,
+): Promise<boolean> {
 	if (event.clipboardData && event.clipboardData.items) {
 		for (const item of event.clipboardData.items) {
-			if (item.kind === 'file' && item.type.startsWith('image/')) {
+			if (item.kind === "file" && item.type.startsWith("image/")) {
 				const file = item.getAsFile();
 				if (file) {
 					event.preventDefault(); // Prevent default text paste
