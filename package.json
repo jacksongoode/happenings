@@ -36,9 +36,9 @@
 		"chokidar-cli": "^3.0.0",
 		"tailwindcss": "^4.1.11",
 		"turbo": "^2.5.5",
-		"typescript": "^5.8.3",
+		"typescript": "^5.9.2",
 		"vitest": "~2.1.9",
-		"wrangler": "^4.26.0"
+		"wrangler": "^4.28.0"
 	},
 	"dependencies": {
 		"@cloudflare/ai": "^1.2.2",
@@ -53,7 +53,7 @@
 		"nanostores": "0.10.3",
 		"normalize-url": "^8.0.2",
 		"title-case": "^4.3.2",
-		"ts-jest": "^29.4.0",
+		"ts-jest": "^29.4.1",
 		"uuid": "^11.1.0"
 	}
 }
