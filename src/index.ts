@@ -2,23 +2,6 @@ import { createApiRouter } from "./api";
 import { type ServerUser, verifySessionValue } from "./utils/auth-utils";
 
 /**
- * Defines the environment variables and bindings expected by the Worker.
- * - HAPPENINGS: KV Namespace for storing application data.
- * - GROQ_API_KEY: API key for the Groq AI service.
- * - AI: Binding for Cloudflare Workers AI (if used).
- * - ASSETS: Fetcher binding for serving static assets.
- */
-export interface Env {
-	HAPPENINGS: KVNamespace;
-	GROQ_API_KEY: string;
-	AI: Ai;
-	ASSETS: Fetcher;
-	IMAGE_BUCKET: R2Bucket;
-	PUBLIC_WORKER_URL: string; // Add the public URL variable
-	MAX_AI_CONTENT_LENGTH: number;
-}
-
-/**
  * Extracts user information from the request's 'Cookie' header.
  * Verifies the session cookie value against the KV store and returns a ServerUser object.
  * Defaults to an anonymous user if the cookie is missing, invalid, or the user doesn't exist in KV.
@@ -109,7 +92,10 @@ export default {
 			}
 
 			// Fallback to serving static assets for non-API routes
-			return await env.ASSETS.fetch(request);
+			if (!env.ASSETS) {
+				return new Response("Static assets not configured.", { status: 500 });
+			}
+			return env.ASSETS.fetch(request);
 		} catch (err: any) {
 			// Log any errors that occur during API handling, R2 fetching, or asset fetching
 			console.error(

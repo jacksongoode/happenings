@@ -226,15 +226,6 @@ const generateICS = (entries: LinkEntry[]): string => {
 	return calendar.toString();
 };
 
-export interface Env {
-	HAPPENINGS: KVNamespace;
-	GROQ_API_KEY: string;
-	ASSETS?: { fetch: typeof fetch };
-	IMAGE_BUCKET: R2Bucket;
-	PUBLIC_WORKER_URL: string;
-	MAX_AI_CONTENT_LENGTH: number;
-}
-
 /**
  * Creates and configures the main API router.
  * Defines all API endpoints, including handlers for happenings, analysis, authentication, proxy, and calendar feeds.
