@@ -1,4 +1,3 @@
-import type { Env } from "./index"; // Assuming Env is defined in index.ts
 import type { ServerUser } from "./utils/auth-utils";
 
 /**
