@@ -1,5 +1,4 @@
 import type { LinkEntry } from "../../common/types";
-import "emoji-picker-element";
 import { API } from "./api";
 import {
 	$currentUser,
@@ -513,6 +512,14 @@ function setupAuthDialog() {
 		return;
 	}
 
+	let emojiPickerLoaded = false;
+	const preloadEmojiPicker = () => {
+		if (!emojiPickerLoaded) {
+			emojiPickerLoaded = true;
+			import("emoji-picker-element");
+		}
+	};
+
 	const resetAuthForm = () => {
 		authForm.reset();
 		authForm.dataset.mode = "login";
@@ -528,9 +535,12 @@ function setupAuthDialog() {
 	authForm.dataset.mode = "login";
 
 	userButton.addEventListener("click", () => {
-		$currentUser.get().isAuthenticated
-			? showUserDialog()
-			: authDialog.showModal();
+		if ($currentUser.get().isAuthenticated) {
+			showUserDialog();
+		} else {
+			preloadEmojiPicker();
+			authDialog.showModal();
+		}
 	});
 
 	authDialog.addEventListener("click", (e: MouseEvent) => {
@@ -1039,7 +1049,12 @@ document.addEventListener("DOMContentLoaded", () => {
 			const authDialog = document.getElementById(
 				"authDialog",
 			) as HTMLDialogElement | null;
-			if (authDialog) authDialog.showModal();
+			if (authDialog) {
+				const userButton = document.getElementById("userButton");
+				if (userButton) {
+					userButton.click();
+				}
+			}
 		});
 	}
 
