@@ -626,7 +626,12 @@ function setupAuthDialog() {
 
 				setAuthenticatedUser(response);
 
-				UI.showStatusMessage(`Welcome, ${response.username}!`);
+				if (
+					authForm.dataset.mode === "register" ||
+					authForm.dataset.mode === "login"
+				) {
+					UI.showStatusMessage(`Welcome, ${response.username}!`);
+				}
 
 				await initializeAppAuth();
 			} catch (error: any) {
