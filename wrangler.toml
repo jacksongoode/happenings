@@ -1,6 +1,7 @@
 name = "happenings"
 main = "src/index.ts"
 compatibility_date = "2025-02-04"
+compatibility_flags = ["nodejs_compat"]
 
 # KV namespace binding
 kv_namespaces = [
@@ -9,6 +10,7 @@ kv_namespaces = [
 
 [vars]
 PUBLIC_WORKER_URL = "https://happenings.now" # Replace with your actual deployed worker URL
+MAX_AI_CONTENT_LENGTH = 15000
 
 [[r2_buckets]]
 binding = "IMAGE_BUCKET"                          # Binding name used in the worker code (e.g., env.IMAGE_BUCKET)

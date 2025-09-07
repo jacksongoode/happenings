@@ -232,6 +232,7 @@ export interface Env {
 	ASSETS?: { fetch: typeof fetch };
 	IMAGE_BUCKET: R2Bucket;
 	PUBLIC_WORKER_URL: string;
+	MAX_AI_CONTENT_LENGTH: number;
 }
 
 /**
@@ -246,6 +247,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	const eventParserServiceInstance = new EventParserService(
 		env.GROQ_API_KEY,
 		env.HAPPENINGS,
+		env.MAX_AI_CONTENT_LENGTH,
 	);
 	const router = new Router();
 	const globalLinks = new KVLinkService(env.HAPPENINGS, {
@@ -511,7 +513,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		async (request, env) => {
 			try {
 				const body = (await request.json()) as UrlRequest;
-				const { key, filename } = body; // Expect R2 key now
+				const { key } = body; // Expect R2 key now
 
 				if (!key) {
 					return jsonResponse(
@@ -1189,6 +1191,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const eventParserService = new EventParserService(
 					env.GROQ_API_KEY,
 					env.HAPPENINGS,
+					env.MAX_AI_CONTENT_LENGTH,
 				);
 				const files = await eventParserService.listDebugFiles();
 				return jsonResponse(createSuccessResponse({ files }));
@@ -1216,6 +1219,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const eventParserService = new EventParserService(
 					env.GROQ_API_KEY,
 					env.HAPPENINGS,
+					env.MAX_AI_CONTENT_LENGTH,
 				);
 				const content = await eventParserService.getDebugContent(filename);
 
