@@ -15,6 +15,7 @@ export interface Env {
 	ASSETS: Fetcher;
 	IMAGE_BUCKET: R2Bucket;
 	PUBLIC_WORKER_URL: string; // Add the public URL variable
+	MAX_AI_CONTENT_LENGTH: number;
 }
 
 /**

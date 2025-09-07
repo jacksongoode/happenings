@@ -1,5 +1,9 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import dayjs from "dayjs";
+import metascraper from "metascraper";
+import metascraperDescription from "metascraper-description";
+import metascraperImage from "metascraper-image";
+import metascraperTitle from "metascraper-title";
 import { isValidUrl } from "../../common/utils/url-utils";
 import { processDateInfo, processTimeInfo } from "../utils/datetime-utils";
 import { DebugLogger } from "../utils/debug-utils";
@@ -9,6 +13,12 @@ import { InstagramParser } from "./parsers/instagram";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
 
+const scraper = metascraper([
+	metascraperTitle(),
+	metascraperDescription(),
+	metascraperImage(),
+]);
+
 /**
  * Service class responsible for fetching content from a URL, using AI to parse
  * event details, and formatting the results.
@@ -16,6 +26,10 @@ import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
  */
 export class EventParserService {
 	private debugLogger: DebugLogger;
+
+	public getScraper() {
+		return scraper;
+	}
 
 	/**
 	 * Creates an instance of the EventParserService.
@@ -25,6 +39,7 @@ export class EventParserService {
 	constructor(
 		private apiKey: string,
 		private kv: KVNamespace,
+		private maxContentLength: number = 15000,
 	) {
 		if (!this.apiKey) {
 			console.error("Missing Groq API key");
@@ -171,86 +186,6 @@ export class EventParserService {
 	}
 
 	/**
-	 * Clean HTML text for processing - removes scripts, styles, and HTML tags
-	 */
-	private cleanHtml(html: string): string {
-		return html
-			.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-			.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
-			.replace(/<[^>]+>/g, " ")
-			.replace(/<!--.*?-->/gs, "")
-			.replace(/\s+/g, " ")
-			.trim()
-			.slice(0, 30000);
-	}
-
-	/**
-	 * Extract metadata from HTML including Open Graph tags
-	 */
-	private extractMetadata(html: string): { [key: string]: string } {
-		const metadata: { [key: string]: string } = {};
-
-		const ogImageMatch = html.match(
-			/<meta\s+property="og:image"\s+content="([^"]*)"/i,
-		);
-		if (ogImageMatch?.[1]) {
-			metadata.image = ogImageMatch[1];
-		}
-
-		if (!metadata.image) {
-			const jsonLdMatch = html.match(
-				/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i,
-			);
-			if (jsonLdMatch?.[1]) {
-				try {
-					const jsonContent = JSON.parse(jsonLdMatch[1]);
-
-					const getImageUrl = (imageInfo: any): string | undefined => {
-						if (typeof imageInfo === "string") return imageInfo;
-						const img = Array.isArray(imageInfo) ? imageInfo[0] : imageInfo;
-						if (typeof img === "string") return img;
-						if (typeof img === "object" && img !== null) {
-							return img.url || img.contentUrl || img["@id"];
-						}
-						return undefined;
-					};
-
-					const potentialSources = [
-						jsonContent,
-						jsonContent["@graph"]?.[0],
-					].filter(Boolean);
-
-					for (const source of potentialSources) {
-						const foundImage = getImageUrl(source?.image);
-						if (foundImage) {
-							metadata.image = foundImage;
-							break;
-						}
-					}
-				} catch (e) {
-					console.warn("Failed to parse JSON-LD script content:", e);
-				}
-			}
-		}
-
-		const ogTitleMatch = html.match(
-			/<meta\s+property="og:title"\s+content="([^"]*)"/i,
-		);
-		if (ogTitleMatch?.[1]) {
-			metadata.title = ogTitleMatch[1];
-		}
-
-		const ogDescMatch = html.match(
-			/<meta\s+property="og:description"\s+content="([^"]*)"/i,
-		);
-		if (ogDescMatch?.[1]) {
-			metadata.description = ogDescMatch[1];
-		}
-
-		return metadata;
-	}
-
-	/**
 	 * Main method to fetch content from a URL, parse it using AI, and extract event details.
 	 * Uses caching to avoid re-parsing recently analyzed URLs.
 	 * Handles specific parsers (like Instagram) before falling back to general AI parsing.
@@ -347,9 +282,41 @@ export class EventParserService {
 					typeof initialContent === "string"
 						? initialContent
 						: JSON.stringify(initialContent);
-				const metadata = this.extractMetadata(htmlContent);
+				const metadata = await scraper({ url: decodedUrl, html: htmlContent });
 				image = metadata.image || null;
-				contentForAI = this.cleanHtml(htmlContent);
+
+				// 1. Extract JSON-LD scripts to preserve structured data
+				const jsonLdScripts =
+					htmlContent.match(
+						/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi,
+					) || [];
+				const jsonLdContent = jsonLdScripts
+					.map((script) => {
+						const match = script.match(/>([\s\S]*?)<\/script>/);
+						return match ? match[1].trim() : "";
+					})
+					.join("\n\n");
+
+				// 2. Clean the rest of the HTML for general context
+				const textContent = htmlContent
+					.replace(/<style[^>]*>.*?<\/style>/gs, " ") // Remove styles non-greedily
+					.replace(/<script[^>]*>.*?<\/script>/gs, " ") // Remove all scripts non-greedily
+					.replace(/<br\s*\/?>/gi, "\n") // Convert <br> to newlines
+					.replace(/<(p|div|h[1-6]|li)[^>]*>/gi, "\n") // Add newline before block elements
+					.replace(/<[^>]+>/g, " ") // Remove remaining tags
+					.replace(/\s+/g, " ")
+					.trim();
+
+				// 3. Combine, prioritizing metadata and structured data
+				contentForAI = `${metadata.title}
+${metadata.description}
+
+${jsonLdContent}
+
+${textContent}`.slice(
+					0,
+					this.maxContentLength, // Truncate only the final combined string
+				);
 			}
 
 			const debugUrl = await this.debugLogger.createDebugSession({
@@ -386,7 +353,7 @@ export class EventParserService {
 						"Content-Type": "application/json",
 					},
 					body: JSON.stringify({
-						model: "llama-3.3-70b-versatile",
+						model: "openai/gpt-oss-20b",
 						messages: [
 							{
 								role: "system",
@@ -468,7 +435,7 @@ export class EventParserService {
 	 * @param extractedImage The image URL extracted from metadata (or null).
 	 * @param sourceUrl The original URL the content was fetched from (used to resolve relative image paths).
 	 */
-	private parseResponse(
+	parseResponse(
 		text: string,
 		extractedImage: string | null,
 		sourceUrl: string,

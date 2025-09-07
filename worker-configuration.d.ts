@@ -5913,7 +5913,7 @@ declare abstract class Ai<AiModelList extends AiModelListType = AiModels> {
 			? Response
 			: InputOptions extends {
 						stream: true;
-					}
+				  }
 				? ReadableStream
 				: AiModelList[Name]["postProcessedOutputs"]
 	>;
