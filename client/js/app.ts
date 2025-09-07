@@ -1,4 +1,5 @@
 import type { LinkEntry } from "../../common/types";
+import "emoji-picker-element";
 import { API } from "./api";
 import {
 	$currentUser,
