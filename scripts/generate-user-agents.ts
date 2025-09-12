@@ -1,3 +1,7 @@
+/**
+ * Generates a list of user-agent strings and saves them to a TypeScript file.
+ */
+
 import UserAgent from "user-agents";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,4 +27,6 @@ export const USER_AGENTS: string[] = ${JSON.stringify(userAgents, null, 2)};
 
 fs.writeFileSync(OUTPUT_PATH, fileContent, "utf-8");
 
-console.log(`Successfully wrote ${USER_AGENT_COUNT} user agents to ${OUTPUT_PATH}`);
+console.log(
+	`Successfully wrote ${USER_AGENT_COUNT} user agents to ${OUTPUT_PATH}`,
+);

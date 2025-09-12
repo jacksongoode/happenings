@@ -92,7 +92,9 @@ const createSuccessResponse = <T>(data: T): ApiSuccess<T> => ({
 	data,
 });
 
-/** Custom error class for validation failures. */
+/**
+ * Custom error for validation failures.
+ */
 class ValidationError extends Error {
 	status: number;
 	constructor(message: string, status: number) {

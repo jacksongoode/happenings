@@ -1,4 +1,4 @@
-/*
+/**
  * This module encapsulates all API functions for interacting with the backend
  */
 
@@ -122,14 +122,13 @@ const API = {
 		}),
 
 	/**
-	 * Deletes a happening by its ID. Endpoint now expects ID in path.
+	 * Deletes one or more happenings by their IDs.
 	 * Returns null on successful deletion (204 No Content).
-	 * @param {string} id - The ID of the happening to delete.
+	 * @param {string[]} ids - The array of happening IDs to delete.
 	 * @returns {Promise<null>} Null on success.
 	 */
-	delete: async (idOrIds: string | string[]): Promise<null> => {
+	delete: async (ids: string[]): Promise<null> => {
 		try {
-			const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
 			if (ids.length === 0) {
 				console.warn("API.delete called with empty ID array.");
 				return null;
@@ -140,8 +139,10 @@ const API = {
 				body: JSON.stringify({ ids }),
 			});
 		} catch (error: any) {
-			const idString = Array.isArray(idOrIds) ? idOrIds.join(", ") : idOrIds;
-			console.error(`Error deleting event(s) with ID(s) ${idString}:`, error);
+			console.error(
+				`Error deleting event(s) with ID(s) ${ids.join(", ")}:`,
+				error,
+			);
 			throw error; // Re-throw to allow UI handling
 		}
 	},

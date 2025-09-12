@@ -1,7 +1,7 @@
 import { onSet } from "nanostores";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { API } from "./api";
-import { handleDelete, showImagePreview } from "./app";
+import { handleDeleteById, showImagePreview } from "./app";
 import { $localEntries, setLocalEntries } from "./state";
 import { getFavicon } from "./utils";
 
@@ -9,6 +9,11 @@ import { getFavicon } from "./utils";
  * Creates a Date object from a date string for sorting and comparison
  * @param {string | undefined} dateStr - The date string to parse
  * @returns {Date} Date object representing the event date
+ */
+/**
+ * Tries to parse a date string into a Date object.
+ * @param {string | undefined} dateString - The date string to parse.
+ * @returns {Date | undefined} The parsed Date object, or undefined if invalid.
  */
 function tryParseDate(dateString: string | undefined): Date | undefined {
 	if (!dateString) {
@@ -18,6 +23,11 @@ function tryParseDate(dateString: string | undefined): Date | undefined {
 	return !Number.isNaN(date.getTime()) ? date : undefined;
 }
 
+/**
+ * Creates a local Date object from a date string for sorting and comparison.
+ * @param {string | undefined} dateStr - The date string to parse.
+ * @returns {Date} Date object representing the event date.
+ */
 function createLocalDate(dateStr: string | undefined): Date {
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
@@ -74,6 +84,9 @@ function isInPast(dateStr: string | undefined): boolean {
 	);
 }
 
+/**
+ * UI management object.
+ */
 const UI = {
 	_statusTimeout: null as NodeJS.Timeout | null,
 	_expandedDetailClassesStr: "max-h-screen opacity-100 visible",
@@ -647,7 +660,7 @@ const UI = {
 				const idToDelete = listItem.dataset.id;
 
 				if (idToDelete) {
-					handleDelete(idToDelete, false);
+					handleDeleteById(idToDelete);
 				} else {
 					console.error("Could not find ID on list item for URL:", url);
 					this.showError("Could not delete item: ID missing.");
