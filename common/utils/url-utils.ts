@@ -25,7 +25,12 @@ export const URL_NORMALIZATION_OPTIONS = {
 	sortQueryParameters: true,
 };
 
-// Safe wrapper for URL operations that might throw
+/**
+ * Safely performs a URL operation, returning a fallback value on error.
+ * @param operation The URL operation to perform.
+ * @param fallback The fallback value to return on error.
+ * @returns The result of the operation or the fallback value.
+ */
 export const safeUrlOperation = <T>(operation: () => T, fallback: T): T => {
 	try {
 		return operation();

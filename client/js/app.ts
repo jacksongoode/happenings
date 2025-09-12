@@ -18,6 +18,9 @@ import {
 // Domains that require the image proxy due to CORS or other issues
 const PROXY_REQUIRED_DOMAINS: string[] = ["instagram.com", ".cdninstagram.com"];
 
+/**
+ * Fetches initial data from the API and populates the local state.
+ */
 export const initializeData = async () => {
 	try {
 		const entries: LinkEntry[] = await API.get();
@@ -32,6 +35,15 @@ export const initializeData = async () => {
 	}
 };
 
+/**
+ * Performs an optimistic UI update, followed by an API call.
+ * Handles success and error cases, reverting the UI on failure.
+ * @param optimisticUpdateFn Function to update the UI optimistically.
+ * @param apiCallFn Function that performs the API call.
+ * @param processSuccessFn Function to process the successful API response.
+ * @param successMessage Message to show on success.
+ * @param errorMessagePrefix Prefix for the error message on failure.
+ */
 async function performOptimisticListUpdate<T>(
 	optimisticUpdateFn: () => any,
 	apiCallFn: () => Promise<T | null>,
@@ -72,6 +84,9 @@ async function performOptimisticListUpdate<T>(
 	}
 }
 
+/**
+ * Validates the URL input field and enables/disables the submit button.
+ */
 function handleInputValidation() {
 	const input = document.getElementById("linkInput") as HTMLInputElement | null;
 	const submitBtn = document.querySelector(
@@ -82,6 +97,9 @@ function handleInputValidation() {
 	submitBtn.disabled = !isValidUrl(input.value.trim());
 }
 
+/**
+ * Handles the submission of a new URL from the input form.
+ */
 async function handleSubmit(e: Event) {
 	e.preventDefault();
 	const input = document.getElementById("linkInput") as HTMLInputElement | null;
@@ -141,6 +159,10 @@ async function handleSubmit(e: Event) {
 	);
 }
 
+/**
+ * Handles the photo upload process, from selection to analysis.
+ * @param file The image file to upload.
+ */
 async function handlePhotoUpload(file: File) {
 	if (!file) return UI.showError("No photo selected");
 
@@ -212,23 +234,16 @@ async function handlePhotoUpload(file: File) {
 	);
 }
 
-export async function handleDelete(identifier: string, isUrl: boolean = true) {
-	let entryToDelete: LinkEntry | undefined;
-	let idToDelete: string | undefined;
-
+/**
+ * Handles the deletion of an event by its ID.
+ * @param {string} id - The ID of the event to delete.
+ */
+export async function handleDeleteById(id: string) {
 	const currentEntries = $localEntries.get();
+	const entryToDelete = currentEntries.find((entry) => entry.id === id);
 
-	if (isUrl) {
-		const urlToDelete = decodeURIComponent(identifier);
-		entryToDelete = currentEntries.find((entry) => entry.url === urlToDelete);
-		idToDelete = entryToDelete?.id;
-	} else {
-		idToDelete = identifier;
-		entryToDelete = currentEntries.find((entry) => entry.id === idToDelete);
-	}
-
-	if (!entryToDelete || !idToDelete) {
-		console.error("Attempted to delete non-existent entry:", identifier);
+	if (!entryToDelete) {
+		console.error("Attempted to delete non-existent entry:", id);
 		UI.showError("Cannot delete event: Not found");
 		return;
 	}
@@ -236,22 +251,25 @@ export async function handleDelete(identifier: string, isUrl: boolean = true) {
 	await performOptimisticListUpdate(
 		() => {
 			const optimisticEntries = currentEntries.filter(
-				(entry) => entry.id !== idToDelete,
+				(entry) => entry.id !== id,
 			);
 			setLocalEntries(optimisticEntries);
 			UI.showStatusMessage("Deleting event...");
 			return {
 				deletedEntryData: { ...entryToDelete },
-				originalIndex: currentEntries.findIndex((e) => e.id === idToDelete),
+				originalIndex: currentEntries.findIndex((e) => e.id === id),
 			};
 		},
-		() => API.delete(idToDelete as string),
+		() => API.delete([id]), // Always pass an array
 		() => {},
 		"Event deleted",
 		"Failed to delete event",
 	);
 }
 
+/**
+ * Handles the clearing of all events after user confirmation.
+ */
 async function handleClearAll() {
 	if (
 		!confirm(
@@ -352,6 +370,11 @@ export function closeImageDialog() {
 	}
 }
 
+/**
+ * Sets up a dialog with a trigger button.
+ * @param dialogId The ID of the dialog element.
+ * @param triggerButtonId The ID of the button that triggers the dialog.
+ */
 function setupDialog(dialogId: string, triggerButtonId: string) {
 	const dialog = document.getElementById(dialogId) as HTMLDialogElement | null;
 	const trigger = document.getElementById(
@@ -375,6 +398,9 @@ function setupDialog(dialogId: string, triggerButtonId: string) {
 	});
 }
 
+/**
+ * Handles pasting text from the clipboard into the input field.
+ */
 async function handlePaste() {
 	try {
 		if (navigator.clipboard?.readText) {
@@ -395,6 +421,9 @@ async function handlePaste() {
 	}
 }
 
+/**
+ * Initializes the application's authentication state on startup.
+ */
 async function initializeAppAuth() {
 	const user = $currentUser.get();
 	let optimisticallyLoadedEntries = false;
@@ -460,6 +489,9 @@ async function initializeAppAuth() {
 	}
 }
 
+/**
+ * Clears the client-side session state (user and entries).
+ */
 function clearClientSessionState() {
 	setAuthenticatedUser(null);
 	setLocalEntries([]);
@@ -471,6 +503,9 @@ function clearClientSessionState() {
 	}
 }
 
+/**
+ * Sets up the authentication dialog, including form submission and UI toggling.
+ */
 function setupAuthDialog() {
 	const authDialog = document.getElementById(
 		"authDialog",
@@ -739,6 +774,9 @@ function setupAuthDialog() {
 	}
 }
 
+/**
+ * Hides any validation error messages on the authentication form.
+ */
 function hideAuthError() {
 	const usernameInput = document.getElementById(
 		"username",
@@ -746,6 +784,9 @@ function hideAuthError() {
 	if (usernameInput?.setCustomValidity) usernameInput.setCustomValidity("");
 }
 
+/**
+ * Handles the user logout process.
+ */
 function handleLogout() {
 	UI.showStatusMessage("Logging out...");
 
@@ -761,6 +802,9 @@ function handleLogout() {
 		});
 }
 
+/**
+ * Sets up the image preview dialog.
+ */
 function setupImageDialog() {
 	const imageDialog = document.querySelector(
 		".image-dialog",
@@ -778,6 +822,9 @@ function setupImageDialog() {
 	});
 }
 
+/**
+ * Sets up the user dialog for account management.
+ */
 function setupUserDialog() {
 	const userDialog = document.getElementById(
 		"userDialog",
@@ -835,6 +882,9 @@ function setupUserDialog() {
 	});
 }
 
+/**
+ * Shows the user dialog with current user information.
+ */
 function showUserDialog() {
 	const userDialog = document.getElementById(
 		"userDialog",
@@ -858,6 +908,9 @@ function showUserDialog() {
 	userDialog.showModal();
 }
 
+/**
+ * Handles the account deletion process.
+ */
 async function handleDeleteAccount() {
 	try {
 		UI.showStatusMessage("Deleting account...");
@@ -870,6 +923,9 @@ async function handleDeleteAccount() {
 	}
 }
 
+/**
+ * Shows the calendar subscription dialog and fetches the user's calendar URL.
+ */
 async function showCalendarDialog() {
 	const dialog = document.getElementById(
 		"calendarDialog",

@@ -20,6 +20,10 @@ const scraper = metascraper([
 	metascraperImage(),
 ]);
 
+/**
+ * Gets a random user agent string.
+ * @returns {string} A random user agent string.
+ */
 function getRandomUserAgent(): string {
 	const index = Math.floor(Math.random() * USER_AGENTS.length);
 	return USER_AGENTS[index];
@@ -278,7 +282,7 @@ export class EventParserService {
 					caption: details?.description || "",
 					accessibility_caption: details?.accessibility_caption || "",
 					image: details?.image,
-				hashtags: details?.hashtags || [],
+					hashtags: details?.hashtags || [],
 					mentions: details?.mentions || [],
 					user: details?.user?.username,
 				};
@@ -374,7 +378,7 @@ ${textContent}`.slice(
 						temperature: 0.1,
 						response_format: { type: "json_object" },
 					}),
-				}
+				},
 			);
 
 			if (!groqResponse.ok) {
@@ -568,7 +572,7 @@ ${textContent}`.slice(
 
 		const originalText = text.replace(/\\\"/g, '"');
 		const mediaMatch = originalText.match(
-			/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/
+			/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/,
 		);
 		if (mediaMatch?.[1]) {
 			return mediaMatch[1];
