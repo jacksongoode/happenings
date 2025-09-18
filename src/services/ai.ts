@@ -32,6 +32,13 @@ function getRandomUserAgent(): string {
 }
 
 /**
+ * Normalize optional string fields: returns undefined if null/empty/whitespace.
+ * Canonical invariant: optional strings are either meaningful or undefined (never null / blank).
+ */
+const clean = (v: string | null | undefined): string | undefined =>
+	v && v.trim() ? v : undefined;
+
+/**
  * Service class responsible for fetching content from a URL, using AI to parse
  * event details, and formatting the results.
  * Includes caching and handling for specific website parsers.
@@ -83,17 +90,19 @@ export class EventParserService {
 	) {
 		if (!this.apiKey) {
 			console.error("No API key available for photo URL analysis");
-			return this.getFallback(photoUrl); // Use photoUrl as potential image fallback
+			return this.getFallback(); // Do not leak original image when failing early
 		}
 		if (!isValidUrl(photoUrl)) {
 			console.error("Invalid photo URL provided for analysis:", photoUrl);
-			return this.getFallback(photoUrl);
+			return this.getFallback();
 		}
 
 		try {
 			const currentYear = new Date().getFullYear();
 			const currentTimezone =
-				(visitorTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+				visitorTimezone ??
+				Intl.DateTimeFormat().resolvedOptions().timeZone ??
+				"UTC";
 			const browserLanguage =
 				visitorLanguage ||
 				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
@@ -104,27 +113,27 @@ export class EventParserService {
 				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
 
 			// Prepare messages for Groq Vision API using the photo URL
-						// Using multimodal content (image_url) not yet represented in SDK types.
+			// Using multimodal content (image_url) not yet represented in SDK types.
 
-						const messages: any = [
-							{
-								role: "system",
-								content: processedPrompt,
-							},
-							{
-								role: "user",
-								content: [
-									{
-										type: "text",
-										text: "Extract event details from the following image. Provide the response strictly as JSON.",
-									},
-									{
-										type: "image_url",
-										image_url: { url: photoUrl },
-									},
-								],
-							},
-						];
+			const messages: any = [
+				{
+					role: "system",
+					content: processedPrompt,
+				},
+				{
+					role: "user",
+					content: [
+						{
+							type: "text",
+							text: "Extract event details from the following image. Provide the response strictly as JSON.",
+						},
+						{
+							type: "image_url",
+							image_url: { url: photoUrl },
+						},
+					],
+				},
+			];
 
 			console.log("Sending photo URL to Groq Vision API:", photoUrl);
 			let text: string | undefined;
@@ -140,14 +149,14 @@ export class EventParserService {
 				text = completion.choices?.[0]?.message?.content;
 			} catch (err) {
 				console.error("Groq vision API error (SDK):", err);
-				return this.getFallback(photoUrl);
+				return this.getFallback();
 			}
 
 			if (!text) {
 				console.error(
 					"No content in Groq vision response (URL method). Full response logged above.",
 				);
-				return this.getFallback(photoUrl);
+				return this.getFallback();
 			}
 
 			// Use the existing parseResponse, passing the photoUrl as the image source and source URL
@@ -157,7 +166,7 @@ export class EventParserService {
 				console.error(
 					"Missing required fields (title or startDate) after photo URL parsing",
 				);
-				return this.getFallback(photoUrl);
+				return this.getFallback();
 			}
 
 			console.log("Photo URL Details:", details);
@@ -168,7 +177,7 @@ export class EventParserService {
 				`Error during photo URL parsing for ${photoUrl}:`,
 				error instanceof Error ? error.message : error,
 			);
-			return this.getFallback(photoUrl);
+			return this.getFallback();
 		}
 	}
 
@@ -185,7 +194,9 @@ export class EventParserService {
 		url: string,
 		visitorTimezone?: string,
 		visitorLanguage?: string,
+		baseUrl?: string,
 	) {
+		// baseUrl (if provided) ensures absolute debug URLs instead of relative paths
 		if (!this.apiKey) {
 			console.error("No API key available");
 			return this.getFallback();
@@ -254,7 +265,7 @@ export class EventParserService {
 
 			if (parser instanceof InstagramParser) {
 				const details = parser.parseContent(initialContent, contentType);
-				image = details?.image || undefined;
+				image = clean(details?.image);
 
 				const aiInput = {
 					_type: "instagram",
@@ -272,7 +283,7 @@ export class EventParserService {
 						? initialContent
 						: JSON.stringify(initialContent);
 				const metadata = await scraper({ url: decodedUrl, html: htmlContent });
-				image = metadata.image || undefined;
+				image = clean(metadata.image);
 
 				// 1. Extract JSON-LD scripts to preserve structured data
 				const jsonLdScripts =
@@ -308,22 +319,27 @@ ${textContent}`.slice(
 				);
 			}
 
-			const debugUrl = await this.debugLogger.createDebugSession({
-				url: decodedUrl,
-				parser: parser?.constructor.name,
-				image: image,
-				originalSize:
-					typeof initialContent === "string"
-						? initialContent.length
-						: JSON.stringify(initialContent).length,
-				processedSize: contentForAI.length,
-				originalContent: initialContent,
-				processedContent: contentForAI,
-			});
+			const debugUrl = await this.debugLogger.createDebugSession(
+				{
+					url: decodedUrl,
+					parser: parser?.constructor.name,
+					image,
+					originalSize:
+						typeof initialContent === "string"
+							? initialContent.length
+							: JSON.stringify(initialContent).length,
+					processedSize: contentForAI.length,
+					originalContent: initialContent,
+					processedContent: contentForAI,
+				},
+				baseUrl,
+			);
 
 			const currentYear = new Date().getFullYear();
 			const currentTimezone =
-				(visitorTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+				visitorTimezone ??
+				Intl.DateTimeFormat().resolvedOptions().timeZone ??
+				"UTC";
 			const browserLanguage =
 				visitorLanguage ||
 				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
@@ -358,7 +374,7 @@ ${textContent}`.slice(
 			await this.debugLogger.updateDebugSession(debugUrl, {
 				url: decodedUrl,
 				parser: parser?.constructor.name,
-				image: image,
+				image,
 				originalSize:
 					typeof initialContent === "string"
 						? initialContent.length
@@ -403,7 +419,7 @@ ${textContent}`.slice(
 	/**
 	 * Parse AI response and format it for display.
 	 * @param text The raw JSON string from the AI.
-	 * @param extractedImage The image URL extracted from metadata (optional).
+	 * @param extractedImage The image URL extracted from metadata (optional). May be null.
 	 * @param sourceUrl The original URL the content was fetched from (used to resolve relative image paths).
 	 */
 	parseResponse(
@@ -444,7 +460,7 @@ ${textContent}`.slice(
 				price: data.price || "Price not specified",
 				organizer: data.organizer || "Organizer not specified",
 				image: this.resolveImageUrl(
-					extractedImage || this.extractImageUrl(text),
+					extractedImage ?? this.extractImageUrl(text),
 					sourceUrl,
 				), // Resolve potential relative URL
 
@@ -510,7 +526,7 @@ ${textContent}`.slice(
 			description: "No description available",
 			price: "Price not specified",
 			organizer: "Organizer not specified",
-			image: image || undefined,
+			image,
 			accessibility_caption: "",
 			startDate: undefined,
 			endDate: undefined,

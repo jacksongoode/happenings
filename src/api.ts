@@ -305,6 +305,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	): Promise<LinkEntry> {
 		const visitorTimezone =
 			request.headers.get("X-Client-Timezone") || undefined;
+		const requestOrigin = new URL(request.url).origin;
 		let details: EntryDetails | null = null;
 		let entryPrimaryUrl: string;
 		let isPhotoSource = false; // True if the source is r2Photo or directPhotoUrl
@@ -370,6 +371,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				details = await eventParser.parseEventDetails(
 					entryPrimaryUrl,
 					visitorTimezone,
+					undefined,
+					requestOrigin,
 				);
 
 				if (!details) {
