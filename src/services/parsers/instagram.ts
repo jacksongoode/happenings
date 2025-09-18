@@ -425,13 +425,24 @@ export class InstagramParser {
 			data.user?.username ||
 			"";
 
+		// Normalize whitespace-only values to empty strings
+		const cleanCaption =
+			typeof caption === "string" && caption.trim().length > 0
+				? caption.trim()
+				: "";
+		const cleanAccessibility =
+			typeof accessibilityCaption === "string" &&
+			accessibilityCaption.trim().length > 0
+				? accessibilityCaption.trim()
+				: "";
+
 		return {
 			title: "Instagram Post",
-			description: caption || accessibilityCaption || "",
-			accessibility_caption: accessibilityCaption,
+			description: cleanCaption || cleanAccessibility || "",
+			accessibility_caption: cleanAccessibility,
 			image: imageUrl,
-			hashtags: this.extractHashtags(caption),
-			mentions: this.extractMentions(caption),
+			hashtags: this.extractHashtags(cleanCaption),
+			mentions: this.extractMentions(cleanCaption),
 			user: username ? { username } : undefined,
 		};
 	}
@@ -460,13 +471,20 @@ export class InstagramParser {
 			/<meta\s+property="og:image"\s+content="([^"]*)"/i,
 		);
 
+		const cleanPost =
+			postCaption && postCaption.trim().length > 0 ? postCaption.trim() : "";
+		const cleanAccessibility =
+			accessibilityCaption && accessibilityCaption.trim().length > 0
+				? accessibilityCaption.trim()
+				: "";
+
 		return {
 			title: "Instagram Post",
-			description: postCaption || accessibilityCaption || "",
-			accessibility_caption: accessibilityCaption || "",
+			description: cleanPost || cleanAccessibility || "",
+			accessibility_caption: cleanAccessibility,
 			image,
-			hashtags: this.extractHashtags(postCaption || ""),
-			mentions: this.extractMentions(postCaption || ""),
+			hashtags: this.extractHashtags(cleanPost),
+			mentions: this.extractMentions(cleanPost),
 		};
 	}
 }

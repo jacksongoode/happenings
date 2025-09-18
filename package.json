@@ -29,7 +29,8 @@
 		"clear-kv:local": "rm -rf .wrangler/state",
 		"clear-kv:remote": "wrangler kv key list --binding=HAPPENINGS --preview=false > kv-keys-to-delete.json && wrangler kv bulk delete kv-keys-to-delete.json --binding=HAPPENINGS --preview=false --force && rm kv-keys-to-delete.json",
 		"analyze": "bun build client/js/app.ts --bundle --outfile=dist/client/bundle.js --format=esm --analyze",
-		"generate:user-agents": "bun run scripts/generate-user-agents.ts"
+		"generate:user-agents": "bun run scripts/generate-user-agents.ts",
+		"test": "vitest"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.1.2",

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { EventParserService } from "./ai";
+import { EventParserService } from "../src/services/ai";
 
 // Mock KVNamespace for testing
 const mockKV = {
@@ -66,7 +66,7 @@ describe("EventParserService", () => {
 
 			const result = service.parseResponse(
 				JSON.stringify(aiResponse),
-				null,
+				undefined,
 				"http://example.com",
 			);
 
@@ -98,7 +98,7 @@ describe("EventParserService", () => {
 
 			const result = service.parseResponse(
 				JSON.stringify(aiResponse),
-				null,
+				undefined,
 				"http://example.com",
 			);
 

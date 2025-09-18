@@ -539,20 +539,31 @@ ${textContent}`.slice(
 	/**
 	 * Extract image URL from AI response text.
 	 * Returns string | undefined.
+	 *
+	 * Pattern priority (first match wins):
+	 * 1. "image": "..."
+	 * 2. First media array image object: "media": [ { "type": "image", "url": "..." } ]
+	 * 3. "display_url": "..."
+	 *
+	 * Anything else is ignored to avoid false positives (e.g., generic string values or titles).
+	 * Extend intentionally by adding explicit keyed patterns rather than broad regexes.
 	 */
 	private extractImageUrl(text: string): string | undefined {
-		const imageMatch = text.match(/:\s*"([^"]*)"/);
-		if (imageMatch?.[1]) {
-			return imageMatch[1];
-		}
+		if (!text) return undefined;
 
-		const originalText = text.replace(/\\\"/g, '"');
-		const mediaMatch = originalText.match(
-			/"media":\s*\[\s*{\s*"type":\s*"[^"]*",\s*"url":\s*"([^"]*)"/,
+		// 1. Direct "image": "..."
+		const direct = text.match(/"image"\s*:\s*"([^"]+)"/);
+		if (direct?.[1]) return direct[1];
+
+		// 2. media array first image entry
+		const media = text.match(
+			/"media"\s*:\s*\[\s*{\s*"type"\s*:\s*"image"\s*,\s*"url"\s*:\s*"([^"]+)"/,
 		);
-		if (mediaMatch?.[1]) {
-			return mediaMatch[1];
-		}
+		if (media?.[1]) return media[1];
+
+		// 3. display_url style (some graph objects)
+		const display = text.match(/"display_url"\s*:\s*"([^"]+)"/);
+		if (display?.[1]) return display[1];
 
 		return undefined;
 	}
