@@ -1,4 +1,6 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
+import Groq from "groq-sdk";
+
 import dayjs from "dayjs";
 import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
@@ -36,6 +38,9 @@ function getRandomUserAgent(): string {
  */
 export class EventParserService {
 	private debugLogger: DebugLogger;
+	private client: Groq;
+	private textModel: string;
+	private visionModel: string;
 
 	public getScraper() {
 		return scraper;
@@ -50,10 +55,15 @@ export class EventParserService {
 		private apiKey: string,
 		private kv: KVNamespace,
 		private maxContentLength: number = 15000,
+		textModel: string = "openai/gpt-oss-20b",
+		visionModel: string = "meta-llama/llama-4-maverick-17b-128e-instruct",
 	) {
 		if (!this.apiKey) {
 			console.error("Missing Groq API key");
 		}
+		this.textModel = textModel;
+		this.visionModel = visionModel;
+		this.client = new Groq({ apiKey: this.apiKey });
 		this.debugLogger = new DebugLogger(this.kv);
 	}
 
@@ -83,7 +93,7 @@ export class EventParserService {
 		try {
 			const currentYear = new Date().getFullYear();
 			const currentTimezone =
-				visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+				(visitorTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
 			const browserLanguage =
 				visitorLanguage ||
 				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
@@ -94,78 +104,44 @@ export class EventParserService {
 				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
 
 			// Prepare messages for Groq Vision API using the photo URL
-			const messages = [
-				{
-					role: "system",
-					content: processedPrompt,
-				},
-				{
-					role: "user",
-					content: [
-						{
-							type: "text",
-							text: `Extract event details from the following image. Provide the response in the requested JSON format.`,
-						},
-						{
-							type: "image_url",
-							image_url: {
-								url: photoUrl, // Pass the R2 public URL
+						// Using multimodal content (image_url) not yet represented in SDK types.
+
+						const messages: any = [
+							{
+								role: "system",
+								content: processedPrompt,
 							},
-						},
-					],
-				},
-			];
+							{
+								role: "user",
+								content: [
+									{
+										type: "text",
+										text: "Extract event details from the following image. Provide the response strictly as JSON.",
+									},
+									{
+										type: "image_url",
+										image_url: { url: photoUrl },
+									},
+								],
+							},
+						];
 
 			console.log("Sending photo URL to Groq Vision API:", photoUrl);
-			let groqResponse: Response;
+			let text: string | undefined;
 			try {
-				groqResponse = await fetch(
-					"https://api.groq.com/openai/v1/chat/completions",
-					{
-						method: "POST",
-						headers: {
-							Authorization: `Bearer ${this.apiKey}`,
-							"Content-Type": "application/json",
-							"User-Agent": getRandomUserAgent(),
-						},
-						body: JSON.stringify({
-							model: "meta-llama/llama-4-maverick-17b-128e-instruct",
-							messages: messages,
-							temperature: 0.1,
-							max_completion_tokens: 2048,
-							response_format: { type: "json_object" },
-						}),
-					},
-				);
-			} catch (fetchError) {
-				console.error(
-					`Groq vision API fetch failed (URL method) for ${photoUrl}:`,
-					fetchError instanceof Error ? fetchError.message : fetchError,
-				);
+				const completion = await this.client.chat.completions.create({
+					model: this.visionModel,
+
+					messages: messages as any,
+					temperature: 0.1,
+					max_tokens: 2048,
+					response_format: { type: "json_object" },
+				});
+				text = completion.choices?.[0]?.message?.content;
+			} catch (err) {
+				console.error("Groq vision API error (SDK):", err);
 				return this.getFallback(photoUrl);
 			}
-
-			if (!groqResponse.ok) {
-				const errorText = await groqResponse.text();
-				console.error("Groq vision API error (URL method):", errorText);
-				return this.getFallback(photoUrl);
-			}
-
-			let rawResponseText = "";
-			let result: Record<string, any> | null = null;
-			try {
-				rawResponseText = await groqResponse.text();
-				result = JSON.parse(rawResponseText);
-			} catch (e) {
-				const error = e instanceof Error ? e.message : e;
-				console.error(
-					`Failed to read or parse Groq vision API response (URL method) for ${photoUrl}. Raw text (if available) logged above. Error:`,
-					error,
-				);
-				return this.getFallback(photoUrl);
-			}
-
-			const text = result?.choices?.[0]?.message?.content;
 
 			if (!text) {
 				console.error(
@@ -218,17 +194,20 @@ export class EventParserService {
 		const decodedUrl = decodeURIComponent(url);
 		const cacheKey = `analysis:${decodedUrl}`;
 
-		let image: string | null = null;
+		let image: string | undefined = undefined;
 
 		try {
 			const cached = await this.kv.get(cacheKey);
 			if (cached) {
 				const parsedCache = JSON.parse(cached);
-				if (
-					!parsedCache.title ||
-					!parsedCache.startDate ||
-					!parsedCache.image
-				) {
+				// Normalize legacy cached entries (image may have been stored as null previously)
+				if (parsedCache && typeof parsedCache === "object") {
+					if (parsedCache.image === null) {
+						delete parsedCache.image; // standardize: treat null as absent
+					}
+				}
+				// Only invalidate cache if required core fields are missing
+				if (!parsedCache.title || !parsedCache.startDate) {
 					await this.kv.delete(cacheKey);
 				} else {
 					return parsedCache;
@@ -271,11 +250,11 @@ export class EventParserService {
 			}
 
 			let contentForAI: string;
-			image = null;
+			image = undefined;
 
 			if (parser instanceof InstagramParser) {
 				const details = parser.parseContent(initialContent, contentType);
-				image = details?.image || null;
+				image = details?.image || undefined;
 
 				const aiInput = {
 					_type: "instagram",
@@ -293,7 +272,7 @@ export class EventParserService {
 						? initialContent
 						: JSON.stringify(initialContent);
 				const metadata = await scraper({ url: decodedUrl, html: htmlContent });
-				image = metadata.image || null;
+				image = metadata.image || undefined;
 
 				// 1. Extract JSON-LD scripts to preserve structured data
 				const jsonLdScripts =
@@ -332,7 +311,7 @@ ${textContent}`.slice(
 			const debugUrl = await this.debugLogger.createDebugSession({
 				url: decodedUrl,
 				parser: parser?.constructor.name,
-				image,
+				image: image,
 				originalSize:
 					typeof initialContent === "string"
 						? initialContent.length
@@ -344,7 +323,7 @@ ${textContent}`.slice(
 
 			const currentYear = new Date().getFullYear();
 			const currentTimezone =
-				visitorTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+				(visitorTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
 			const browserLanguage =
 				visitorLanguage ||
 				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
@@ -354,42 +333,23 @@ ${textContent}`.slice(
 				.replace("{{TIMEZONE}}", currentTimezone)
 				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
 
-			const groqResponse = await fetch(
-				"https://api.groq.com/openai/v1/chat/completions",
-				{
-					method: "POST",
-					headers: {
-						Authorization: `Bearer ${this.apiKey}`,
-						"Content-Type": "application/json",
-						"User-Agent": getRandomUserAgent(),
-					},
-					body: JSON.stringify({
-						model: "openai/gpt-oss-20b",
-						messages: [
-							{
-								role: "system",
-								content: processedPrompt,
-							},
-							{
-								role: "user",
-								content: contentForAI,
-							},
-						],
-						temperature: 0.1,
-						response_format: { type: "json_object" },
-					}),
-				},
-			);
-
-			if (!groqResponse.ok) {
-				const errorText = await groqResponse.text();
-				console.error("Groq API error:", errorText);
+			let text: string | undefined;
+			try {
+				const completion = await this.client.chat.completions.create({
+					model: this.textModel,
+					messages: [
+						{ role: "system", content: processedPrompt },
+						{ role: "user", content: contentForAI },
+					],
+					temperature: 0.1,
+					response_format: { type: "json_object" },
+				});
+				text = completion.choices?.[0]?.message?.content;
+			} catch (err) {
+				console.error("Groq API error (SDK):", err);
 				return this.getFallback(image);
 			}
 
-			const result = (await groqResponse.json()) as Record<string, any>;
-
-			const text = result.choices?.[0]?.message?.content;
 			if (!text) {
 				console.error("No content in Groq URL response");
 				return this.getFallback(image);
@@ -398,7 +358,7 @@ ${textContent}`.slice(
 			await this.debugLogger.updateDebugSession(debugUrl, {
 				url: decodedUrl,
 				parser: parser?.constructor.name,
-				image,
+				image: image,
 				originalSize:
 					typeof initialContent === "string"
 						? initialContent.length
@@ -443,12 +403,12 @@ ${textContent}`.slice(
 	/**
 	 * Parse AI response and format it for display.
 	 * @param text The raw JSON string from the AI.
-	 * @param extractedImage The image URL extracted from metadata (or null).
+	 * @param extractedImage The image URL extracted from metadata (optional).
 	 * @param sourceUrl The original URL the content was fetched from (used to resolve relative image paths).
 	 */
 	parseResponse(
 		text: string,
-		extractedImage: string | null,
+		extractedImage: string | undefined,
 		sourceUrl: string,
 	) {
 		try {
@@ -541,7 +501,7 @@ ${textContent}`.slice(
 	 * Get default fallback values when parsing fails. Accepts an optional image URL/Data URL.
 	 * Returns image as string | undefined.
 	 */
-	private getFallback(image: string | null = null) {
+	private getFallback(image?: string) {
 		return {
 			title: "Unable to parse event",
 			date: "Date TBD",
@@ -583,12 +543,12 @@ ${textContent}`.slice(
 
 	/**
 	 * Resolves an image URL, handling relative paths based on the source URL.
-	 * @param imageUrl The image URL to resolve (can be null, relative, or absolute).
+	 * @param imageUrl The image URL to resolve (may be relative or absolute).
 	 * @param sourceUrl The original URL the content was fetched from.
 	 * @returns The absolute image URL (string) or undefined if no valid image URL could be determined.
 	 */
 	private resolveImageUrl(
-		imageUrl: string | null | undefined,
+		imageUrl: string | undefined,
 		sourceUrl: string,
 	): string | undefined {
 		if (!imageUrl) {
