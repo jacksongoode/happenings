@@ -123,6 +123,7 @@ export class DebugLogger {
 <html lang="en" data-theme="light">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="debug-status" content="${state}" />
 <title>Debug: ${this.esc(url)}</title>
 <style>
 :root {
@@ -261,7 +262,7 @@ summary, h1, h2 {
 	filter: grayscale(1); /* Monotone effect for emojis */
 }
 </style>
-<header>
+<header data-debug-state="${state}">
 	<h1>🛠 Debug ${state === "processing" ? "(processing)" : ""} — <span class="url">${this.esc(url)}</span></h1>
 	<small class="flex">
 		<span class="status-pill ${state}">${state}</span>
