@@ -1,7 +1,6 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
-import Groq from "groq-sdk";
-
 import dayjs from "dayjs";
+import Groq from "groq-sdk";
 import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
@@ -13,8 +12,8 @@ import { decodeAllEscapes } from "../utils/string-utils";
 import { USER_AGENTS } from "../utils/user-agents.generated";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
-import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
 import eventPromptTemplate from "./prompts/event.txt?raw";
+import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
 
 const scraper = metascraper([
 	metascraperTitle(),
@@ -146,7 +145,7 @@ export class EventParserService {
 					max_tokens: 2048,
 					response_format: { type: "json_object" },
 				});
-				text = completion.choices?.[0]?.message?.content;
+				text = completion.choices?.[0]?.message?.content ?? undefined;
 			} catch (err) {
 				console.error("Groq vision API error (SDK):", err);
 				return this.getFallback();
@@ -205,7 +204,7 @@ export class EventParserService {
 		const decodedUrl = decodeURIComponent(url);
 		const cacheKey = `analysis:${decodedUrl}`;
 
-		let image: string | undefined = undefined;
+		let image: string | undefined;
 
 		try {
 			const cached = await this.kv.get(cacheKey);
@@ -360,7 +359,7 @@ ${textContent}`.slice(
 					temperature: 0.1,
 					response_format: { type: "json_object" },
 				});
-				text = completion.choices?.[0]?.message?.content;
+				text = completion.choices?.[0]?.message?.content ?? undefined;
 			} catch (err) {
 				console.error("Groq API error (SDK):", err);
 				return this.getFallback(image);

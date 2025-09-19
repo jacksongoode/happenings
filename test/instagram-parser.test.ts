@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { InstagramParser } from "../src/services/parsers/instagram";
 
 /**
@@ -33,9 +33,7 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 
 		expect(details.title).toBe("Instagram Post");
 		expect(details.description).toContain("Great show tonight!");
-		expect(details.accessibility_caption).toBe(
-			"A crowded stage with lights.",
-		);
+		expect(details.accessibility_caption).toBe("A crowded stage with lights.");
 		expect(details.image).toBe("https://cdn.example.com/post/abc123.jpg");
 		expect(details.hashtags).toEqual(["Music", "Live"]);
 		expect(details.mentions).toEqual(["venue", "Host"]);

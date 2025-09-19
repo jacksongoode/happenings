@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { processDateInfo, processTimeInfo } from "../src/utils/datetime-utils";
 
 describe("unit/utils/datetime-utils: processDateInfo", () => {

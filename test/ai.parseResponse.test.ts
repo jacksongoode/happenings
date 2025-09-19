@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { EventParserService } from "../src/services/ai";
 
 // Minimal KV mock (in‑memory no-op)
@@ -39,7 +39,11 @@ describe("unit/services/event-parser: parseResponse robustness", () => {
 			organizer: "City Org",
 		});
 
-		const result = service.parseResponse(json, undefined, "https://host.test/x");
+		const result = service.parseResponse(
+			json,
+			undefined,
+			"https://host.test/x",
+		);
 		expect(result.title).toBe("Sample Event");
 		expect(result.date).toBe("Fri, Jul 4, 2025");
 		expect(result.time).toBe("09:15 AM");
@@ -58,7 +62,11 @@ describe("unit/services/event-parser: parseResponse robustness", () => {
 			is_physical_location: true,
 		});
 
-		const result = service.parseResponse(json, undefined, "https://events.dev/2025/hackathon");
+		const result = service.parseResponse(
+			json,
+			undefined,
+			"https://events.dev/2025/hackathon",
+		);
 		expect(result.date).toBe("Sat, Mar 1, 2025 - Sun, Mar 2, 2025");
 		expect(result.time).toBe("10:00 AM - 06:30 PM");
 		expect(result.startDate).toBe("2025-03-01");
@@ -121,7 +129,11 @@ describe("unit/services/event-parser: parseResponse robustness", () => {
 				{ type: "image", url: "https://cdn.site.com/b.png" },
 			],
 		});
-		const result = service.parseResponse(json, undefined, "https://host/anything");
+		const result = service.parseResponse(
+			json,
+			undefined,
+			"https://host/anything",
+		);
 		expect(result.image).toBe("https://cdn.site.com/a.png");
 	});
 });
