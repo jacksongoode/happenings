@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { DebugLogger, type DebugInfo } from "../src/utils/debug-utils";
+import { describe, expect, it } from "vitest";
+import { type DebugInfo, DebugLogger } from "../src/utils/debug-utils";
 
 import { createMockKV } from "./helpers/mock-kv";
 
@@ -9,7 +9,8 @@ const baseInfo = (): Omit<DebugInfo, "aiResponse" | "parsedResponse"> => ({
 	image: "https://example.com/image.jpg",
 	originalSize: 100,
 	processedSize: 42,
-	originalContent: "<html><body><h1>Title</h1><script>alert(1)</script></body></html>",
+	originalContent:
+		"<html><body><h1>Title</h1><script>alert(1)</script></body></html>",
 	processedContent: "Title",
 });
 
@@ -24,8 +25,13 @@ describe("unit/services/DebugLogger", () => {
 	it("produces an absolute debug URL when baseUrl is provided", async () => {
 		const kv = createMockKV();
 		const logger = new DebugLogger(kv);
-		const url = await logger.createDebugSession(baseInfo(), "https://prod.example");
-		expect(url).toMatch(/^https:\/\/prod\.example\/api\/debug\/content\/debug-/);
+		const url = await logger.createDebugSession(
+			baseInfo(),
+			"https://prod.example",
+		);
+		expect(url).toMatch(
+			/^https:\/\/prod\.example\/api\/debug\/content\/debug-/,
+		);
 	});
 
 	it("stores initial (processing) HTML and escapes original content", async () => {
@@ -71,8 +77,8 @@ describe("unit/services/DebugLogger", () => {
 		if (!updated) throw new Error("Missing updated debug HTML");
 
 		// Confirm completion state & AI payload
-				expect(updated).toContain('meta name="debug-status" content="complete"');
-				expect(updated).toContain('&quot;result&quot;:&quot;ok&quot;');
+		expect(updated).toContain('meta name="debug-status" content="complete"');
+		expect(updated).toContain("&quot;result&quot;:&quot;ok&quot;");
 
 		// Ordering expectations (Info -> Original -> Processed -> AI)
 		const infoIndex = updated.indexOf("ℹ️ Info");
@@ -84,9 +90,11 @@ describe("unit/services/DebugLogger", () => {
 		expect(originalIndex).toBeGreaterThan(-1);
 		expect(processedIndex).toBeGreaterThan(-1);
 		expect(aiIndex).toBeGreaterThan(-1);
-		expect(infoIndex < originalIndex && originalIndex < processedIndex && processedIndex < aiIndex).toBe(
-			true,
-		);
+		expect(
+			infoIndex < originalIndex &&
+				originalIndex < processedIndex &&
+				processedIndex < aiIndex,
+		).toBe(true);
 	});
 
 	it("does nothing when updateDebugSession called with empty URL", async () => {

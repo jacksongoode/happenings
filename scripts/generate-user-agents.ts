@@ -2,9 +2,9 @@
  * Generates a list of user-agent strings and saves them to a TypeScript file.
  */
 
-import UserAgent from "user-agents";
 import fs from "node:fs";
 import path from "node:path";
+import UserAgent from "user-agents";
 
 const USER_AGENT_COUNT = 100;
 const OUTPUT_PATH = path.resolve(

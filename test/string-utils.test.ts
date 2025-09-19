@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { decodeAllEscapes } from "../src/utils/string-utils";
 
 describe("unit/utils/string-utils: decodeAllEscapes", () => {
@@ -18,7 +18,9 @@ describe("unit/utils/string-utils: decodeAllEscapes", () => {
 	});
 
 	it("decodes multiple unicode escapes inline", () => {
-		expect(decodeAllEscapes("\\u0048\\u0065\\u006C\\u006C\\u006F")).toBe("Hello");
+		expect(decodeAllEscapes("\\u0048\\u0065\\u006C\\u006C\\u006F")).toBe(
+			"Hello",
+		);
 	});
 
 	it("decodes HTML entities", () => {
@@ -35,9 +37,9 @@ describe("unit/utils/string-utils: decodeAllEscapes", () => {
 	});
 
 	it("normalizes excessive whitespace", () => {
-		expect(
-			decodeAllEscapes("Line   with \n  many \t\t spaces  "),
-		).toBe("Line with many spaces");
+		expect(decodeAllEscapes("Line   with \n  many \t\t spaces  ")).toBe(
+			"Line with many spaces",
+		);
 	});
 
 	it("handles mixed (unicode + html + percent) in one pass", () => {
@@ -67,7 +69,9 @@ describe("unit/utils/string-utils: decodeAllEscapes", () => {
 	});
 
 	it("preserves non-escaped braces or symbols", () => {
-		expect(decodeAllEscapes("{notEscaped} &amp; \\u0042")).toBe("{notEscaped} & B");
+		expect(decodeAllEscapes("{notEscaped} &amp; \\u0042")).toBe(
+			"{notEscaped} & B",
+		);
 	});
 
 	it("decodes nested percent encoding progressively (documenting behavior)", () => {

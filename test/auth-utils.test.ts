@@ -1,12 +1,12 @@
-import { describe, it, expect } from "vitest";
-import { createMockKV } from "./helpers/mock-kv";
+import { describe, expect, it } from "vitest";
 import {
-	isValidUsername,
-	isValidEmojiPassword,
 	createSessionValue,
-	verifySessionValue,
+	isValidEmojiPassword,
+	isValidUsername,
 	type ServerUser,
+	verifySessionValue,
 } from "../src/utils/auth-utils";
+import { createMockKV } from "./helpers/mock-kv";
 
 // Using shared test/helpers/mock-kv
 

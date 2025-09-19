@@ -44,6 +44,4 @@ describe("integration/services/event-parser", () => {
 			);
 		});
 	});
-
-
 });

@@ -16,44 +16,48 @@ import type { KVNamespace } from "@cloudflare/workers-types";
 type InitialEntries = Record<string, string>;
 
 export function createMockKV(initial: InitialEntries = {}): KVNamespace {
-  const store = new Map<string, string>(Object.entries(initial));
+	const store = new Map<string, string>(Object.entries(initial));
 
-  const kv: Partial<KVNamespace> = {
-    async get(key: string): Promise<string | null> {
-      return store.get(key) ?? null;
-    },
+	const kv: Partial<KVNamespace> = {
+		async get(key: string): Promise<string | null> {
+			return store.get(key) ?? null;
+		},
 
-    // Accept and ignore KV put options for compatibility (e.g., { expirationTtl })
-    async put(key: string, value: string, _options?: any): Promise<void> {
-      store.set(key, value);
-    },
+		// Accept and ignore KV put options for compatibility (e.g., { expirationTtl })
+		async put(key: string, value: string, _options?: any): Promise<void> {
+			store.set(key, value);
+		},
 
-    async delete(key: string): Promise<void> {
-      store.delete(key);
-    },
+		async delete(key: string): Promise<void> {
+			store.delete(key);
+		},
 
-    async list(options?: { prefix?: string; limit?: number; cursor?: string }): Promise<{
-      keys: Array<{ name: string }>;
-      list_complete: boolean;
-      cursor: string;
-    }> {
-      const prefix = options?.prefix ?? "";
-      const keys = Array.from(store.keys())
-        .filter((k) => (prefix ? k.startsWith(prefix) : true))
-        // Cloudflare KV returns objects with { name }
-        .map((name) => ({ name }));
+		async list(options?: {
+			prefix?: string;
+			limit?: number;
+			cursor?: string;
+		}): Promise<{
+			keys: Array<{ name: string }>;
+			list_complete: boolean;
+			cursor: string;
+		}> {
+			const prefix = options?.prefix ?? "";
+			const keys = Array.from(store.keys())
+				.filter((k) => (prefix ? k.startsWith(prefix) : true))
+				// Cloudflare KV returns objects with { name }
+				.map((name) => ({ name }));
 
-      // Simple implementation always returns all keys in one shot.
-      return {
-        keys,
-        list_complete: true,
-        cursor: "",
-      };
-    },
-  };
+			// Simple implementation always returns all keys in one shot.
+			return {
+				keys,
+				list_complete: true,
+				cursor: "",
+			};
+		},
+	};
 
-  // Cast to KVNamespace as our Partial implements the subset used in tests.
-  return kv as KVNamespace;
+	// Cast to KVNamespace as our Partial implements the subset used in tests.
+	return kv as KVNamespace;
 }
 
 export default createMockKV;
