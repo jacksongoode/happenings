@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { processDateInfo, processTimeInfo } from "../src/utils/datetime-utils";
 
-describe("processDateInfo", () => {
+describe("unit/utils/datetime-utils: processDateInfo", () => {
 	it("handles single date", () => {
 		const r = processDateInfo({ type: "single", start: "2025-12-25" });
 		expect(r.startDate).toBe("2025-12-25");
@@ -47,7 +47,7 @@ describe("processDateInfo", () => {
 	});
 });
 
-describe("processTimeInfo", () => {
+describe("unit/utils/datetime-utils: processTimeInfo", () => {
 	it("handles single start time", () => {
 		const r = processTimeInfo({ type: "single", start: "7:30 PM" });
 		expect(r.startTime).toBe("07:30 PM");

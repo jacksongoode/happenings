@@ -12,7 +12,7 @@ const mockKV = {
 const newService = () =>
 	new EventParserService("test-api-key", mockKV as any, 50000);
 
-describe("EventParserService.parseResponse robustness", () => {
+describe("unit/services/event-parser: parseResponse robustness", () => {
 	it("falls back gracefully on malformed JSON", () => {
 		const service = newService();
 		const result = service.parseResponse(
@@ -67,7 +67,7 @@ describe("EventParserService.parseResponse robustness", () => {
 		expect(result.endTime).toBe("06:30 PM");
 	});
 
-	it("resolves relative image from JSON when no extractedImage provided", () => {
+	it("resolves relative image path against source URL", () => {
 		const service = newService();
 		const json = JSON.stringify({
 			title: "Gallery Opening",
@@ -88,7 +88,7 @@ describe("EventParserService.parseResponse robustness", () => {
 		);
 	});
 
-	it("prefers extractedImage over JSON inline image field", () => {
+	it("prioritizes extractedImage argument over inline JSON image", () => {
 		const service = newService();
 		const json = JSON.stringify({
 			title: "Music Night",
