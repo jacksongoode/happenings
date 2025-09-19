@@ -12,7 +12,7 @@ import { InstagramParser } from "../src/services/parsers/instagram";
  * - Guard against regressions in the consolidated extraction logic.
  */
 
-describe("InstagramParser.parseContent (JSON path)", () => {
+describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 	const parser = new InstagramParser();
 
 	it("extracts caption, accessibility caption, image, hashtags, mentions, and user", () => {
@@ -85,7 +85,7 @@ describe("InstagramParser.parseContent (JSON path)", () => {
 	});
 });
 
-describe("InstagramParser.parseContent (HTML path)", () => {
+describe("unit/services/instagram-parser: parseContent (HTML path)", () => {
 	const parser = new InstagramParser();
 
 	it("extracts meta og:image, caption text, accessibility caption, hashtags, and mentions", () => {
@@ -138,7 +138,7 @@ describe("InstagramParser.parseContent (HTML path)", () => {
 	});
 });
 
-describe("InstagramParser edge patterns", () => {
+describe("unit/services/instagram-parser: edge patterns", () => {
 	const parser = new InstagramParser();
 
 	it("handles complex hashtag/mention patterns (underscores, digits)", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { KVNamespace } from "@cloudflare/workers-types";
+import { createMockKV } from "./helpers/mock-kv";
 import {
 	isValidUsername,
 	isValidEmojiPassword,
@@ -8,28 +8,9 @@ import {
 	type ServerUser,
 } from "../src/utils/auth-utils";
 
-// Lightweight KV mock (only implements what tests need)
-function createMockKV(initialUsers: string[] = []) {
-	const store = new Map<string, string>();
-	for (const u of initialUsers) {
-		store.set(`user:${u}`, "{}");
-	}
-	return {
-		get: async (k: string) => store.get(k) ?? null,
-		put: async (k: string, v: string) => {
-			store.set(k, v);
-		},
-		delete: async (k: string) => {
-			store.delete(k);
-		},
-		list: async () => ({
-			keys: Array.from(store.keys()).map((name) => ({ name })),
-			list_complete: true,
-		}),
-	} as unknown as KVNamespace;
-}
+// Using shared test/helpers/mock-kv
 
-describe("auth-utils: isValidUsername", () => {
+describe("unit/utils/auth-utils: isValidUsername", () => {
 	it("accepts valid usernames", () => {
 		expect(isValidUsername("abc")).toBe(true);
 		expect(isValidUsername("john-doe")).toBe(true);
@@ -44,7 +25,7 @@ describe("auth-utils: isValidUsername", () => {
 	});
 });
 
-describe("auth-utils: isValidEmojiPassword", () => {
+describe("unit/utils/auth-utils: isValidEmojiPassword", () => {
 	it("accepts exactly one emoji", () => {
 		expect(isValidEmojiPassword("😀")).toBe(true);
 		// Some composite emojis (skin tone, ZWJ) might fail this simplified regex; test just a basic one.
@@ -58,7 +39,7 @@ describe("auth-utils: isValidEmojiPassword", () => {
 	});
 });
 
-describe("auth-utils: createSessionValue", () => {
+describe("unit/utils/auth-utils: createSessionValue", () => {
 	it("returns username from both ServerUser / CommonUser shapes", () => {
 		const userA: ServerUser = {
 			id: "john-doe",
@@ -72,21 +53,21 @@ describe("auth-utils: createSessionValue", () => {
 	});
 });
 
-describe("auth-utils: verifySessionValue", () => {
+describe("unit/utils/auth-utils: verifySessionValue", () => {
 	it("rejects null / undefined / invalid format", async () => {
-		const kv = createMockKV(["john-doe"]);
+		const kv = createMockKV({ "user:john-doe": "{}" });
 		expect(await verifySessionValue(null, kv)).toBeNull();
 		expect(await verifySessionValue(undefined, kv)).toBeNull();
 		expect(await verifySessionValue("BAD_USER!", kv)).toBeNull();
 	});
 
 	it("rejects non-existent user", async () => {
-		const kv = createMockKV(["john-doe"]);
+		const kv = createMockKV({ "user:john-doe": "{}" });
 		expect(await verifySessionValue("alice", kv)).toBeNull();
 	});
 
 	it("returns authenticated user when present", async () => {
-		const kv = createMockKV(["john-doe"]);
+		const kv = createMockKV({ "user:john-doe": "{}" });
 		const result = await verifySessionValue("john-doe", kv);
 		expect(result).toBeTruthy();
 		expect(result?.username).toBe("john-doe");

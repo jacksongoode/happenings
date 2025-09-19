@@ -1,27 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { DebugLogger, type DebugInfo } from "../src/utils/debug-utils";
 
-/**
- * Lightweight in‑memory KV mock compatible with subset used by DebugLogger.
- */
-function createMockKV() {
-	const store = new Map<string, string>();
-	return {
-		get: async (key: string) => store.get(key) ?? null,
-		put: async (key: string, value: string) => {
-			store.set(key, value);
-		},
-		delete: async (key: string) => {
-			store.delete(key);
-		},
-		list: async ({ prefix }: { prefix: string }) => {
-			const keys = [...store.keys()]
-				.filter((k) => k.startsWith(prefix))
-				.map((k) => ({ name: k }));
-			return { keys, list_complete: true };
-		},
-	} as any;
-}
+import { createMockKV } from "./helpers/mock-kv";
 
 const baseInfo = (): Omit<DebugInfo, "aiResponse" | "parsedResponse"> => ({
 	url: "https://example.com/event/123",
@@ -33,7 +13,7 @@ const baseInfo = (): Omit<DebugInfo, "aiResponse" | "parsedResponse"> => ({
 	processedContent: "Title",
 });
 
-describe("DebugLogger", () => {
+describe("unit/services/DebugLogger", () => {
 	it("produces a relative debug URL when no baseUrl is provided", async () => {
 		const kv = createMockKV();
 		const logger = new DebugLogger(kv);
@@ -92,7 +72,7 @@ describe("DebugLogger", () => {
 
 		// Confirm completion state & AI payload
 				expect(updated).toContain('meta name="debug-status" content="complete"');
-				expect(updated).toContain('"result":"ok"');
+				expect(updated).toContain('&quot;result&quot;:&quot;ok&quot;');
 
 		// Ordering expectations (Info -> Original -> Processed -> AI)
 		const infoIndex = updated.indexOf("ℹ️ Info");

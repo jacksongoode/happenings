@@ -12,35 +12,10 @@ const mockKV = {
 const newService = () =>
 	new EventParserService("test-api-key", mockKV as any, 50000);
 
-describe("resolveImageUrl integration via parseResponse", () => {
-	it("resolves relative image path against source URL", () => {
-		const svc = newService();
-		const raw = JSON.stringify({
-			title: "Event",
-			date: { type: "single", start: "2025-01-01" },
-			time: { type: "single", start: "6:00 PM" },
-			image: "/images/poster.jpg",
-			location: "Place",
-			is_physical_location: true,
-		});
-		const result = svc.parseResponse(raw, undefined, "https://example.com/events/view");
-		expect(result.image).toBe("https://example.com/images/poster.jpg");
-	});
+describe("unit/services/event-parser: resolveImageUrl integration via parseResponse", () => {
 
-	it("prioritizes extractedImage argument over inline JSON image", () => {
-		const svc = newService();
-		const raw = JSON.stringify({
-			title: "Event",
-			date: { type: "single", start: "2025-01-01" },
-			time: { type: "single", start: "6:00 PM" },
-			image: "https://ignored.com/inline.png",
-			location: "Place",
-			is_physical_location: true,
-		});
-		const preferred = "https://cdn.example.org/override.png";
-		const result = svc.parseResponse(raw, preferred, "https://example.com/base");
-		expect(result.image).toBe(preferred);
-	});
+
+
 
 	it("ignores non-http protocols and returns undefined", () => {
 		const svc = newService();

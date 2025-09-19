@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { decodeAllEscapes } from "../src/utils/string-utils";
 
-describe("decodeAllEscapes", () => {
+describe("unit/utils/string-utils: decodeAllEscapes", () => {
 	it("returns empty string as-is", () => {
 		expect(decodeAllEscapes("")).toBe("");
 	});
