@@ -352,7 +352,7 @@
 #linkList {
 	mask-image: linear-gradient(
 		transparent,
-		black 1rem,
+		black 0.5rem,
 		black calc(100% - 1rem),
 		transparent
 	);
