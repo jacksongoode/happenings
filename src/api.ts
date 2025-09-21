@@ -973,7 +973,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				);
 				response.headers.set(
 					"Set-Cookie",
-					`happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000`,
+					`happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
 				);
 				return response;
 			} catch (error) {
