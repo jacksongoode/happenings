@@ -1243,6 +1243,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 const addSessionClearCookie = (response: Response): void => {
 	response.headers.set(
 		"Set-Cookie",
-		"happenings_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
+		"happenings_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
 	);
 };

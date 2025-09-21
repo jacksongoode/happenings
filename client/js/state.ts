@@ -38,10 +38,17 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
  * @param user The user object. If null, it signifies logout.
  */
 export const setAuthenticatedUser = (user: User | null) => {
-	const authState = user?.isAuthenticated ? "authenticated" : "unauthenticated";
+	const isAuthed = !!(user && user.isAuthenticated && user.username);
+	const authState = isAuthed ? "authenticated" : "unauthenticated";
+
 	document.documentElement.classList.remove("authenticated", "unauthenticated");
 	document.documentElement.classList.add(authState);
-	$currentUser.set(user ?? { username: "anonymous", isAuthenticated: false });
+
+	$currentUser.set(
+		isAuthed
+			? (user as User)
+			: { username: "anonymous", isAuthenticated: false },
+	);
 };
 
 /**
