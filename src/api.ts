@@ -968,9 +968,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				};
 				const sessionValue = createSessionValue(sessionUser);
 
-				const response = jsonResponse(
-					createSuccessResponse({ username: newUser.username }),
-				);
+				const response = jsonResponse(createSuccessResponse(sessionUser));
 				response.headers.set(
 					"Set-Cookie",
 					`happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
