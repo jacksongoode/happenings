@@ -425,66 +425,43 @@ async function handlePaste() {
  * Initializes the application's authentication state on startup.
  */
 async function initializeAppAuth() {
-	const user = $currentUser.get();
-	let optimisticallyLoadedEntries = false;
-
-	if (user?.isAuthenticated) {
-		console.log("Found stored user data for", user.username);
-		setAuthenticatedUser(user);
-
-		const cachedEntries = $localEntries.get();
-		if (cachedEntries.length > 0) {
-			console.log("Found cached entries for user.");
-			optimisticallyLoadedEntries = true;
+	// 1) Optimistic UI from local storage
+	const localUser = $currentUser.get();
+	if (localUser?.isAuthenticated) {
+		setAuthenticatedUser(localUser);
+		// Only fetch entries if none cached
+		if ($localEntries.get().length === 0) {
+			await initializeData().catch(console.error);
 		}
-		initializeData().catch(console.error);
-	} else {
-		// Keep current UI state to avoid unauthenticated flash; server check will correct.
-		console.log("No user data found.");
 	}
 
+	// 2) Reconcile with server once (correct state without redundant churn)
 	try {
 		const serverUser = await API.getUser();
-		const localUser = $currentUser.get();
 
 		if (serverUser?.isAuthenticated) {
-			if (
-				!localUser.isAuthenticated ||
-				localUser.username !== serverUser.username
-			) {
-				console.log(
-					"Auth state corrected by server: Authenticated as",
-					serverUser.username,
-				);
-				setAuthenticatedUser(serverUser);
-				initializeData().catch(console.error);
-			} else {
-				console.log(
-					"Auth verified: Server confirmed state for",
-					localUser.username,
-				);
-				if (user && !optimisticallyLoadedEntries) {
-					initializeData().catch(console.error);
-				}
-			}
-		} else {
-			if (localUser.isAuthenticated) {
-				console.log("Auth state corrected by server: Unauthenticated.");
-				clearClientSessionState();
-			} else {
-				console.log("Auth verified: Server confirmed unauthenticated state.");
+			const prev = $currentUser.get();
+			const sameUser =
+				prev.isAuthenticated && prev.username === serverUser.username;
+
+			// If account changed, reset entries before loading new data
+			if (!sameUser) {
 				setLocalEntries([]);
 			}
+
+			setAuthenticatedUser(serverUser);
+
+			// Fetch entries if we don't have any (first load or account changed)
+			if ($localEntries.get().length === 0) {
+				await initializeData().catch(console.error);
+			}
+		} else {
+			// Server says unauthenticated -> clear to anonymous and entries
+			clearClientSessionState();
 		}
 	} catch (error) {
 		console.error("API auth verification failed:", error);
-		if (user?.isAuthenticated) {
-			console.warn(
-				"Maintaining optimistic authenticated state despite API error for user verification.",
-			);
-		} else {
-			clearClientSessionState();
-		}
+		// Keep optimistic state; avoid further UI churn
 	}
 }
 
@@ -1032,6 +1009,9 @@ async function showCalendarDialog() {
 document.addEventListener("DOMContentLoaded", () => {
 	ThemeManager.init();
 	UI.initEventDelegation();
+
+	// Render cached entries immediately to avoid empty list on first paint
+	UI.renderList($localEntries.get());
 
 	initializeAppAuth().catch((error) => {
 		console.error("Critical error during app initialization:", error);
