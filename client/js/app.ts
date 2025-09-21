@@ -439,9 +439,8 @@ async function initializeAppAuth() {
 		}
 		initializeData().catch(console.error);
 	} else {
+		// Keep current UI state to avoid unauthenticated flash; server check will correct.
 		console.log("No user data found.");
-		setAuthenticatedUser(null);
-		setLocalEntries([]);
 	}
 
 	try {
@@ -574,6 +573,7 @@ function setupAuthDialog() {
 			showUserDialog();
 		} else {
 			preloadEmojiPicker();
+			resetAuthForm();
 			authDialog.showModal();
 		}
 	});
@@ -658,6 +658,7 @@ function setupAuthDialog() {
 
 				authDialog.close();
 				resetAuthForm();
+				API.clearUserCache();
 
 				setAuthenticatedUser(response);
 
@@ -791,6 +792,7 @@ function handleLogout() {
 	UI.showStatusMessage("Logging out...");
 
 	clearClientSessionState();
+	API.clearUserCache();
 
 	API.logout()
 		.then(() => {
@@ -917,6 +919,7 @@ async function handleDeleteAccount() {
 		await API.deleteAccount();
 		UI.showStatusMessage("Account deleted successfully");
 		clearClientSessionState();
+		API.clearUserCache();
 	} catch (error: any) {
 		console.error("Account deletion failed:", error);
 		UI.showError(error?.message || "Failed to delete account");
