@@ -53,7 +53,7 @@ export const verifySessionValue = async (
 	kv: KVNamespace,
 ): Promise<ServerUser | null> => {
 	if (!value) {
-		console.log("No session value provided.");
+		console.debug("No session cookie");
 		return null;
 	}
 

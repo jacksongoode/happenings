@@ -11,6 +11,7 @@ const defaultOptions = {
 	headers: {
 		"Content-Type": "application/json",
 	},
+	credentials: "include",
 };
 
 let userCache: UserCacheData | null = null;
@@ -179,6 +180,7 @@ const API = {
 			method: "POST",
 			headers: headers,
 			body: blob,
+			credentials: "include",
 		});
 		// Handle response manually as it's not the standard API structure
 		if (!response.ok) {

@@ -73,6 +73,39 @@ export class EventParserService {
 		this.debugLogger = new DebugLogger(this.kv);
 	}
 
+	private async sleep(ms: number): Promise<void> {
+		return new Promise((res) => setTimeout(res, ms));
+	}
+
+	private async callVision(
+		messages: any,
+		retryDelayMs = 250,
+	): Promise<string | null> {
+		const attempt = async () => {
+			const c = await this.client.chat.completions.create({
+				model: this.visionModel,
+				messages: messages as any,
+				temperature: 0.1,
+				max_tokens: 2048,
+				response_format: { type: "json_object" },
+			});
+			return c.choices?.[0]?.message?.content ?? null;
+		};
+
+		try {
+			return await attempt();
+		} catch (err) {
+			console.warn("Groq vision API error (first attempt):", err);
+			await this.sleep(retryDelayMs);
+			try {
+				return await attempt();
+			} catch (err2) {
+				console.error("Groq vision API error (second attempt):", err2);
+				return null;
+			}
+		}
+	}
+
 	/**
 	 * Parses event details from a photo URL using a vision model.
 	 * @param photoUrl The publicly accessible URL of the photo (e.g., R2 public URL).
@@ -134,21 +167,10 @@ export class EventParserService {
 				},
 			];
 
-			console.log("Sending photo URL to Groq Vision API:", photoUrl);
-			let text: string | undefined;
-			try {
-				const completion = await this.client.chat.completions.create({
-					model: this.visionModel,
-
-					messages: messages as any,
-					temperature: 0.1,
-					max_tokens: 2048,
-					response_format: { type: "json_object" },
-				});
-				text = completion.choices?.[0]?.message?.content ?? undefined;
-			} catch (err) {
-				console.error("Groq vision API error (SDK):", err);
-				return this.getFallback();
+			const text = await this.callVision(messages);
+			if (text === null) {
+				// Signal the caller to delete the uploaded image on failure after single retry
+				return null;
 			}
 
 			if (!text) {
