@@ -16,6 +16,7 @@ MAX_AI_CONTENT_LENGTH = 15000
 binding = "IMAGE_BUCKET"                          # Binding name used in the worker code (e.g., env.IMAGE_BUCKET)
 bucket_name = "happenings-images"                 # Name of the R2 bucket in production
 preview_bucket_name = "happenings-images-preview" # Use this bucket for local dev/preview
+remote = true
 
 [observability]
 enabled = true

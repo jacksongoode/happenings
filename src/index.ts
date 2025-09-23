@@ -21,6 +21,11 @@ async function getUserFromRequest(
 		: {};
 	const sessionValue = cookies.happenings_session;
 
+	// If no session cookie, return anonymous user without verification to avoid noisy logs
+	if (!sessionValue) {
+		return { id: "anonymous", username: "anonymous", isAuthenticated: false };
+	}
+
 	// Await the result from the async verification function, passing the KV namespace
 	const verifiedUser = await verifySessionValue(sessionValue, env.HAPPENINGS);
 

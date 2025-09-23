@@ -316,6 +316,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const r2Filename = sourceInput.r2Key.substring(
 					sourceInput.r2Key.lastIndexOf("/") + 1,
 				);
+				// Short delay to ensure R2 object is publicly retrievable before analysis
+				await new Promise((r) => setTimeout(r, 250));
 				details = await eventParser.parseEventDetailsFromPhotoUrl(
 					entryPrimaryUrl,
 					r2Filename,
