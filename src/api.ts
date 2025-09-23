@@ -296,6 +296,25 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		| { type: "r2Photo"; r2Key: string }
 		| { type: "directPhotoUrl"; photoUrl: string; filename?: string };
 
+	// Perform a single availability check for public image URL.
+	// Uses HEAD first; falls back to a tiny ranged GET if needed.
+	async function checkPublicImageOnce(url: string): Promise<void> {
+		const head = await fetch(url, { method: "HEAD" }).catch(() => null);
+		if (head?.ok) return;
+
+		const tiny = await fetch(url, {
+			method: "GET",
+			headers: { Range: "bytes=0-0", "Cache-Control": "no-cache" },
+		}).catch(() => null);
+		if (tiny?.ok) return;
+
+		console.warn("Public image not yet available", {
+			url,
+			headStatus: head?.status ?? 0,
+			getStatus: tiny?.status ?? 0,
+		});
+	}
+
 	async function _processSourceAndCreateEntry(
 		request: Request,
 		eventParser: EventParserService,
@@ -316,8 +335,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 				const r2Filename = sourceInput.r2Key.substring(
 					sourceInput.r2Key.lastIndexOf("/") + 1,
 				);
-				// Short delay to ensure R2 object is publicly retrievable before analysis
-				await new Promise((r) => setTimeout(r, 250));
+				// Single check that image is publicly retrievable before analysis
+				await checkPublicImageOnce(entryPrimaryUrl);
 				details = await eventParser.parseEventDetailsFromPhotoUrl(
 					entryPrimaryUrl,
 					r2Filename,
