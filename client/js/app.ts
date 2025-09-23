@@ -248,13 +248,22 @@ export async function handleDeleteById(id: string) {
 		return;
 	}
 
+	const el = document.querySelector(
+		`li.event-card[data-id="${id}"]`,
+	) as HTMLElement | null;
+	if (el) {
+		el.classList.add("removing");
+		setTimeout(() => {
+			setLocalEntries($localEntries.get().filter((e) => e.id !== id));
+		}, 120);
+	} else {
+		setLocalEntries(currentEntries.filter((e) => e.id !== id));
+	}
+	UI.showStatusMessage("Deleting event...");
+
 	await performOptimisticListUpdate(
 		() => {
-			const optimisticEntries = currentEntries.filter(
-				(entry) => entry.id !== id,
-			);
-			setLocalEntries(optimisticEntries);
-			UI.showStatusMessage("Deleting event...");
+			// No immediate state mutation; just return metadata for potential future use
 			return {
 				deletedEntryData: { ...entryToDelete },
 				originalIndex: currentEntries.findIndex((e) => e.id === id),
