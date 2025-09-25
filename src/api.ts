@@ -331,7 +331,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 
 		switch (sourceInput.type) {
 			case "r2Photo": {
-				entryPrimaryUrl = `${currentEnv.PUBLIC_WORKER_URL}/images/${sourceInput.r2Key}`;
+				entryPrimaryUrl = `${requestOrigin}/images/${sourceInput.r2Key}`;
 				const r2Filename = sourceInput.r2Key.substring(
 					sourceInput.r2Key.lastIndexOf("/") + 1,
 				);
