@@ -31,6 +31,10 @@ interface Route {
 	paramNames?: string[];
 	/** Compiled regular expression for matching URLs with parameters */
 	regex?: RegExp;
+	/** Indicates routes registered with a trailing wildcard (e.g. '/api/*') */
+	isWildcard?: boolean;
+	/** Prefix to match for wildcard routes */
+	wildcardPrefix?: string;
 }
 
 /**
@@ -56,6 +60,8 @@ export class Router {
 		authRequired = false,
 	): Router {
 		const paramNames: string[] = [];
+		const isWildcard = path.endsWith("*");
+		const wildcardPrefix = isWildcard ? path.slice(0, -1) : undefined;
 
 		// Convert path segments like /:id into regex capture groups
 		const pathRegex = path.replace(/\/:([^/]+)/g, (_, name) => {
@@ -64,7 +70,9 @@ export class Router {
 		});
 
 		const regex =
-			paramNames.length > 0 ? new RegExp(`^${pathRegex}$`) : undefined;
+			!isWildcard && paramNames.length > 0
+				? new RegExp(`^${pathRegex}$`)
+				: undefined;
 
 		this.routes.push({
 			method,
@@ -73,6 +81,8 @@ export class Router {
 			authRequired,
 			regex,
 			paramNames: paramNames.length > 0 ? paramNames : undefined,
+			isWildcard,
+			wildcardPrefix,
 		});
 
 		return this;
@@ -129,6 +139,9 @@ export class Router {
 		route: Route,
 		pathname: string,
 	): Record<string, string> | undefined | null {
+		if (route.isWildcard) {
+			return pathname.startsWith(route.wildcardPrefix ?? "") ? undefined : null;
+		}
 		// If the route has a regex pattern, try to match with it
 		if (route.regex && route.paramNames && route.paramNames.length > 0) {
 			const match = pathname.match(route.regex);

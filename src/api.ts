@@ -647,35 +647,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	);
 
 	router.add(
-		"POST",
-		"/api/happenings/force-clear",
-		async () => {
-			try {
-				await env.HAPPENINGS.delete("links");
-				const list = await env.HAPPENINGS.list();
-				await Promise.all(
-					list.keys.map((key: { name: string }) =>
-						env.HAPPENINGS.delete(key.name),
-					),
-				);
-
-				const response = jsonResponse(
-					createSuccessResponse({
-						message: "Database completely reset",
-					}),
-				);
-				addSessionClearCookie(response);
-				return response;
-			} catch (error) {
-				return jsonResponse(
-					createErrorResponse("Failed to force clear", error),
-				);
-			}
-		},
-		false,
-	);
-
-	router.add(
 		"PATCH",
 		"/api/happenings/:id",
 		async (
