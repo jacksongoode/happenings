@@ -111,16 +111,15 @@ const API = {
 	 * Fetches all happenings for the user.
 	 * @returns {Promise<LinkEntry[]>} Array of happenings.
 	 */
-	get: (): Promise<LinkEntry[]> =>
-		withRetries(async () => {
-			try {
-				const data = await API.request("happenings");
-				return data || [];
-			} catch (error) {
-				console.error("Error fetching events:", error);
-				return []; // Return empty array on failure
-			}
-		}),
+	get: async (): Promise<LinkEntry[]> => {
+		try {
+			const data = await API.request("happenings");
+			return data || [];
+		} catch (error) {
+			console.error("Error fetching events:", error);
+			return []; // Return empty array on failure
+		}
+	},
 
 	/**
 	 * Deletes one or more happenings by their IDs.
