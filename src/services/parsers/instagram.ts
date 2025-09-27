@@ -16,7 +16,7 @@
  * CLARITY: Clear separation between primary extraction and fallback methods.
  */
 import type { LinkEntry } from "../../../common/types";
-import { decodeAllEscapes } from "../../utils/string-utils";
+import { decodeAllEscapes } from "../text-utils";
 
 /**
  * Implements the Parser interface for extracting data from Instagram posts.

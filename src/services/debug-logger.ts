@@ -1,8 +1,5 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 
-/**
- * Core debug metadata captured around a parsing attempt.
- */
 export interface DebugInfo {
 	url: string;
 	parser?: string;
@@ -15,17 +12,9 @@ export interface DebugInfo {
 	parsedResponse?: unknown;
 }
 
-/**
- * Debug utility for checking check parsing stage.
-
- */
 export class DebugLogger {
 	constructor(private kv: KVNamespace) {}
 
-	/**
-	 * Create an initial debug page (pre-AI).
-	 * Returns a relative or absolute URL depending on baseUrl.
-	 */
 	async createDebugSession(
 		info: Omit<DebugInfo, "aiResponse" | "parsedResponse">,
 		baseUrl?: string,
@@ -45,9 +34,6 @@ export class DebugLogger {
 		}
 	}
 
-	/**
-	 * Update the existing debug page with AI response data.
-	 */
 	async updateDebugSession(debugUrl: string, info: DebugInfo): Promise<void> {
 		if (!debugUrl) return;
 		const filename = this.extractFilename(debugUrl);
@@ -61,7 +47,7 @@ export class DebugLogger {
 	}
 
 	private buildFilename(url: string): string {
-		const hash = btoa(url).replace(/[/+=]/g, "_").slice(0, 24);
+		const hash = btoa(url).replace(/[\/+=]/g, "_").slice(0, 24);
 		return `debug-${hash}-${Date.now()}.html`;
 	}
 
@@ -174,7 +160,7 @@ h1 {
 small { color: var(--fg-muted); }
 main {
 	padding: 1rem clamp(.75rem, 2vw, 1.25rem) 2rem;
-	max-width: 960px; /* Slightly narrower for improved readability */
+	max-width: 960px;
 	margin: 0 auto;
 }
 section {
@@ -259,7 +245,7 @@ details summary::-webkit-details-marker { display: none; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 summary, h1, h2 {
-	filter: grayscale(1); /* Monotone effect for emojis */
+	filter: grayscale(1);
 }
 </style>
 <header data-debug-state="${state}">
@@ -270,7 +256,6 @@ summary, h1, h2 {
 	</small>
 </header>
 <main>
-	<!-- 1. Source / request context -->
 	<section>
 		<details open>
 			<summary>ℹ️ Info</summary>
@@ -283,8 +268,6 @@ summary, h1, h2 {
 			</div>
 		</details>
 	</section>
-
-	<!-- 2. Original raw fetched content -->
 	<section>
 		<details>
 			<summary>📄 Original Raw Content</summary>
@@ -295,16 +278,12 @@ summary, h1, h2 {
 			}</pre>
 		</details>
 	</section>
-
-	<!-- 3. Processed / cleaned content sent to AI -->
 	<section>
 		<details open>
 			<summary>🧪 Processed Content</summary>
 			<pre>${this.esc(processedContent)}</pre>
 		</details>
 	</section>
-
-	<!-- 4. AI responses -->
 	<section>
 		<h2>🤖 AI</h2>
 		${
