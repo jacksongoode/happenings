@@ -1,13 +1,13 @@
-import { Router } from "./router";
 import { EventParserService } from "../services/ai";
 import { KVLinkService } from "../services/links";
 import type { ServerUser } from "../utils/auth-utils";
 import { corsHeaders } from "./helpers";
-import { registerHappeningsRoutes } from "./routes/happenings";
+import { Router } from "./router";
 import { registerAuthRoutes } from "./routes/auth";
 import { registerCalendarRoutes } from "./routes/calendar";
-import { registerProxyRoutes } from "./routes/proxy";
 import { registerDebugRoutes } from "./routes/debug";
+import { registerHappeningsRoutes } from "./routes/happenings";
+import { registerProxyRoutes } from "./routes/proxy";
 
 export function createApiRouter(env: Env, user: ServerUser): Router {
 	const router = new Router();

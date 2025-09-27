@@ -31,15 +31,15 @@ export interface Parser {
 /**
  * Registry for managing and retrieving website-specific parsers.
  */
-export class ParserRegistry {
+export const ParserRegistry = {
 	/**
 	 * Retrieves a parser instance suitable for the given URL, if one exists.
 	 * Currently only supports Instagram.
 	 * @param url The URL to find a parser for.
 	 * @returns An instance of the appropriate Parser, or null if no specific parser is found.
 	 */
-	static getParser(url: string): Parser | null {
+	getParser(url: string): Parser | null {
 		if (!isInstagramUrl(url)) return null;
 		return new InstagramParser();
-	}
-}
+	},
+};

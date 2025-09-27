@@ -1,21 +1,24 @@
-import { getMimeTypeExtension, isDirectImageUrl } from "../../../common/utils/url-utils";
 import type { LinkEntry } from "../../../common/types";
+import {
+	getMimeTypeExtension,
+	isDirectImageUrl,
+} from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
 import type { KVLinkService } from "../../services/links";
 import type { ServerUser } from "../../utils/auth-utils";
-import { Router } from "../router";
 import {
-	ValidationError,
 	createErrorResponse,
 	createResponse,
 	createSuccessResponse,
 	jsonResponse,
+	ValidationError,
 } from "../helpers";
+import type { Router } from "../router";
 import {
 	processSourceAndCreateEntry,
+	type SourceInput,
+	type UrlRequest,
 	validateAddRequest,
-	SourceInput,
-	UrlRequest,
 } from "./happenings-utils";
 
 interface BatchDeleteRequest {
@@ -43,7 +46,7 @@ const createCacheHeaders = () => ({
 const handleCommonErrors = (error: unknown, defaultMessage: string) => {
 	const errorMessage = error instanceof Error ? error.message : String(error);
 	if (error instanceof ValidationError) {
-	return jsonResponse(createErrorResponse(errorMessage, error, error.status));
+		return jsonResponse(createErrorResponse(errorMessage, error, error.status));
 	}
 	if (errorMessage === "Link already exists") {
 		return jsonResponse(
@@ -202,10 +205,7 @@ export const registerHappeningsRoutes = ({
 					status: 201,
 				});
 			} catch (error) {
-				return handleCommonErrors(
-					error,
-					"Analysis or event creation failed",
-				);
+				return handleCommonErrors(error, "Analysis or event creation failed");
 			}
 		},
 		true,

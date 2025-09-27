@@ -7,13 +7,13 @@ import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
 import { isValidUrl } from "../../common/utils/url-utils";
 import { processDateInfo, processTimeInfo } from "../utils/datetime-utils";
-import { DebugLogger } from "./debug-logger";
-import { decodeAllEscapes } from "./text-utils";
 import { USER_AGENTS } from "../utils/user-agents.generated";
+import { DebugLogger } from "./debug-logger";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
+import { decodeAllEscapes } from "./text-utils";
 
 const scraper = metascraper([
 	metascraperTitle(),
@@ -35,7 +35,7 @@ function getRandomUserAgent(): string {
  * Canonical invariant: optional strings are either meaningful or undefined (never null / blank).
  */
 const clean = (v: string | null | undefined): string | undefined =>
-	v && v.trim() ? v : undefined;
+	v?.trim() ? v : undefined;
 
 /**
  * Service class responsible for fetching content from a URL, using AI to parse

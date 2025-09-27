@@ -1,19 +1,19 @@
 import { v4 as uuidv4 } from "uuid";
 import type { User as CommonUser } from "../../../common/types";
-import { Router } from "../router";
-import {
-	addSessionClearCookie,
-	createErrorResponse,
-	createSuccessResponse,
-	jsonResponse,
-} from "../helpers";
+import type { KVLinkService } from "../../services/links";
 import {
 	createSessionValue,
 	isValidEmojiPassword,
 	isValidUsername,
 	type ServerUser,
 } from "../../utils/auth-utils";
-import type { KVLinkService } from "../../services/links";
+import {
+	addSessionClearCookie,
+	createErrorResponse,
+	createSuccessResponse,
+	jsonResponse,
+} from "../helpers";
+import type { Router } from "../router";
 
 interface UserCredentials {
 	username: string;
@@ -98,9 +98,7 @@ export const registerAuthRoutes = ({
 				);
 				return response;
 			} catch (error) {
-				return jsonResponse(
-					createErrorResponse("Registration failed", error),
-				);
+				return jsonResponse(createErrorResponse("Registration failed", error));
 			}
 		},
 		false,

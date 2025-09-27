@@ -5,6 +5,7 @@ import {
 	$localEntries,
 	setAuthenticatedUser,
 	setLocalEntries,
+	USER_ENTRIES_STORAGE_KEY,
 } from "./state";
 import ThemeManager from "./theme";
 import { UI } from "./ui";
@@ -480,6 +481,7 @@ async function initializeAppAuth() {
 function clearClientSessionState() {
 	setAuthenticatedUser(null);
 	setLocalEntries([]);
+	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
 	console.log("Client session state cleared.");
 
 	const linkListElement = document.getElementById("linkList");

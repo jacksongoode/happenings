@@ -1,11 +1,11 @@
-import { Router } from "../router";
+import { EventParserService } from "../../services/ai";
 import {
 	createErrorResponse,
 	createResponse,
 	createSuccessResponse,
 	jsonResponse,
 } from "../helpers";
-import { EventParserService } from "../../services/ai";
+import type { Router } from "../router";
 
 interface DebugRouteDeps {
 	router: Router;
