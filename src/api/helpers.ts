@@ -93,4 +93,3 @@ export const addSessionClearCookie = (response: Response): void => {
 		"happenings_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
 	);
 };
-import { corsHeaders as originalCors } from "../api.helpers";

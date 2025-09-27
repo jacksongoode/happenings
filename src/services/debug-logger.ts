@@ -47,7 +47,7 @@ export class DebugLogger {
 	}
 
 	private buildFilename(url: string): string {
-		const hash = btoa(url).replace(/[\/+=]/g, "_").slice(0, 24);
+		const hash = btoa(url).replace(/[/+=]/g, "_").slice(0, 24);
 		return `debug-${hash}-${Date.now()}.html`;
 	}
 

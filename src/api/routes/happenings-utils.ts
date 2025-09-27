@@ -1,8 +1,8 @@
-import { isValidUrl } from "../../../common/utils/url-utils";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
+import { isValidUrl } from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
-import { ValidationError } from "../helpers";
 import type { KVLinkService } from "../../services/links";
+import { ValidationError } from "../helpers";
 
 export interface UrlRequest {
 	url?: string;

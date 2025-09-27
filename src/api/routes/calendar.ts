@@ -1,19 +1,19 @@
-import { v4 as uuidv4 } from "uuid";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import timezonePlugin from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
 import ical, { ICalCalendarMethod } from "ical-generator";
+import { v4 as uuidv4 } from "uuid";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
-import { Router } from "../router";
+import { KVLinkService } from "../../services/links";
+import type { ServerUser } from "../../utils/auth-utils";
 import {
 	createErrorResponse,
 	createResponse,
 	createSuccessResponse,
 	jsonResponse,
 } from "../helpers";
-import type { ServerUser } from "../../utils/auth-utils";
-import { KVLinkService } from "../../services/links";
+import type { Router } from "../router";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
@@ -109,9 +109,7 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 					`user:${authenticatedUser.username}`,
 				);
 				if (!userJson) {
-					return jsonResponse(
-						createErrorResponse("User not found", null, 404),
-					);
+					return jsonResponse(createErrorResponse("User not found", null, 404));
 				}
 
 				const storedUser = JSON.parse(userJson) as ServerUser & {
@@ -145,9 +143,7 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 				const userKey = `user:${authenticatedUser.username}`;
 				const userJson = await env.HAPPENINGS.get(userKey);
 				if (!userJson) {
-					return jsonResponse(
-						createErrorResponse("User not found", null, 404),
-					);
+					return jsonResponse(createErrorResponse("User not found", null, 404));
 				}
 
 				const storedUser = JSON.parse(userJson) as ServerUser & {
@@ -174,10 +170,7 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 				);
 			} catch (error) {
 				return jsonResponse(
-					createErrorResponse(
-						"Failed to regenerate calendar token",
-						error,
-					),
+					createErrorResponse("Failed to regenerate calendar token", error),
 				);
 			}
 		},
@@ -217,7 +210,10 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 					username,
 					isAuthenticated: true,
 				};
-				const userLinks = new KVLinkService(currentEnv.HAPPENINGS, calendarUser);
+				const userLinks = new KVLinkService(
+					currentEnv.HAPPENINGS,
+					calendarUser,
+				);
 				const entries = await userLinks.getLinks();
 
 				const icsContent = generateICS(entries);

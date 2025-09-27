@@ -38,7 +38,7 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
  * @param user The user object. If null, it signifies logout.
  */
 export const setAuthenticatedUser = (user: User | null) => {
-	const isAuthed = !!(user && user.isAuthenticated && user.username);
+	const isAuthed = !!(user?.isAuthenticated && user.username);
 	const authState = isAuthed ? "authenticated" : "unauthenticated";
 
 	document.documentElement.classList.remove("authenticated", "unauthenticated");

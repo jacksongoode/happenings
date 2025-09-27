@@ -1,15 +1,23 @@
 import { decodeHTML } from "entities";
 import { isValidUrl } from "../../../common/utils/url-utils";
-import { Router } from "../router";
-import { corsHeaders, createErrorResponse, createResponse, jsonResponse } from "../helpers";
 import type { KVLinkService } from "../../services/links";
+import {
+	corsHeaders,
+	createErrorResponse,
+	createResponse,
+	jsonResponse,
+} from "../helpers";
+import type { Router } from "../router";
 
 interface ProxyRouteDeps {
 	router: Router;
 	globalLinks: KVLinkService;
 }
 
-export const registerProxyRoutes = ({ router, globalLinks }: ProxyRouteDeps) => {
+export const registerProxyRoutes = ({
+	router,
+	globalLinks,
+}: ProxyRouteDeps) => {
 	router.add(
 		"GET",
 		"/api/proxy",
@@ -94,9 +102,7 @@ export const registerProxyRoutes = ({ router, globalLinks }: ProxyRouteDeps) => 
 			const url = new URL(request.url);
 			const domain = url.searchParams.get("domain");
 			if (!domain)
-				return jsonResponse(
-					createErrorResponse("Missing domain", null, 400),
-				);
+				return jsonResponse(createErrorResponse("Missing domain", null, 400));
 			const decDomain = decodeURIComponent(domain);
 
 			const cachedUrl = await globalLinks.getFavicon(decDomain);
