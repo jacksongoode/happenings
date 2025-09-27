@@ -1,4 +1,4 @@
-import type { ServerUser } from "./utils/auth-utils";
+import type { ServerUser } from "../utils/auth-utils";
 
 /**
  * Handler function for processing route requests.

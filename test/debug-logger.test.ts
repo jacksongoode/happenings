@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type DebugInfo, DebugLogger } from "../src/utils/debug-utils";
+import { type DebugInfo, DebugLogger } from "../src/services/debug-logger";
 
 import { createMockKV } from "./helpers/mock-kv";
 
