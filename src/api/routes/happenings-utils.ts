@@ -1,4 +1,5 @@
 import type { EntryDetails, LinkEntry } from "../../../common/types";
+import { RetriableError, retry } from "../../../common/utils/retry-utils";
 import { isValidUrl } from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
 import type { KVLinkService } from "../../services/links";
@@ -27,27 +28,10 @@ export const validateAddRequest = async (request: Request): Promise<string> => {
 		return decodedUrl;
 	} catch (error) {
 		if (error instanceof ValidationError) throw error;
-		console.error("Request body processing error during validation:", error);
+		console.warn("Request body processing error during validation:", error);
 		throw new ValidationError("Invalid request body", 400);
 	}
 };
-
-async function checkPublicImageOnce(url: string): Promise<void> {
-	const head = await fetch(url, { method: "HEAD" }).catch(() => null);
-	if (head?.ok) return;
-
-	const tiny = await fetch(url, {
-		method: "GET",
-		headers: { Range: "bytes=0-0", "Cache-Control": "no-cache" },
-	}).catch(() => null);
-	if (tiny?.ok) return;
-
-	console.warn("Public image not yet available", {
-		url,
-		headStatus: head?.status ?? 0,
-		getStatus: tiny?.status ?? 0,
-	});
-}
 
 export const processSourceAndCreateEntry = async (
 	request: Request,
@@ -64,11 +48,24 @@ export const processSourceAndCreateEntry = async (
 
 	switch (sourceInput.type) {
 		case "r2Photo": {
-			entryPrimaryUrl = `${requestOrigin}/images/${sourceInput.r2Key}`;
-			const r2Filename = sourceInput.r2Key.substring(
-				sourceInput.r2Key.lastIndexOf("/") + 1,
-			);
-			await checkPublicImageOnce(entryPrimaryUrl);
+			// Small helpers for clarity
+			const publicBaseUrl = () => {
+				const u = env.PUBLIC_WORKER_URL?.trim();
+				return u && u.length > 0 ? u.replace(/\/+$/, "") : requestOrigin;
+			};
+			const baseName = (key: string) => key.substring(key.lastIndexOf("/") + 1);
+			const ensureR2Available = async (key: string) =>
+				retry(async () => {
+					const head = await env.IMAGE_BUCKET.head(key).catch(() => null);
+					if (!head) throw new RetriableError("Image not yet available");
+				});
+
+			entryPrimaryUrl = `${publicBaseUrl()}/images/${sourceInput.r2Key}`;
+			const r2Filename = baseName(sourceInput.r2Key);
+			await ensureR2Available(sourceInput.r2Key).catch((err) => {
+				console.error("Failed to verify R2 object availability", err);
+				throw new ValidationError("Public image is not available", 504);
+			});
 			details = await eventParser.parseEventDetailsFromPhotoUrl(
 				entryPrimaryUrl,
 				r2Filename,
@@ -139,13 +136,13 @@ export const processSourceAndCreateEntry = async (
 
 		default: {
 			const unhandledSource: never = sourceInput;
-			console.error("Unhandled sourceInput type:", unhandledSource);
+			console.warn("Unhandled sourceInput type:", unhandledSource);
 			throw new Error("Invalid source input type for analysis.");
 		}
 	}
 
 	if (!details) {
-		console.error("Critical: Details object is null after processing.", {
+		console.warn("Critical: Details object is null after processing.", {
 			sourceInput,
 			entryPrimaryUrl,
 		});

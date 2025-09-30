@@ -11,7 +11,7 @@ const defaultOptions = {
 	headers: {
 		"Content-Type": "application/json",
 	},
-	credentials: "include",
+	credentials: "include" as RequestCredentials,
 };
 
 let userCache: UserCacheData | null = null;
@@ -45,7 +45,7 @@ async function handleApiResponse(response: Response): Promise<any> {
 
 	try {
 		const body = await response.json();
-		if (body && Object.hasOwn(body, "data")) {
+		if (body && Object.prototype.hasOwnProperty.call(body, "data")) {
 			return body.data;
 		}
 		return body;
@@ -179,7 +179,7 @@ const API = {
 			method: "POST",
 			headers: headers,
 			body: blob,
-			credentials: "include",
+			credentials: "include" as RequestCredentials,
 		});
 		// Handle response manually as it's not the standard API structure
 		if (!response.ok) {

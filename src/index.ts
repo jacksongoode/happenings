@@ -1,4 +1,4 @@
-import { createApiRouter } from "./api";
+import { createApiRouter } from "./api/index";
 import { type ServerUser, verifySessionValue } from "./utils/auth-utils";
 
 /**
