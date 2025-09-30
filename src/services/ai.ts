@@ -5,6 +5,7 @@ import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
+import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { isValidUrl } from "../../common/utils/url-utils";
 import { processDateInfo, processTimeInfo } from "../utils/datetime-utils";
 import { USER_AGENTS } from "../utils/user-agents.generated";
@@ -73,37 +74,32 @@ export class EventParserService {
 		this.debugLogger = new DebugLogger(this.kv);
 	}
 
-	private async sleep(ms: number): Promise<void> {
-		return new Promise((res) => setTimeout(res, ms));
-	}
-
 	private async callVision(
 		messages: any,
 		retryDelayMs = 250,
 	): Promise<string | null> {
-		const attempt = async () => {
-			const c = await this.client.chat.completions.create({
-				model: this.visionModel,
-				messages: messages as any,
-				temperature: 0.1,
-				max_tokens: 2048,
-				response_format: { type: "json_object" },
-			});
-			return c.choices?.[0]?.message?.content ?? null;
-		};
-
-		try {
-			return await attempt();
-		} catch (err) {
-			console.warn("Groq vision API error (first attempt):", err);
-			await this.sleep(retryDelayMs);
-			try {
-				return await attempt();
-			} catch (err2) {
-				console.error("Groq vision API error (second attempt):", err2);
-				return null;
-			}
-		}
+		return retry(
+			async () => {
+				try {
+					const c = await this.client.chat.completions.create({
+						model: this.visionModel,
+						messages: messages as any,
+						temperature: 0.1,
+						max_tokens: 2048,
+						response_format: { type: "json_object" },
+					});
+					return c.choices?.[0]?.message?.content ?? null;
+				} catch (err) {
+					console.warn("Groq vision API error, retrying...", err);
+					throw new RetriableError("Groq vision API error");
+				}
+			},
+			2,
+			retryDelayMs,
+		).catch((err) => {
+			console.error("Groq vision API error (after retries):", err);
+			return null;
+		});
 	}
 
 	/**
@@ -121,11 +117,11 @@ export class EventParserService {
 		visitorLanguage?: string,
 	) {
 		if (!this.apiKey) {
-			console.error("No API key available for photo URL analysis");
+			console.warn("No API key available for photo URL analysis");
 			return this.getFallback(); // Do not leak original image when failing early
 		}
 		if (!isValidUrl(photoUrl)) {
-			console.error("Invalid photo URL provided for analysis:", photoUrl);
+			console.warn("Invalid photo URL provided for analysis:", photoUrl);
 			return this.getFallback();
 		}
 
@@ -174,7 +170,7 @@ export class EventParserService {
 			}
 
 			if (!text) {
-				console.error(
+				console.warn(
 					"No content in Groq vision response (URL method). Full response logged above.",
 				);
 				return this.getFallback();
@@ -184,7 +180,7 @@ export class EventParserService {
 			const details = this.parseResponse(text, photoUrl, photoUrl); // Pass photoUrl as sourceUrl too
 
 			if (!details.title || !details.startDate) {
-				console.error(
+				console.warn(
 					"Missing required fields (title or startDate) after photo URL parsing",
 				);
 				return this.getFallback();
@@ -219,7 +215,7 @@ export class EventParserService {
 	) {
 		// baseUrl (if provided) ensures absolute debug URLs instead of relative paths
 		if (!this.apiKey) {
-			console.error("No API key available");
+			console.warn("No API key available");
 			return this.getFallback();
 		}
 
@@ -258,24 +254,25 @@ export class EventParserService {
 						contentType = result.type;
 					}
 				} catch (error) {
-					console.error("Parser fetch failed:", error);
+					console.warn("Parser fetch failed:", error);
 				}
 			}
 
 			if (!initialContent) {
-				const response = await fetch(decodedUrl, {
-					headers: {
-						"User-Agent": getRandomUserAgent(),
-						Accept:
-							"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-						"Accept-Language": "en-US,en;q=0.5",
-					},
+				const response = await retry(async () => {
+					const res = await fetch(decodedUrl, {
+						headers: {
+							"User-Agent": getRandomUserAgent(),
+							Accept:
+								"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+							"Accept-Language": "en-US,en;q=0.5",
+						},
+					});
+					if (!res.ok) {
+						throw new RetriableError(`Fetch failed with status ${res.status}`);
+					}
+					return res;
 				});
-
-				if (!response.ok) {
-					console.error(`Fetch failed for ${url}: ${response.status}`);
-					return this.getFallback();
-				}
 
 				initialContent = await response.text();
 				contentType = "html";
@@ -383,12 +380,12 @@ ${textContent}`.slice(
 				});
 				text = completion.choices?.[0]?.message?.content ?? undefined;
 			} catch (err) {
-				console.error("Groq API error (SDK):", err);
+				console.warn("Groq API error (SDK):", err);
 				return this.getFallback(image);
 			}
 
 			if (!text) {
-				console.error("No content in Groq URL response");
+				console.warn("No content in Groq URL response");
 				return this.getFallback(image);
 			}
 

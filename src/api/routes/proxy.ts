@@ -1,4 +1,5 @@
 import { decodeHTML } from "entities";
+import { RetriableError, retry } from "../../../common/utils/retry-utils";
 import { isValidUrl } from "../../../common/utils/url-utils";
 import type { KVLinkService } from "../../services/links";
 import {
@@ -56,20 +57,13 @@ export const registerProxyRoutes = ({
 
 			try {
 				console.log(`Fetching: ${targetUrl}`);
-				const response = await fetch(targetUrl, { headers: fetchHeaders });
-
-				if (!response.ok) {
-					console.error(
-						`Failed fetch for ${targetUrl}: Status ${response.status}`,
-					);
-					return new Response(
-						`Proxy failed to fetch resource: ${response.status}`,
-						{
-							status: response.status,
-							headers: { ...corsHeaders, "Content-Type": "text/plain" },
-						},
-					);
-				}
+				const response = await retry(async () => {
+					const res = await fetch(targetUrl, { headers: fetchHeaders });
+					if (!res.ok) {
+						throw new RetriableError(`Fetch failed with status ${res.status}`);
+					}
+					return res;
+				});
 
 				const responseHeaders = new Headers(response.headers);
 				Object.entries(corsHeaders).forEach(([key, value]) =>

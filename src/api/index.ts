@@ -39,6 +39,7 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	registerAuthRoutes({ router, env, linksService });
 	registerCalendarRoutes({ router, env });
 	registerProxyRoutes({ router, globalLinks });
+
 	registerDebugRoutes({ router, env });
 
 	return router;
