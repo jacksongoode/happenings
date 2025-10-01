@@ -52,185 +52,187 @@
     />
   </head>
   <body
-    class="min-h-screen bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased"
+    class="bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased"
   >
-    <main
-      class="flex flex-col h-screen max-w-xl mx-auto px-4 sm:px-5 md:px-6 py-6"
-    >
-      <header
-        id="header"
-        class="flex justify-between items-center mb-6 flex-shrink-0"
+    <main class="max-w-xl mx-auto px-4 sm:px-5 md:px-6">
+      <div
+        class="sticky-header sticky top-0 bg-neutral-50 dark:bg-neutral-900 [padding-top:env(safe-area-inset-top)] z-10"
       >
-        <div class="flex items-center gap-1">
-          <button
-            id="titleInfoButton"
-            class="title-button"
-            title="About Happenings"
-          >
-            <h1>Happenings</h1>
-          </button>
-          <button
-            id="calendarButton"
-            title="Calendar Subscription"
-            class="header-icon-button auth-required"
-            aria-label="Calendar Link"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="lucide lucide-calendar-plus-icon lucide-calendar-plus"
+        <header
+          id="header"
+          class="flex justify-between items-center pt-6 pb-4 flex-shrink-0"
+        >
+          <div class="flex items-center gap-1">
+            <button
+              id="titleInfoButton"
+              class="title-button"
+              title="About Happenings"
             >
-              <path d="M16 19h6" />
-              <path d="M16 2v4" />
-              <path d="M19 16v6" />
-              <path
-                d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5"
-              />
-              <path d="M3 10h18" />
-              <path d="M8 2v4" />
-            </svg>
-          </button>
-        </div>
-        <div class="flex gap-1">
-          <button
-            id="userButton"
-            title="User Account"
-            class="header-icon-button"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="lucide lucide-log-in-icon lucide-log-in"
+              <h1>Happenings</h1>
+            </button>
+            <button
+              id="calendarButton"
+              title="Calendar Subscription"
+              class="header-icon-button auth-required"
+              aria-label="Calendar Link"
             >
-              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-              <polyline points="10 17 15 12 10 7" />
-              <line x1="15" x2="3" y1="12" y2="12" />
-            </svg>
-          </button>
-          <button
-            id="theme-toggle"
-            title="Theme Toggle"
-            class="header-icon-button"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="lucide lucide-moon-icon lucide-moon"
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="lucide lucide-calendar-plus-icon lucide-calendar-plus"
+              >
+                <path d="M16 19h6" />
+                <path d="M16 2v4" />
+                <path d="M19 16v6" />
+                <path
+                  d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5"
+                />
+                <path d="M3 10h18" />
+                <path d="M8 2v4" />
+              </svg>
+            </button>
+          </div>
+          <div class="flex gap-1">
+            <button
+              id="userButton"
+              title="User Account"
+              class="header-icon-button"
             >
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-            </svg>
-          </button>
-        </div>
-      </header>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="lucide lucide-log-in-icon lucide-log-in"
+              >
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                <polyline points="10 17 15 12 10 7" />
+                <line x1="15" x2="3" y1="12" y2="12" />
+              </svg>
+            </button>
+            <button
+              id="theme-toggle"
+              title="Theme Toggle"
+              class="header-icon-button"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="lucide lucide-moon-icon lucide-moon"
+              >
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            </button>
+          </div>
+        </header>
 
-      <form
-        id="linkForm"
-        class="flex border border-neutral-200 dark:border-neutral-700 rounded-md overflow-hidden mb-2 auth-required"
-      >
-        <button
-          type="button"
-          id="pasteButton"
-          title="Paste from clipboard"
-          class="form-adjacent-button svg-interactive-opacity bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
+        <form
+          id="linkForm"
+          class="flex border border-neutral-200 dark:border-neutral-700 rounded-md overflow-hidden mb-4 auth-required"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="lucide lucide-clipboard-paste-icon lucide-clipboard-paste"
+          <button
+            type="button"
+            id="pasteButton"
+            title="Paste from clipboard"
+            class="form-adjacent-button svg-interactive-opacity bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
           >
-            <path d="M11 14h10" />
-            <path d="M16 4h2a2 2 0 0 1 2 2v1.344" />
-            <path d="m17 18 4-4-4-4" />
-            <path
-              d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"
-            />
-            <rect x="8" y="2" width="8" height="4" rx="1" />
-          </svg>
-        </button>
-        <input
-          type="url"
-          id="linkInput"
-          placeholder="Add an event link or upload a photo"
-          class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden placeholder-neutral-500 dark:placeholder-neutral-400"
-        />
-        <input type="file" id="photoInput" accept="image/*" class="hidden" />
-        <button
-          type="button"
-          id="uploadPhotoButton"
-          title="Upload photo"
-          class="form-adjacent-button svg-interactive-opacity hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="lucide lucide-camera-icon lucide-camera"
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-clipboard-paste-icon lucide-clipboard-paste"
+            >
+              <path d="M11 14h10" />
+              <path d="M16 4h2a2 2 0 0 1 2 2v1.344" />
+              <path d="m17 18 4-4-4-4" />
+              <path
+                d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"
+              />
+              <rect x="8" y="2" width="8" height="4" rx="1" />
+            </svg>
+          </button>
+          <input
+            type="url"
+            id="linkInput"
+            placeholder="Add an event link or upload a photo"
+            class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden placeholder-neutral-500 dark:placeholder-neutral-400"
+          />
+          <input type="file" id="photoInput" accept="image/*" class="hidden" />
+          <button
+            type="button"
+            id="uploadPhotoButton"
+            title="Upload photo"
+            class="form-adjacent-button svg-interactive-opacity hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
           >
-            <path
-              d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
-            />
-            <circle cx="12" cy="13" r="3" />
-          </svg>
-        </button>
-        <button
-          type="submit"
-          title="Add event link"
-          class="form-adjacent-button svg-interactive-opacity disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="lucide lucide-list-plus-icon lucide-list-plus"
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-camera-icon lucide-camera"
+            >
+              <path
+                d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
+              />
+              <circle cx="12" cy="13" r="3" />
+            </svg>
+          </button>
+          <button
+            type="submit"
+            title="Add event link"
+            class="form-adjacent-button svg-interactive-opacity disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
           >
-            <path d="M11 12H3" />
-            <path d="M16 6H3" />
-            <path d="M16 18H3" />
-            <path d="M18 9v6" />
-            <path d="M21 12h-6" />
-          </svg>
-        </button>
-      </form>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="lucide lucide-list-plus-icon lucide-list-plus"
+            >
+              <path d="M11 12H3" />
+              <path d="M16 6H3" />
+              <path d="M16 18H3" />
+              <path d="M18 9v6" />
+              <path d="M21 12h-6" />
+            </svg>
+          </button>
+        </form>
+      </div>
 
       <div id="error" aria-hidden="true" class="hidden"></div>
       <div
@@ -252,7 +254,7 @@
       <ul
         id="linkList"
         role="list"
-        class="space-y-3 flex-1 overflow-y-auto overflow-x-hidden auth-required pt-2"
+        class="space-y-3 auth-required pt-2 [padding-bottom:max(1.5rem,env(safe-area-inset-bottom))]"
       ></ul>
     </main>
 
