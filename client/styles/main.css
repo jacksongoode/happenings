@@ -131,7 +131,34 @@
 
 	/* --- Event cards & details --- */
 	.event-card {
-		@apply bg-neutral-200/40 dark:bg-neutral-800/40 border border-neutral-300/60 dark:border-neutral-700/60 rounded-md overflow-hidden transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.05] focus:outline-none focus:bg-black/[0.03] dark:focus:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+		@apply bg-neutral-200/40 dark:bg-neutral-800/40 border border-neutral-300/60 dark:border-neutral-700/60 rounded-md overflow-hidden hover:bg-black/[0.05] dark:hover:bg-white/[0.05] focus:outline-none focus:bg-black/[0.03] dark:focus:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+		transition:
+			background-color 300ms ease-out,
+			box-shadow 300ms ease-out,
+			transform 300ms ease-out;
+	}
+
+	/* Expanded state: add depth with shadow and subtle scale */
+	.event-card[aria-expanded="true"]:not(.past-event) {
+		@apply shadow-md;
+		transform: scale(1.02);
+	}
+
+	/* Expandable details transition */
+	.expandedDetails {
+		max-height: 0;
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			max-height 300ms ease-out,
+			opacity 300ms ease-out,
+			visibility 300ms ease-out;
+		overflow: hidden;
+	}
+
+	.expandedDetails.expanding {
+		opacity: 1;
+		visibility: visible;
 	}
 
 	/* Deleting state: quick fade and subtle shrink, without affecting API timing */
