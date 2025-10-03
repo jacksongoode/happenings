@@ -89,10 +89,6 @@ function isInPast(dateStr: string | undefined): boolean {
  */
 const UI = {
 	_statusTimeout: null as NodeJS.Timeout | null,
-	_expandedDetailClassesStr: "max-h-screen opacity-100 visible",
-	_collapsedDetailClassesStr: "max-h-0 opacity-0 invisible",
-	_detailsBaseClasses:
-		"transition-all duration-300 ease-in-out overflow-hidden",
 
 	/**
 	 * Renders a single event card
@@ -192,7 +188,7 @@ const UI = {
 					}
 				</div>
 			</div>
-			<div class="expandedDetails ${this._detailsBaseClasses} ${this._collapsedDetailClassesStr} bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
+			<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
 				${
 					!isLoading
 						? `
@@ -268,16 +264,30 @@ const UI = {
 	 * @returns {void}
 	 */
 	_setExpansionState(item: HTMLElement, expand: boolean): void {
-		const details = item.querySelector(".expandedDetails");
+		const details = item.querySelector(".expandedDetails") as HTMLElement;
 		if (!details) return;
 
 		if (expand) {
-			details.classList.remove(...this._collapsedDetailClassesStr.split(" "));
-			details.classList.add(...this._expandedDetailClassesStr.split(" "));
+			details.style.maxHeight = `${details.scrollHeight}px`;
+			details.classList.add("expanding");
 			item.setAttribute("aria-expanded", "true");
+
+			// Set to none after transition for natural wrapping
+			const setFlexible = () => {
+				if (details.classList.contains("expanding")) {
+					details.style.maxHeight = "none";
+				}
+			};
+			details.addEventListener("transitionend", setFlexible, { once: true });
 		} else {
-			details.classList.remove(...this._expandedDetailClassesStr.split(" "));
-			details.classList.add(...this._collapsedDetailClassesStr.split(" "));
+			// Fix height before collapsing if currently flexible
+			if (details.style.maxHeight === "none") {
+				details.style.maxHeight = `${details.scrollHeight}px`;
+				// Force reflow
+				details.offsetHeight;
+			}
+			details.style.maxHeight = "0";
+			details.classList.remove("expanding");
 			item.setAttribute("aria-expanded", "false");
 			if (item.classList.contains("editing")) {
 				this._restoreFields(item);
@@ -458,7 +468,8 @@ const UI = {
         `;
 
 		const detailsDiv = document.createElement("div");
-		detailsDiv.className = `expandedDetails ${this._detailsBaseClasses} ${this._collapsedDetailClassesStr} bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700`;
+		detailsDiv.className =
+			"expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700";
 
 		const innerUl = document.createElement("ul");
 		innerUl.className =
