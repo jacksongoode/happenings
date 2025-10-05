@@ -155,7 +155,7 @@ const UI = {
 									? `<div class="h-4 w-32 ${placeholderClass}"></div>`
 									: `${details.date !== "Date TBD" ? `<span>${details.date}</span> • ` : ""}
 									${details.time !== "No specific time" ? `<span>${details.time}</span> • ` : ""}
-									<span>${details.location?.split(",")[0] || "Location TBD"}</span>`
+									<span>${details.location_title || details.location?.split(",")[0] || "Location TBD"}</span>`
 							}
 						</div>
 					</div>
@@ -243,7 +243,8 @@ const UI = {
 		let valueHtml: string;
 		// Special case for location to include map link if available
 		if (field === "location" && details.mapLink) {
-			valueHtml = `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${value}</a>`;
+			const displayText = details.location_title || value;
+			valueHtml = `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${displayText}</a>`;
 		} else {
 			// Ensure the field name is correctly passed to data-field
 			valueHtml = `<span class="editable" data-field="${field}">${value}</span>`;

@@ -459,6 +459,7 @@ ${textContent}`.slice(
 				: "9999-12-31T00:00:00";
 
 			// Generate Map Link
+			const locationTitle = data.location_title || "";
 			const location = data.location || "Location Unknown";
 			const isPhysical = data.is_physical_location === true;
 			// Ensure mapLink is string | undefined
@@ -471,6 +472,7 @@ ${textContent}`.slice(
 				title: data.title || "Untitled Event",
 				date: displayDate,
 				time: displayTime,
+				location_title: locationTitle,
 				location,
 				mapLink,
 				description: data.description || "No description available",
@@ -540,6 +542,7 @@ ${textContent}`.slice(
 			title: "Unable to parse event",
 			date: "Date TBD",
 			time: "No specific time",
+			location_title: "",
 			location: "Location unknown",
 			description: "No description available",
 			price: "Price not specified",
