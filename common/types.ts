@@ -3,7 +3,8 @@ export type EntryDetails = {
 	title?: string;
 	date?: string; // Display date (e.g., "Fri, Jul 19, 2024" or range)
 	time?: string; // Display time (e.g., "7:00 PM" or range)
-	location?: string;
+	location_title?: string; // Venue or place name only
+	location?: string; // Full address for Google Maps
 	description?: string;
 	price?: string;
 	organizer?: string;
