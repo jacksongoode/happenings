@@ -421,9 +421,13 @@ async function handlePaste() {
 				) as HTMLInputElement | null;
 				if (input) {
 					input.value = text;
+					const form = document.getElementById(
+						"linkForm",
+					) as HTMLFormElement | null;
+					if (form) {
+						form.requestSubmit();
+					}
 				}
-				UI.showStatusMessage("Pasted from clipboard");
-				handleInputValidation();
 			}
 		}
 	} catch (error) {
