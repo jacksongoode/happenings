@@ -141,7 +141,6 @@
 	/* Expanded state: add depth with shadow and subtle scale */
 	.event-card[aria-expanded="true"]:not(.past-event) {
 		@apply shadow-md;
-		transform: scaleY(1.01);
 	}
 
 	/* Expandable details transition */

@@ -45,7 +45,7 @@ async function handleApiResponse(response: Response): Promise<any> {
 
 	try {
 		const body = await response.json();
-		if (body && Object.prototype.hasOwnProperty.call(body, "data")) {
+		if (body && Object.hasOwn(body, "data")) {
 			return body.data;
 		}
 		return body;
