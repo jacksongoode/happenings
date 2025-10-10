@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.1.2/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.2.5/schema.json",
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",
@@ -38,6 +38,9 @@
 				"rules": {
 					"correctness": {
 						"noUnknownFunction": "off"
+					},
+					"suspicious": {
+						"noUnknownAtRules": "off"
 					}
 				}
 			}

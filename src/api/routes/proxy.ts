@@ -66,9 +66,9 @@ export const registerProxyRoutes = ({
 				});
 
 				const responseHeaders = new Headers(response.headers);
-				Object.entries(corsHeaders).forEach(([key, value]) =>
-					responseHeaders.set(key, value),
-				);
+				Object.entries(corsHeaders).forEach(([key, value]) => {
+					responseHeaders.set(key, value);
+				});
 				responseHeaders.set("Cache-Control", "public, max-age=604800");
 				if (!responseHeaders.has("Content-Type")) {
 					responseHeaders.set("Content-Type", "application/octet-stream");
