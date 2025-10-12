@@ -1023,6 +1023,7 @@ async function showCalendarDialog() {
 
 document.addEventListener("DOMContentLoaded", () => {
 	ThemeManager.init();
+	UI.updateFavicon();
 	UI.initEventDelegation();
 
 	// Render cached entries immediately to avoid empty list on first paint
