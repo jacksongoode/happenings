@@ -3,6 +3,7 @@ import { API } from "./api";
 import {
 	$currentUser,
 	$localEntries,
+	mergeInitialEntries,
 	setAuthenticatedUser,
 	setLocalEntries,
 	USER_ENTRIES_STORAGE_KEY,
@@ -25,7 +26,7 @@ const PROXY_REQUIRED_DOMAINS: string[] = ["instagram.com", ".cdninstagram.com"];
 export const initializeData = async () => {
 	try {
 		const entries: LinkEntry[] = await API.get();
-		setLocalEntries(entries);
+		mergeInitialEntries(entries);
 	} catch (error) {
 		console.error("Failed to initialize data:", error);
 		UI.showError("Failed to load initial events");
