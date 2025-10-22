@@ -10,6 +10,8 @@ export interface UrlRequest {
 	dataUrl?: string;
 	filename?: string;
 	key?: string;
+	timezone?: string;
+	language?: string;
 }
 
 export type SourceInput =
@@ -40,7 +42,12 @@ export const processSourceAndCreateEntry = async (
 	env: Env,
 	sourceInput: SourceInput,
 ): Promise<LinkEntry> => {
-	const visitorTimezone = request.headers.get("X-Client-Timezone") || undefined;
+	const { timezone, language } = (await request.json()) as {
+		timezone?: string;
+		language?: string;
+	};
+	const visitorTimezone = timezone || request.headers.get("X-Client-Timezone") || undefined;
+	const visitorLanguage = language || undefined;
 	const requestOrigin = new URL(request.url).origin;
 	let details: EntryDetails | null = null;
 	let entryPrimaryUrl: string;
@@ -70,6 +77,7 @@ export const processSourceAndCreateEntry = async (
 				entryPrimaryUrl,
 				r2Filename,
 				visitorTimezone,
+				visitorLanguage,
 			);
 
 			if (!details) {
@@ -97,6 +105,7 @@ export const processSourceAndCreateEntry = async (
 				entryPrimaryUrl,
 				directPhotoFilename,
 				visitorTimezone,
+				visitorLanguage,
 			);
 
 			if (!details) {
@@ -119,7 +128,7 @@ export const processSourceAndCreateEntry = async (
 			details = await eventParser.parseEventDetails(
 				entryPrimaryUrl,
 				visitorTimezone,
-				undefined,
+				visitorLanguage,
 				requestOrigin,
 			);
 

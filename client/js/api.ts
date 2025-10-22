@@ -153,9 +153,11 @@ const API = {
 	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
 	addLink: (url: string): Promise<LinkEntry> => {
+		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const language = navigator.language.split("-")[0];
 		return API.request("happenings/analyze", {
 			method: "POST",
-			body: JSON.stringify({ url }),
+			body: JSON.stringify({ url, timezone, language }),
 		});
 	},
 
@@ -209,9 +211,11 @@ const API = {
 	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
 	analyzePhotoByKey: (key: string, filename: string): Promise<LinkEntry> => {
+		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const language = navigator.language.split("-")[0];
 		return API.request("happenings/analyze-photo", {
 			method: "POST",
-			body: JSON.stringify({ key, filename }),
+			body: JSON.stringify({ key, filename, timezone, language }),
 		});
 	},
 
