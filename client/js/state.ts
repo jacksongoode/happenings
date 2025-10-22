@@ -39,21 +39,16 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
  * @param serverEntries The fresh array of LinkEntry objects from the server.
  */
 export const mergeInitialEntries = (serverEntries: LinkEntry[]) => {
-	const existingEntries = $localEntries.get();
-	const serverEntryMap = new Map(serverEntries.map((e) => [e.id, e]));
+	const localEntries = $localEntries.get();
+	const finalEntries = new Map(serverEntries.map((e) => [e.id, e]));
 
-	// Use server entries as the base, ensuring updates and deletions are reflected.
-	const finalEntriesMap = new Map(serverEntryMap);
-
-	// Add back any local-only entries that haven't been synced yet.
-	for (const localEntry of existingEntries) {
-		if (!serverEntryMap.has(localEntry.id)) {
-			finalEntriesMap.set(localEntry.id, localEntry);
+	for (const localEntry of localEntries) {
+		if (localEntry.id.startsWith("temp-") && !finalEntries.has(localEntry.id)) {
+			finalEntries.set(localEntry.id, localEntry);
 		}
 	}
 
-	// Delegate to the main setter to handle sorting and saving.
-	setLocalEntries(Array.from(finalEntriesMap.values()));
+	setLocalEntries(Array.from(finalEntries.values()));
 };
 
 /**
