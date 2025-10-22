@@ -440,43 +440,28 @@ async function handlePaste() {
  * Initializes the application's authentication state on startup.
  */
 async function initializeAppAuth() {
-	// 1) Optimistic UI from local storage
 	const localUser = $currentUser.get();
 	if (localUser?.isAuthenticated) {
 		setAuthenticatedUser(localUser);
-		// Only fetch entries if none cached
-		if ($localEntries.get().length === 0) {
-			await initializeData().catch(console.error);
-		}
 	}
 
-	// 2) Reconcile with server once (correct state without redundant churn)
 	try {
 		const serverUser = await API.getUser();
-
 		if (serverUser?.isAuthenticated) {
 			const prev = $currentUser.get();
 			const sameUser =
 				prev.isAuthenticated && prev.username === serverUser.username;
 
-			// If account changed, reset entries before loading new data
 			if (!sameUser) {
 				setLocalEntries([]);
 			}
-
 			setAuthenticatedUser(serverUser);
-
-			// Fetch entries if we don't have any (first load or account changed)
-			if ($localEntries.get().length === 0) {
-				await initializeData().catch(console.error);
-			}
+			await initializeData();
 		} else {
-			// Server says unauthenticated -> clear to anonymous and entries
 			clearClientSessionState();
 		}
 	} catch (error) {
 		console.error("API auth verification failed:", error);
-		// Keep optimistic state; avoid further UI churn
 	}
 }
 
