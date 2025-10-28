@@ -19,14 +19,16 @@ export type SourceInput =
 	| { type: "r2Photo"; r2Key: string }
 	| { type: "directPhotoUrl"; photoUrl: string; filename?: string };
 
-export const validateAddRequest = async (request: Request): Promise<string> => {
+export const validateAddRequest = (body: UrlRequest): string => {
 	try {
-		const body = (await request.json()) as UrlRequest;
 		if (!body.url) throw new ValidationError("URL is required", 400);
 
 		const decodedUrl = decodeURIComponent(body.url);
 		if (!isValidUrl(decodedUrl))
 			throw new ValidationError("Invalid URL format", 400);
+		if (decodedUrl.includes("/api/happenings/analyze")) {
+			throw new ValidationError("Cannot analyze an analysis endpoint.", 400);
+		}
 		return decodedUrl;
 	} catch (error) {
 		if (error instanceof ValidationError) throw error;
@@ -36,19 +38,14 @@ export const validateAddRequest = async (request: Request): Promise<string> => {
 };
 
 export const processSourceAndCreateEntry = async (
-	request: Request,
 	eventParser: EventParserService,
 	links: KVLinkService,
 	env: Env,
 	sourceInput: SourceInput,
+	requestOrigin: string,
+	visitorTimezone?: string,
+	visitorLanguage?: string,
 ): Promise<LinkEntry> => {
-	const { timezone, language } = (await request.json()) as {
-		timezone?: string;
-		language?: string;
-	};
-	const visitorTimezone = timezone || request.headers.get("X-Client-Timezone") || undefined;
-	const visitorLanguage = language || undefined;
-	const requestOrigin = new URL(request.url).origin;
 	let details: EntryDetails | null = null;
 	let entryPrimaryUrl: string;
 	let isPhotoSource = false;

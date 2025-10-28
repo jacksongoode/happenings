@@ -60,6 +60,16 @@ const handleCommonErrors = (error: unknown, defaultMessage: string) => {
 	return jsonResponse(createErrorResponse(defaultMessage, error));
 };
 
+async function getRequestMetadata(request: Request) {
+	const body = (await request.json()) as UrlRequest;
+	const { timezone, language } = body;
+	const visitorTimezone =
+		timezone || request.headers.get("X-Client-Timezone") || undefined;
+	const visitorLanguage = language || undefined;
+	const requestOrigin = new URL(request.url).origin;
+	return { body, visitorTimezone, visitorLanguage, requestOrigin };
+}
+
 export const registerHappeningsRoutes = ({
 	router,
 	env,
@@ -140,7 +150,8 @@ export const registerHappeningsRoutes = ({
 		"/api/happenings/analyze-photo",
 		async (request, currentEnv) => {
 			try {
-				const body = (await request.json()) as UrlRequest;
+				const { body, visitorTimezone, visitorLanguage, requestOrigin } =
+					await getRequestMetadata(request);
 				const { key } = body;
 
 				if (!key) {
@@ -150,11 +161,13 @@ export const registerHappeningsRoutes = ({
 				}
 
 				const newEntry = await processSourceAndCreateEntry(
-					request,
 					eventParser,
 					linksService,
 					currentEnv,
-					{ type: "r2Photo", r2Key: key } satisfies SourceInput,
+					{ type: "r2Photo", r2Key: key },
+					requestOrigin,
+					visitorTimezone,
+					visitorLanguage,
 				);
 				return jsonResponse(createSuccessResponse(newEntry), {
 					status: 201,
@@ -173,33 +186,23 @@ export const registerHappeningsRoutes = ({
 		"POST",
 		"/api/happenings/analyze",
 		async (request) => {
-			let validatedUrl: string;
 			try {
-				validatedUrl = await validateAddRequest(request);
-			} catch (error) {
-				if (error instanceof ValidationError) {
-					return jsonResponse(
-						createErrorResponse(error.message, error, error.status),
-					);
-				}
-				return jsonResponse(
-					createErrorResponse("Failed to validate request", error),
-				);
-			}
+				const { body, visitorTimezone, visitorLanguage, requestOrigin } =
+					await getRequestMetadata(request);
+				const validatedUrl = validateAddRequest(body);
 
-			try {
-				let sourceInput: SourceInput;
-				if (isDirectImageUrl(validatedUrl)) {
-					sourceInput = { type: "directPhotoUrl", photoUrl: validatedUrl };
-				} else {
-					sourceInput = { type: "url", url: validatedUrl };
-				}
+				const sourceInput: SourceInput = isDirectImageUrl(validatedUrl)
+					? { type: "directPhotoUrl", photoUrl: validatedUrl }
+					: { type: "url", url: validatedUrl };
+
 				const newEntry = await processSourceAndCreateEntry(
-					request,
 					eventParser,
 					linksService,
 					env,
 					sourceInput,
+					requestOrigin,
+					visitorTimezone,
+					visitorLanguage,
 				);
 				return jsonResponse(createSuccessResponse(newEntry), {
 					status: 201,
