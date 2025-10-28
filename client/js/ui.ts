@@ -1,7 +1,7 @@
 import { onSet } from "nanostores";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { API } from "./api";
-import { handleDeleteById, showImagePreview } from "./app";
+import { handleDeleteById } from "./app";
 import { $localEntries, setLocalEntries } from "./state";
 import { getFavicon } from "./utils";
 
@@ -99,6 +99,28 @@ function isInPast(dateStr: string | undefined): boolean {
  */
 const UI = {
 	_statusTimeout: null as NodeJS.Timeout | null,
+	_events: new Map<string, ((data: any) => void)[]>(),
+
+	/**
+	 * Register an event listener.
+	 * @param {string} event - The event name.
+	 * @param {(data: any) => void} callback - The callback function.
+	 */
+	on(event: string, callback: (data: any) => void) {
+		if (!this._events.has(event)) {
+			this._events.set(event, []);
+		}
+		this._events.get(event)?.push(callback);
+	},
+
+	/**
+	 * Emit an event.
+	 * @param {string} event - The event name.
+	 * @param {any} data - The data to pass to listeners.
+	 */
+	emit(event: string, data: any) {
+		this._events.get(event)?.forEach((callback) => callback(data));
+	},
 
 	/**
 	 * Renders a single event card
@@ -404,7 +426,13 @@ const UI = {
 		};
 
 		if (pastEvents.length > 0) {
-			list.appendChild(this.createPastEventsSection(pastEvents, expandedUrls));
+			list.appendChild(
+				this.createPastEventsSection(
+					pastEvents,
+					expandedUrls,
+					wasPastEventsExpanded,
+				),
+			);
 		}
 
 		if (undatedEntries.length > 0) {
@@ -429,12 +457,21 @@ const UI = {
 			'li[data-role="past-events-container"]',
 		) as HTMLElement | null;
 		if (newPastEventsContainer && wasPastEventsExpanded) {
-			this._setExpansionState(newPastEventsContainer, true);
-			const toggleButton =
-				newPastEventsContainer.querySelector(".toggle-indicator");
-			if (toggleButton) {
-				toggleButton.classList.add("rotate-90");
-			}
+			requestAnimationFrame(() => {
+				const details = newPastEventsContainer.querySelector(
+					".expandedDetails",
+				) as HTMLElement | null;
+
+				if (details) {
+					// Prevent animation on restore
+					details.style.transition = "none";
+					this._setExpansionState(newPastEventsContainer, true);
+					// Re-enable transitions for user interactions after state is set
+					requestAnimationFrame(() => {
+						details.style.transition = "";
+					});
+				}
+			});
 		}
 
 		requestAnimationFrame(() => {
@@ -455,12 +492,13 @@ const UI = {
 	createPastEventsSection(
 		pastEvents: LinkEntry[],
 		expandedUrls: Set<string>,
+		isExpanded: boolean,
 	): HTMLElement {
 		const sectionLi = document.createElement("li");
 		sectionLi.className = "event-card";
 		sectionLi.tabIndex = 0;
 		sectionLi.setAttribute("role", "button");
-		sectionLi.setAttribute("aria-expanded", "false");
+		sectionLi.setAttribute("aria-expanded", String(isExpanded));
 		sectionLi.dataset.role = "past-events-container";
 
 		const headerDiv = document.createElement("div");
@@ -469,12 +507,16 @@ const UI = {
 		headerDiv.innerHTML = `
             <div class="flex items-center gap-4 min-w-0">
                 <div class="min-w-0">
-                    <h3 class="text-sm text-neutral-500 dark:text-neutral-400">Past Events (${pastEvents.length})</h3>
+                    <h3 class="text-sm text-neutral-500 dark:text-neutral-400">Past Events (${
+											pastEvents.length
+										})</h3>
                 </div>
             </div>
             <div class="flex items-center gap-2 ml-4">
                  <button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/[.05] dark:hover:bg-white/[.05]" aria-label="Clear all past events">Clear All</button>
-                 <span class="toggle-indicator text-lg text-neutral-500 dark:text-neutral-400 transition-transform duration-300">→</span>
+                 <span class="toggle-indicator text-lg text-neutral-500 dark:text-neutral-400 transition-transform duration-300 ${
+										isExpanded ? "rotate-90" : ""
+									}">→</span>
              </div>
         `;
 
@@ -603,7 +645,7 @@ const UI = {
 	 * @param {boolean} isError - Whether this is an error message
 	 * @returns {void}
 	 */
-	showStatusMessage(message: string, isError = false): void {
+	_showStatusMessage(message: string, isError = false): void {
 		const statusBar = document.getElementById("statusBar");
 		if (!statusBar) return;
 
@@ -627,8 +669,8 @@ const UI = {
 	 * @param {string} message - The error message to display
 	 * @returns {void}
 	 */
-	showError(message: string): void {
-		this.showStatusMessage(message, true);
+	_showError(message: string): void {
+		this._showStatusMessage(message, true);
 	},
 
 	/**
@@ -654,7 +696,7 @@ const UI = {
 			await initializeData();
 		} catch (error) {
 			console.error("Failed to refresh list:", error);
-			this.showError("Failed to refresh event list");
+			this._showError("Failed to refresh event list");
 		}
 	},
 
@@ -663,6 +705,25 @@ const UI = {
 	 * @returns {void}
 	 */
 	initEventDelegation(): void {
+		// Set up the listener for new entries
+		this.on("entryAdded", (id: string) => {
+			// We need to wait for the next frame to ensure the element has been
+			// painted to the DOM before we apply the animation class.
+			requestAnimationFrame(() => {
+				const newCard = document.querySelector(
+					`li.event-card[data-id="${id}"]`,
+				);
+
+				if (newCard) {
+					newCard.classList.add("animate-fade-in");
+				}
+			});
+		});
+
+		this.on("statusUpdate", (data: { message: string; isError?: boolean }) => {
+			this._showStatusMessage(data.message, data.isError);
+		});
+
 		const listElement = document.getElementById("linkList");
 		if (!listElement) return;
 
@@ -685,7 +746,7 @@ const UI = {
 					handleDeleteById(idToDelete);
 				} else {
 					console.error("Could not find ID on list item for URL:", url);
-					this.showError("Could not delete item: ID missing.");
+					this._showError("Could not delete item: ID missing.");
 				}
 				return;
 			}
@@ -694,7 +755,7 @@ const UI = {
 				e.preventDefault();
 				const imgUrl = listItem.dataset.imageUrl;
 				const title = target.textContent;
-				if (imgUrl) showImagePreview(imgUrl, title || undefined);
+				if (imgUrl) this._showImagePreview(imgUrl, title || undefined);
 				return;
 			}
 
@@ -703,7 +764,7 @@ const UI = {
 				const title = listItem.querySelector(
 					'[data-field="title"]',
 				)?.textContent;
-				if (imgUrl) showImagePreview(imgUrl, title || undefined);
+				if (imgUrl) this._showImagePreview(imgUrl, title || undefined);
 				return;
 			}
 
@@ -790,7 +851,7 @@ const UI = {
 						.find((entry) => entry.url === url);
 					if (!entryToUpdate?.id) {
 						console.error("Cannot update entry, ID not found for URL:", url);
-						this.showError("Failed to save: Event ID missing");
+						this._showError("Failed to save: Event ID missing");
 						return;
 					}
 					const entryId = entryToUpdate.id;
@@ -804,12 +865,12 @@ const UI = {
 					const self = this;
 					API.update(entryId, updates as Partial<EntryDetails>)
 						.then((_updatedEntry: LinkEntry) => {
-							self.showStatusMessage("Changes saved");
+							self.emit("statusUpdate", { message: "Changes saved" });
 							self.refreshList();
 						})
 						.catch((error) => {
 							console.error("Update error:", error);
-							self.showError("Failed to save changes");
+							self._showError("Failed to save changes");
 							self._restoreFields(listItem, true);
 						})
 						.finally(() => {
@@ -981,6 +1042,129 @@ const UI = {
 		const link = document.querySelector("link[rel='icon']") as HTMLLinkElement;
 		if (link) {
 			link.href = `data:image/svg+xml;base64,${btoa(createCalendarSvg(day))}`;
+		}
+	},
+
+	/**
+	 * Handles the animated removal of an entry and updates the state.
+	 * @param {string} id - The ID of the event to delete.
+	 */
+	deleteEntry(id: string): void {
+		const entryToDelete = $localEntries.get().find((entry) => entry.id === id);
+		if (!entryToDelete) {
+			console.warn(`Attempted to delete non-existent entry with id: ${id}`);
+			return;
+		}
+
+		const element = document.querySelector(
+			`li.event-card[data-id="${id}"]`,
+		) as HTMLElement | null;
+
+		if (element) {
+			element.classList.add("animate-fade-out");
+			setTimeout(() => {
+				setLocalEntries($localEntries.get().filter((e) => e.id !== id));
+			}, 150); // Corresponds to animation duration
+		} else {
+			// If element not in DOM, just update state
+			setLocalEntries($localEntries.get().filter((e) => e.id !== id));
+		}
+
+		// Trigger the API call in the background
+		API.delete([id]).catch((error) => {
+			console.error("Failed to delete event from server:", error);
+			UI.showError("Failed to delete event. Restoring list.");
+			// Simple rollback on failure
+			UI.refreshList();
+		});
+	},
+
+	/**
+	 * Displays a preview of an image in a dialog.
+	 * @param {string} imageUrl - The URL of the image to display.
+	 * @param {string} [title] - The optional title for the image.
+	 */
+	_showImagePreview(imageUrl: string, title?: string): void {
+		const dialog = document.querySelector(
+			".image-dialog",
+		) as HTMLDialogElement | null;
+		const img = dialog?.querySelector("img") as HTMLImageElement | null;
+		if (!dialog || !img) return;
+
+		dialog.classList.add("loading");
+		dialog.showModal();
+
+		img.style.opacity = "0";
+
+		img.onload = () => {
+			dialog.classList.remove("loading");
+			img.style.opacity = "1";
+		};
+
+		img.onerror = () => {
+			dialog.classList.remove("loading");
+			img.alt = "Failed to load image";
+			img.style.opacity = "1";
+		};
+
+		img.alt = title || "Event preview";
+
+		const determineImageSource = (url: string | null | undefined): string => {
+			if (!url) {
+				img.alt = "Image not available";
+				return "";
+			}
+			if (url.startsWith("/images/") || url.startsWith("blob:")) {
+				return url;
+			}
+			if (url.startsWith("http")) {
+				try {
+					const hostname = new URL(url).hostname;
+					const requiresProxy = [
+						"instagram.com",
+						".cdninstagram.com",
+					].some((domain) =>
+						domain.startsWith(".")
+							? hostname.endsWith(domain)
+							: hostname === domain,
+					);
+					if (requiresProxy) {
+						return `/api/proxy?url=${encodeURIComponent(url)}`;
+					}
+				} catch (e) {
+					console.warn(
+						`Failed to parse URL, falling back to direct load: ${url}`,
+						e,
+					);
+				}
+				return url;
+			}
+			console.warn(
+				`Using direct source for potentially relative/unknown URL format: ${url}`,
+			);
+			return url;
+		};
+
+		img.src = determineImageSource(imageUrl);
+	},
+
+	/**
+	 * Closes the image preview dialog.
+	 */
+	_closeImageDialog(): void {
+		const dialog = document.querySelector(
+			".image-dialog",
+		) as HTMLDialogElement | null;
+		const img = dialog?.querySelector("img") as HTMLImageElement | null;
+		if (!dialog) return;
+
+		dialog.close();
+
+		if (img) {
+			setTimeout(() => {
+				img.src = "";
+				img.style.opacity = "0";
+			}, 50);
 		}
 	},
 };

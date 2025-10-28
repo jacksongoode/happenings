@@ -29,7 +29,10 @@ export const initializeData = async () => {
 		mergeInitialEntries(entries);
 	} catch (error) {
 		console.error("Failed to initialize data:", error);
-		UI.showError("Failed to load initial events");
+		UI.emit("statusUpdate", {
+			message: "Failed to load initial events",
+			isError: true,
+		});
 		const linkListElement = document.getElementById("linkList");
 		if (linkListElement) {
 			linkListElement.classList.remove("list-visible");
@@ -60,10 +63,13 @@ async function performOptimisticListUpdate<T>(
 		processSuccessFn(response, optimisticData);
 
 		if (response !== undefined) {
-			UI.showStatusMessage(successMessage);
+			UI.emit("statusUpdate", { message: successMessage });
 		}
 	} catch (error: any) {
-		UI.showError(`${errorMessagePrefix}: ${error?.message || "Unknown error"}`);
+		UI.emit("statusUpdate", {
+			message: `${errorMessagePrefix}: ${error?.message || "Unknown error"}`,
+			isError: true,
+		});
 		console.warn("Optimistic update failed, reverting with full refresh.");
 
 		if (
@@ -105,17 +111,29 @@ function handleInputValidation() {
 async function handleSubmit(e: Event) {
 	e.preventDefault();
 	const input = document.getElementById("linkInput") as HTMLInputElement | null;
-	if (!input) return UI.showError("Input field not found");
+	if (!input)
+		return UI.emit("statusUpdate", {
+			message: "Input field not found",
+			isError: true,
+		});
 	const url = input.value.trim();
-	if (!isValidUrl(url)) return UI.showError("Please enter a valid URL");
+	if (!isValidUrl(url))
+		return UI.emit("statusUpdate", {
+			message: "Please enter a valid URL",
+			isError: true,
+		});
 	const normalizedUrl = normalizeEventUrl(url);
-	if (!normalizedUrl) return UI.showError("Could not process this URL");
+	if (!normalizedUrl)
+		return UI.emit("statusUpdate", {
+			message: "Could not process this URL",
+			isError: true,
+		});
 
 	const exists = $localEntries
 		.get()
 		.some((entry) => compareUrls(entry.url, normalizedUrl));
 	if (exists) {
-		UI.showStatusMessage("Link already exists in your list.");
+		UI.emit("statusUpdate", { message: "Link already exists in your list." });
 		input.focus();
 		return;
 	}
@@ -129,12 +147,14 @@ async function handleSubmit(e: Event) {
 		url: normalizedUrl,
 		details: null,
 	};
+
 	const ANALYSIS_TIMEOUT_MS = 15000;
 
 	await performOptimisticListUpdate(
 		() => {
 			setLocalEntries([loadingEntry, ...$localEntries.get()]);
-			UI.showStatusMessage("Analyzing event...");
+			UI.emit("entryAdded", tempId); // Announce the new entry
+			UI.emit("statusUpdate", { message: "Analyzing event..." });
 			return loadingEntry;
 		},
 		async () => {
@@ -166,7 +186,11 @@ async function handleSubmit(e: Event) {
  * @param file The image file to upload.
  */
 async function handlePhotoUpload(file: File) {
-	if (!file) return UI.showError("No photo selected");
+	if (!file)
+		return UI.emit("statusUpdate", {
+			message: "No photo selected",
+			isError: true,
+		});
 
 	UI.clearInput();
 	handleInputValidation();
@@ -184,7 +208,7 @@ async function handlePhotoUpload(file: File) {
 	await performOptimisticListUpdate(
 		() => {
 			setLocalEntries([loadingEntry, ...$localEntries.get()]);
-			UI.showStatusMessage("Compressing photo...");
+			UI.emit("statusUpdate", { message: "Compressing photo..." });
 			return loadingEntry;
 		},
 		async () => {
@@ -201,10 +225,10 @@ async function handlePhotoUpload(file: File) {
 						`Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${MAX_FILE_SIZE_MB}MB allowed.`,
 					);
 				}
-				UI.showStatusMessage("Uploading photo...");
+				UI.emit("statusUpdate", { message: "Uploading photo..." });
 				const uploadResult = await API.uploadPhoto(file, file.name);
 				const r2Key = uploadResult.key;
-				UI.showStatusMessage("Analyzing photo...");
+				UI.emit("statusUpdate", { message: "Analyzing photo..." });
 				return await Promise.race([
 					API.analyzePhotoByKey(r2Key, file.name),
 					timeoutPromise,
@@ -241,41 +265,7 @@ async function handlePhotoUpload(file: File) {
  * @param {string} id - The ID of the event to delete.
  */
 export async function handleDeleteById(id: string) {
-	const currentEntries = $localEntries.get();
-	const entryToDelete = currentEntries.find((entry) => entry.id === id);
-
-	if (!entryToDelete) {
-		console.error("Attempted to delete non-existent entry:", id);
-		UI.showError("Cannot delete event: Not found");
-		return;
-	}
-
-	const el = document.querySelector(
-		`li.event-card[data-id="${id}"]`,
-	) as HTMLElement | null;
-	if (el) {
-		el.classList.add("removing");
-		setTimeout(() => {
-			setLocalEntries($localEntries.get().filter((e) => e.id !== id));
-		}, 120);
-	} else {
-		setLocalEntries(currentEntries.filter((e) => e.id !== id));
-	}
-	UI.showStatusMessage("Deleting event...");
-
-	await performOptimisticListUpdate(
-		() => {
-			// No immediate state mutation; just return metadata for potential future use
-			return {
-				deletedEntryData: { ...entryToDelete },
-				originalIndex: currentEntries.findIndex((e) => e.id === id),
-			};
-		},
-		() => API.delete([id]), // Always pass an array
-		() => {},
-		"Event deleted",
-		"Failed to delete event",
-	);
+	UI.deleteEntry(id);
 }
 
 /**
@@ -293,7 +283,7 @@ async function handleClearAll() {
 		() => {
 			const originalEntries = [...$localEntries.get()];
 			setLocalEntries([]);
-			UI.showStatusMessage("Clearing all events...");
+			UI.emit("statusUpdate", { message: "Clearing all events..." });
 			return originalEntries;
 		},
 		() => API.clearAll(),
@@ -301,84 +291,6 @@ async function handleClearAll() {
 		"All events cleared",
 		"Failed to clear all events",
 	);
-}
-
-export function showImagePreview(imageUrl: string, title?: string) {
-	const dialog = document.querySelector(
-		".image-dialog",
-	) as HTMLDialogElement | null;
-	const img = dialog?.querySelector("img") as HTMLImageElement | null;
-	if (!dialog || !img) return;
-
-	dialog.classList.add("loading");
-	dialog.showModal();
-
-	img.style.opacity = "0";
-
-	img.onload = () => {
-		dialog.classList.remove("loading");
-		img.style.opacity = "1";
-	};
-
-	img.onerror = () => {
-		dialog.classList.remove("loading");
-		img.alt = "Failed to load image";
-		img.style.opacity = "1";
-	};
-
-	img.alt = title || "Event preview";
-
-	const determineImageSource = (url: string | null | undefined): string => {
-		if (!url) {
-			img.alt = "Image not available";
-			return "";
-		}
-		if (url.startsWith("/images/") || url.startsWith("blob:")) {
-			return url;
-		}
-		if (url.startsWith("http")) {
-			try {
-				const hostname = new URL(url).hostname;
-				const requiresProxy = PROXY_REQUIRED_DOMAINS.some((domain) =>
-					domain.startsWith(".")
-						? hostname.endsWith(domain)
-						: hostname === domain,
-				);
-				if (requiresProxy) {
-					return `/api/proxy?url=${encodeURIComponent(url)}`;
-				}
-			} catch (e) {
-				console.warn(
-					`Failed to parse URL, falling back to direct load: ${url}`,
-					e,
-				);
-			}
-			return url;
-		}
-		console.warn(
-			`Using direct source for potentially relative/unknown URL format: ${url}`,
-		);
-		return url;
-	};
-
-	img.src = determineImageSource(imageUrl);
-}
-
-export function closeImageDialog() {
-	const dialog = document.querySelector(
-		".image-dialog",
-	) as HTMLDialogElement | null;
-	const img = dialog?.querySelector("img") as HTMLImageElement | null;
-	if (!dialog) return;
-
-	dialog.close();
-
-	if (img) {
-		setTimeout(() => {
-			img.src = "";
-			img.style.opacity = "0";
-		}, 50);
-	}
 }
 
 /**
@@ -793,12 +705,12 @@ function setupImageDialog() {
 
 	imageDialog.addEventListener("click", (e: MouseEvent) => {
 		const target = e.target as Element | null;
-		if (!target?.closest("img")) closeImageDialog();
+		if (!target?.closest("img")) UI._closeImageDialog();
 	});
 
 	imageDialog.addEventListener("cancel", (e: Event) => {
 		e.preventDefault();
-		closeImageDialog();
+		UI._closeImageDialog();
 	});
 }
 
