@@ -133,7 +133,7 @@ async function handleSubmit(e: Event) {
 		.get()
 		.some((entry) => compareUrls(entry.url, normalizedUrl));
 	if (exists) {
-		UI.emit("statusUpdate", { message: "Link already exists in your list." });
+		UI.emit("statusUpdate", { message: "Link already exists in your list" });
 		input.focus();
 		return;
 	}
@@ -556,7 +556,9 @@ function setupAuthDialog() {
 					authForm.dataset.mode === "register" ||
 					authForm.dataset.mode === "login"
 				) {
-					UI.showStatusMessage(`Welcome, ${response.username}!`);
+					UI.emit("statusUpdate", {
+						message: `Welcome, ${response.username}!`,
+					});
 				}
 
 				await initializeAppAuth();
@@ -679,18 +681,21 @@ function hideAuthError() {
  * Handles the user logout process.
  */
 function handleLogout() {
-	UI.showStatusMessage("Logging out...");
+	UI.emit("statusUpdate", { message: "Logging out..." });
 
 	clearClientSessionState();
 	API.clearUserCache();
 
 	API.logout()
 		.then(() => {
-			UI.showStatusMessage("Logged out successfully");
+			UI.emit("statusUpdate", { message: "Logged out successfully" });
 		})
 		.catch((error) => {
 			console.error("Logout API call failed:", error);
-			UI.showError("Logout failed on server, but you are logged out locally.");
+			UI.emit("statusUpdate", {
+				message: "Logout failed on server, but you are logged out locally.",
+				isError: true,
+			});
 		});
 }
 
@@ -805,14 +810,17 @@ function showUserDialog() {
  */
 async function handleDeleteAccount() {
 	try {
-		UI.showStatusMessage("Deleting account...");
+		UI.emit("statusUpdate", { message: "Deleting account..." });
 		await API.deleteAccount();
-		UI.showStatusMessage("Account deleted successfully");
+		UI.emit("statusUpdate", { message: "Account deleted successfully" });
 		clearClientSessionState();
 		API.clearUserCache();
 	} catch (error: any) {
 		console.error("Account deletion failed:", error);
-		UI.showError(error?.message || "Failed to delete account");
+		UI.emit("statusUpdate", {
+			message: error?.message || "Failed to delete account",
+			isError: true,
+		});
 	}
 }
 
@@ -838,7 +846,10 @@ async function showCalendarDialog() {
 
 	if (!dialog || !urlInput || !copyBtn || !regenBtn || !closeBtn) {
 		console.error("Calendar dialog elements not found");
-		UI.showError("Could not open calendar dialog.");
+		UI.emit("statusUpdate", {
+			message: "Could not open calendar dialog.",
+			isError: true,
+		});
 		return;
 	}
 
@@ -864,7 +875,10 @@ async function showCalendarDialog() {
 		updateUrlDisplay(calendarUrl);
 	} catch (error: any) {
 		console.error("Failed to get calendar URL:", error);
-		UI.showError(error?.message || "Failed to load calendar URL");
+		UI.emit("statusUpdate", {
+			message: error?.message || "Failed to load calendar URL",
+			isError: true,
+		});
 		urlInput.placeholder = "Error loading URL";
 		regenBtn.disabled = false;
 	}
@@ -881,10 +895,16 @@ async function showCalendarDialog() {
 				})
 				.catch((err) => {
 					console.error("Failed to copy URL:", err);
-					UI.showError("Failed to copy URL");
+					UI.emit("statusUpdate", {
+						message: "Failed to copy URL",
+						isError: true,
+					});
 				});
 		} else {
-			UI.showError("Clipboard not available or no URL to copy.");
+			UI.emit("statusUpdate", {
+				message: "Clipboard not available or no URL to copy.",
+				isError: true,
+			});
 		}
 	};
 
@@ -900,10 +920,13 @@ async function showCalendarDialog() {
 		try {
 			const newUrl = await API.regenerateCalendarToken();
 			updateUrlDisplay(newUrl);
-			UI.showStatusMessage("Calendar URL regenerated");
+			UI.emit("statusUpdate", { message: "Calendar URL regenerated" });
 		} catch (error: any) {
 			console.error("Failed to regenerate token:", error);
-			UI.showError(error?.message || "Failed to regenerate URL");
+			UI.emit("statusUpdate", {
+				message: error?.message || "Failed to regenerate URL",
+				isError: true,
+			});
 			urlInput.placeholder = "Error regenerating URL";
 			regenBtn.disabled = false;
 		}
@@ -930,7 +953,10 @@ document.addEventListener("DOMContentLoaded", () => {
 	initializeAppAuth().catch((error) => {
 		console.error("Critical error during app initialization:", error);
 		clearClientSessionState();
-		UI.showError("App failed to initialize properly.");
+		UI.emit("statusUpdate", {
+			message: "App failed to initialize properly.",
+			isError: true,
+		});
 	});
 
 	$currentUser.subscribe((user) => {
