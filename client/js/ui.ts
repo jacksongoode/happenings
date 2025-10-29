@@ -5,7 +5,8 @@ import { handleDeleteById } from "./app";
 import { $localEntries, setLocalEntries } from "./state";
 import { getFavicon } from "./utils";
 
-const createCalendarSvg = (day: number): string => `
+const createCalendarSvg = (day: number): string =>
+	`
 	<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 		<rect width="20" height="20" x="2" y="3" rx="2" fill="white"/>
 		<path d="M7 1v4"/>
@@ -349,15 +350,13 @@ const UI = {
 				}
 			});
 
-		const pastEventsContainer = document.querySelector(
-			'li[data-role="past-events-container"]',
-		);
 		const wasPastEventsExpanded =
-			pastEventsContainer?.getAttribute("aria-expanded") === "true";
+			list
+				.querySelector('li[data-role="past-events-container"]')
+				?.getAttribute("aria-expanded") === "true";
 
 		const datedEntries: LinkEntry[] = [];
 		const undatedEntries: LinkEntry[] = [];
-
 		entries.forEach((entry) => {
 			if (entry.details?.date && entry.details.date !== "Date TBD") {
 				datedEntries.push(entry);
@@ -379,8 +378,6 @@ const UI = {
 			return dateA.getTime() - dateB.getTime();
 		});
 
-		list.innerHTML = "";
-
 		const pastEvents: LinkEntry[] = [];
 		const futureEvents: LinkEntry[] = [];
 		datedEntries.forEach((entry) => {
@@ -398,75 +395,92 @@ const UI = {
 			let currentGroup: DateGroup | null = null;
 
 			entriesToGroup.forEach((entry) => {
-				if (!entry.details?.date || entry.details.date === "Date TBD") {
-					return;
-				}
-
+				if (!entry.details?.date || entry.details.date === "Date TBD") return;
 				const eventDate = createLocalDate(entry.details.date);
-				if (Number.isNaN(eventDate.getTime())) {
-					return;
-				}
-
+				if (Number.isNaN(eventDate.getTime())) return;
 				const dateStr = eventDate.toDateString();
-
 				if (dateStr !== currentDate) {
-					currentGroup = {
-						date: eventDate,
-						entries: [],
-						dateStr,
-					};
+					currentGroup = { date: eventDate, entries: [], dateStr };
 					groups.push(currentGroup);
 					currentDate = dateStr;
 				}
-				if (currentGroup) {
-					currentGroup.entries.push(entry);
-				}
+				currentGroup?.entries.push(entry);
 			});
 			return groups;
 		};
+		const futureGroups = groupEntries(futureEvents);
 
+		const newSectionsData = [];
 		if (pastEvents.length > 0) {
-			list.appendChild(
-				this.createPastEventsSection(
-					pastEvents,
+			newSectionsData.push({
+				id: "past-events",
+				data: pastEvents,
+				type: "past",
+			});
+		}
+		if (undatedEntries.length > 0) {
+			newSectionsData.push({
+				id: "undated",
+				data: undatedEntries,
+				type: "undated",
+			});
+		}
+		futureGroups.forEach((group) => {
+			const id = `date-${group.date.toISOString().split("T")[0]}`;
+			newSectionsData.push({
+				id,
+				data: group.entries,
+				date: group.date,
+				type: "future",
+			});
+		});
+
+		const existingSectionsMap = new Map<string, HTMLElement>();
+		list.querySelectorAll("[data-section-id]").forEach((el) => {
+			const htmlEl = el as HTMLElement;
+			if (htmlEl.dataset.sectionId) {
+				existingSectionsMap.set(htmlEl.dataset.sectionId, htmlEl);
+			}
+		});
+
+		const newSectionElements = newSectionsData.map((sectionData) => {
+			let sectionEl = existingSectionsMap.get(sectionData.id);
+			if (sectionEl) {
+				this._updateSectionChildren(sectionEl, sectionData, expandedUrls);
+				existingSectionsMap.delete(sectionData.id);
+			} else {
+				sectionEl = this._createSectionEl(
+					sectionData,
 					expandedUrls,
 					wasPastEventsExpanded,
-				),
-			);
-		}
+				);
+			}
+			return sectionEl;
+		});
 
-		if (undatedEntries.length > 0) {
-			list.appendChild(
-				this._createSection(
-					"Fetching details",
-					undatedEntries,
-					null,
-					expandedUrls,
-				),
-			);
-		}
+		existingSectionsMap.forEach((el) => el.remove());
 
-		const futureGroups = groupEntries(futureEvents);
-		futureGroups.forEach((group) => {
-			list.appendChild(
-				this._createSection("", group.entries, group.date, expandedUrls),
-			);
+		newSectionElements.forEach((el, index) => {
+			if (list.children[index] !== el) {
+				list.insertBefore(el, list.children[index] || null);
+			}
 		});
 
 		const newPastEventsContainer = list.querySelector(
 			'li[data-role="past-events-container"]',
 		) as HTMLElement | null;
-		if (newPastEventsContainer && wasPastEventsExpanded) {
+		if (
+			newPastEventsContainer &&
+			wasPastEventsExpanded &&
+			newPastEventsContainer.getAttribute("aria-expanded") === "false"
+		) {
 			requestAnimationFrame(() => {
 				const details = newPastEventsContainer.querySelector(
 					".expandedDetails",
 				) as HTMLElement | null;
-
 				if (details) {
-					// Prevent animation on restore
 					details.style.transition = "none";
 					this._setExpansionState(newPastEventsContainer, true);
-					// Re-enable transitions for user interactions after state is set
 					requestAnimationFrame(() => {
 						details.style.transition = "";
 					});
@@ -475,12 +489,88 @@ const UI = {
 		}
 
 		requestAnimationFrame(() => {
-			if (entries.length > 0) {
-				list.classList.add("list-visible");
-			} else {
-				list.classList.remove("list-visible");
+			list.classList.toggle("list-visible", entries.length > 0);
+		});
+	},
+
+	_createSectionEl(
+		sectionData: any,
+		expandedUrls: Set<string>,
+		wasPastEventsExpanded: boolean,
+	): HTMLElement {
+		if (sectionData.type === "past") {
+			return this.createPastEventsSection(
+				sectionData.data,
+				expandedUrls,
+				wasPastEventsExpanded,
+			);
+		}
+		if (sectionData.type === "undated") {
+			return this._createSection(
+				"Fetching details",
+				sectionData.data,
+				null,
+				expandedUrls,
+			);
+		}
+		// future
+		return this._createSection(
+			"",
+			sectionData.data,
+			sectionData.date,
+			expandedUrls,
+		);
+	},
+
+	_updateSectionChildren(
+		sectionEl: HTMLElement,
+		sectionData: any,
+		expandedUrls: Set<string>,
+	) {
+		const container =
+			sectionEl.querySelector(".events-container") ||
+			sectionEl.querySelector(".past-events-list");
+		if (!container) return;
+
+		const newEntries = sectionData.data as LinkEntry[];
+		const existingCardsMap = new Map<string, HTMLElement>();
+		container.querySelectorAll("li.event-card[data-id]").forEach((card) => {
+			const htmlCard = card as HTMLElement;
+			if (htmlCard.dataset.id) {
+				existingCardsMap.set(htmlCard.dataset.id, htmlCard);
 			}
 		});
+
+		const newCardElements = newEntries.map((entry) => {
+			let cardEl = existingCardsMap.get(entry.id);
+			if (cardEl) {
+				// A more advanced version would check if the content has changed and replace if needed.
+				// For now, we assume if the ID is the same, the content is the same.
+				existingCardsMap.delete(entry.id);
+			} else {
+				cardEl = this.renderEventCard(entry, sectionData.type === "past");
+				const entryUrl = entry.url;
+				if (entryUrl && expandedUrls.has(entryUrl)) {
+					this._setExpansionState(cardEl, true);
+				}
+			}
+			return cardEl;
+		});
+
+		existingCardsMap.forEach((card) => card.remove());
+
+		newCardElements.forEach((cardEl, index) => {
+			if (container.children[index] !== cardEl) {
+				container.insertBefore(cardEl, container.children[index] || null);
+			}
+		});
+
+		if (sectionData.type === "past") {
+			const countEl = sectionEl.querySelector("h3");
+			if (countEl) {
+				countEl.textContent = `Past Events (${newEntries.length})`;
+			}
+		}
 	},
 
 	/**
@@ -500,6 +590,7 @@ const UI = {
 		sectionLi.setAttribute("role", "button");
 		sectionLi.setAttribute("aria-expanded", String(isExpanded));
 		sectionLi.dataset.role = "past-events-container";
+		sectionLi.dataset.sectionId = "past-events";
 
 		const headerDiv = document.createElement("div");
 		headerDiv.className =
@@ -995,6 +1086,13 @@ const UI = {
 		const section = document.createElement("li");
 		section.className = "day-section";
 
+		const sectionId = dateObj
+			? `date-${dateObj.toISOString().split("T")[0]}`
+			: title === "Fetching details"
+				? "undated"
+				: "unknown";
+		section.dataset.sectionId = sectionId;
+
 		const dateLabel = dateObj
 			? dateObj.toLocaleDateString(undefined, {
 					weekday: "long",
@@ -1120,13 +1218,11 @@ const UI = {
 			if (url.startsWith("http")) {
 				try {
 					const hostname = new URL(url).hostname;
-					const requiresProxy = [
-						"instagram.com",
-						".cdninstagram.com",
-					].some((domain) =>
-						domain.startsWith(".")
-							? hostname.endsWith(domain)
-							: hostname === domain,
+					const requiresProxy = ["instagram.com", ".cdninstagram.com"].some(
+						(domain) =>
+							domain.startsWith(".")
+								? hostname.endsWith(domain)
+								: hostname === domain,
 					);
 					if (requiresProxy) {
 						return `/api/proxy?url=${encodeURIComponent(url)}`;
