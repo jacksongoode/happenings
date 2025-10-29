@@ -707,9 +707,9 @@ const UI = {
 
 				try {
 					await API.delete(uniquePastIds);
-					this.showStatusMessage(
-						`Deleted ${uniquePastIds.length} past event(s)`,
-					);
+					this.emit("statusUpdate", {
+						message: `Deleted ${uniquePastIds.length} past event(s)`,
+					});
 
 					const deletedIdSet = new Set(uniquePastIds);
 					const remainingEntries = $localEntries
@@ -720,7 +720,10 @@ const UI = {
 					console.error("Error deleting past events:", error);
 					const errorMessage =
 						error instanceof Error ? error.message : String(error);
-					this.showError(`Error deleting past event(s): ${errorMessage}`);
+					this.emit("statusUpdate", {
+						message: `Error deleting past event(s): ${errorMessage}`,
+						isError: true,
+					});
 					this.refreshList();
 				} finally {
 					clearPastBtn.disabled = false;
@@ -728,40 +731,6 @@ const UI = {
 				}
 			});
 		}
-	},
-
-	/**
-	 * Displays a status message in the UI
-	 * @param {string} message - The message to display
-	 * @param {boolean} isError - Whether this is an error message
-	 * @returns {void}
-	 */
-	_showStatusMessage(message: string, isError = false): void {
-		const statusBar = document.getElementById("statusBar");
-		if (!statusBar) return;
-
-		clearTimeout(this._statusTimeout);
-
-		statusBar.textContent = message;
-		statusBar.classList.toggle("error", isError);
-		statusBar.classList.add("visible");
-
-		if (this._statusTimeout) {
-			clearTimeout(this._statusTimeout);
-		}
-
-		this._statusTimeout = setTimeout(() => {
-			statusBar.classList.remove("visible");
-		}, 3000);
-	},
-
-	/**
-	 * Displays an error message in the UI
-	 * @param {string} message - The error message to display
-	 * @returns {void}
-	 */
-	_showError(message: string): void {
-		this._showStatusMessage(message, true);
 	},
 
 	/**
@@ -787,7 +756,10 @@ const UI = {
 			await initializeData();
 		} catch (error) {
 			console.error("Failed to refresh list:", error);
-			this._showError("Failed to refresh event list");
+			this.emit("statusUpdate", {
+				message: "Failed to refresh event list",
+				isError: true,
+			});
 		}
 	},
 
@@ -812,7 +784,22 @@ const UI = {
 		});
 
 		this.on("statusUpdate", (data: { message: string; isError?: boolean }) => {
-			this._showStatusMessage(data.message, data.isError);
+			const statusBar = document.getElementById("statusBar");
+			if (!statusBar) return;
+
+			clearTimeout(this._statusTimeout);
+
+			statusBar.textContent = data.message;
+			statusBar.classList.toggle("error", data.isError || false);
+			statusBar.classList.add("visible");
+
+			if (this._statusTimeout) {
+				clearTimeout(this._statusTimeout);
+			}
+
+			this._statusTimeout = setTimeout(() => {
+				statusBar.classList.remove("visible");
+			}, 3000);
 		});
 
 		const listElement = document.getElementById("linkList");
@@ -837,7 +824,10 @@ const UI = {
 					handleDeleteById(idToDelete);
 				} else {
 					console.error("Could not find ID on list item for URL:", url);
-					this._showError("Could not delete item: ID missing.");
+					this.emit("statusUpdate", {
+						message: "Could not delete item: ID missing.",
+						isError: true,
+					});
 				}
 				return;
 			}
@@ -942,7 +932,10 @@ const UI = {
 						.find((entry) => entry.url === url);
 					if (!entryToUpdate?.id) {
 						console.error("Cannot update entry, ID not found for URL:", url);
-						this._showError("Failed to save: Event ID missing");
+						this.emit("statusUpdate", {
+							message: "Failed to save: Event ID missing",
+							isError: true,
+						});
 						return;
 					}
 					const entryId = entryToUpdate.id;
@@ -961,7 +954,10 @@ const UI = {
 						})
 						.catch((error) => {
 							console.error("Update error:", error);
-							self._showError("Failed to save changes");
+							self.emit("statusUpdate", {
+								message: "Failed to save changes",
+								isError: true,
+							});
 							self._restoreFields(listItem, true);
 						})
 						.finally(() => {
@@ -1169,12 +1165,19 @@ const UI = {
 		}
 
 		// Trigger the API call in the background
-		API.delete([id]).catch((error) => {
-			console.error("Failed to delete event from server:", error);
-			UI.showError("Failed to delete event. Restoring list.");
-			// Simple rollback on failure
-			UI.refreshList();
-		});
+		API.delete([id])
+			.then(() => {
+				this.emit("statusUpdate", { message: "Event deleted" });
+			})
+			.catch((error) => {
+				console.error("Failed to delete event from server:", error);
+				this.emit("statusUpdate", {
+					message: "Failed to delete event. Restoring list.",
+					isError: true,
+				});
+				// Simple rollback on failure
+				this.refreshList();
+			});
 	},
 
 	/**
