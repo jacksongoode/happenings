@@ -363,19 +363,19 @@ export class InstagramParser {
 	 */
 	private extractImageUrl(data: any): string | undefined {
 		if (!data) return undefined;
+
 		if (typeof data === "object" && data !== null) {
-			const paths = [
-				data.image,
-				data.og_data?.image,
-				data.display_url,
-				data.media?.[0]?.url,
-				data.image_versions2?.candidates?.[0]?.url,
-				data.graphql?.shortcode_media?.display_url,
-			];
-			for (const url of paths) if (typeof url === "string" && url) return url;
+			return this._getFirstValidString([
+				() => data.image,
+				() => data.og_data?.image,
+				() => data.display_url,
+				() => data.media?.[0]?.url,
+				() => data.image_versions2?.candidates?.[0]?.url,
+				() => data.graphql?.shortcode_media?.display_url,
+			]);
 		}
+
 		if (typeof data === "string") {
-			// Use group 0 for the full match, and do not decode URLs by default.
 			return this._extractStringWithRegex(
 				data,
 				/https:\/\/scontent[^"'\s]+/,
@@ -407,44 +407,60 @@ export class InstagramParser {
 	 * @returns The parsed LinkEntry details.
 	 */
 	private parseJson(data: Record<string, any>): LinkEntry["details"] {
-		const caption =
-			data.post_caption ||
-			data.direct_accessibility_caption ||
-			this.findInObject(data, "caption") ||
-			data.edge_media_to_caption?.edges?.[0]?.node?.text ||
-			"";
-		const accessibilityCaption =
-			data.direct_accessibility_caption ||
-			this.findInObject(data, "accessibility_caption") ||
-			"";
-		const imageUrl = this.extractImageUrl(data); // Simplified: extractImageUrl handles all cases
-		const username =
-			data.og_data?.site_name ||
-			this.findInObject(data, "username") ||
-			data.owner?.username ||
-			data.user?.username ||
-			"";
+		const caption = this._getFirstValidString([
+			() => {
+				const ogTitle = data.og_data?.title || "";
+				if (ogTitle.includes(" on Instagram: ")) {
+					const content = ogTitle.split(" on Instagram: ")[1] || "";
+					return content.replace(/^"|"$/g, "").trim();
+				}
+				return null;
+			},
+			() => data.post_caption,
+			() => data.direct_accessibility_caption,
+			() => this.findInObject(data, "caption"),
+			() => data.edge_media_to_caption?.edges?.[0]?.node?.text,
+		]);
 
-		// Normalize whitespace-only values to empty strings
-		const cleanCaption =
-			typeof caption === "string" && caption.trim().length > 0
-				? caption.trim()
-				: "";
-		const cleanAccessibility =
-			typeof accessibilityCaption === "string" &&
-			accessibilityCaption.trim().length > 0
-				? accessibilityCaption.trim()
-				: "";
+		const accessibilityCaption = this._getFirstValidString([
+			() => data.direct_accessibility_caption,
+			() => this.findInObject(data, "accessibility_caption"),
+		]);
+
+		const imageUrl = this.extractImageUrl(data);
+
+		const username = this._getFirstValidString([
+			() => data.og_data?.site_name,
+			() => this.findInObject(data, "username"),
+			() => data.owner?.username,
+			() => data.user?.username,
+		]);
 
 		return {
 			title: "Instagram Post",
-			description: cleanCaption || cleanAccessibility || "",
-			accessibility_caption: cleanAccessibility,
+			description: caption || accessibilityCaption || "",
+			accessibility_caption: accessibilityCaption,
 			image: imageUrl,
-			hashtags: this.extractHashtags(cleanCaption),
-			mentions: this.extractMentions(cleanCaption),
+			hashtags: this.extractHashtags(caption),
+			mentions: this.extractMentions(caption),
 			user: username ? { username } : undefined,
 		};
+	}
+
+	/**
+	 * Iterates through an array of getter functions and returns the first valid,
+	 * non-empty string found.
+	 */
+	private _getFirstValidString(
+		getters: (() => string | null | undefined)[],
+	): string {
+		for (const getter of getters) {
+			const value = getter();
+			if (typeof value === "string" && value.trim()) {
+				return value.trim();
+			}
+		}
+		return "";
 	}
 
 	/**
@@ -455,36 +471,37 @@ export class InstagramParser {
 	 * @returns The parsed LinkEntry details.
 	 */
 	private parseHtml(html: string): LinkEntry["details"] {
-		// Simple regex fallbacks for HTML parsing
-		const postCaption = this._extractStringWithRegex(
-			html,
-			/"edge_media_to_caption":\s*{\s*"edges":\s*\[\s*{\s*"node":\s*{\s*"text":\s*"((?:\\\\"|[^"])*)"/i,
-		);
+		const caption = this._getFirstValidString([
+			() =>
+				this._extractStringWithRegex(
+					html,
+					/"edge_media_to_caption":\s*{\s*"edges":\s*\[\s*{\s*"node":\s*{\s*"text":\s*"((?:\\\\"|[^"])*)"/i,
+				),
+		]);
 
-		const accessibilityCaption = this._extractStringWithRegex(
-			html,
-			/"accessibility_caption":"((?:\\\\"|[^"])*)"/,
-		);
+		const accessibilityCaption = this._getFirstValidString([
+			() =>
+				this._extractStringWithRegex(
+					html,
+					/"accessibility_caption":"((?:\\\\"|[^"])*)"/,
+				),
+		]);
 
-		const image = this._extractStringWithRegex(
-			html,
-			/<meta\s+property="og:image"\s+content="([^"]*)"/i,
-		);
-
-		const cleanPost =
-			postCaption && postCaption.trim().length > 0 ? postCaption.trim() : "";
-		const cleanAccessibility =
-			accessibilityCaption && accessibilityCaption.trim().length > 0
-				? accessibilityCaption.trim()
-				: "";
+		const image = this._getFirstValidString([
+			() =>
+				this._extractStringWithRegex(
+					html,
+					/<meta\s+property="og:image"\s+content="([^"]*)"/i,
+				),
+		]);
 
 		return {
 			title: "Instagram Post",
-			description: cleanPost || cleanAccessibility || "",
-			accessibility_caption: cleanAccessibility,
+			description: caption || accessibilityCaption || "",
+			accessibility_caption: accessibilityCaption,
 			image,
-			hashtags: this.extractHashtags(cleanPost),
-			mentions: this.extractMentions(cleanPost),
+			hashtags: this.extractHashtags(caption),
+			mentions: this.extractMentions(caption),
 		};
 	}
 }

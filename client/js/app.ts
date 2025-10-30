@@ -265,7 +265,7 @@ async function handlePhotoUpload(file: File) {
  * @param {string} id - The ID of the event to delete.
  */
 export async function handleDeleteById(id: string) {
-	UI.deleteEntry(id);
+	UI.emit("deleteEntry", id);
 }
 
 /**
