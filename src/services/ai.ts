@@ -31,17 +31,13 @@ function getRandomUserAgent(): string {
 	return USER_AGENTS[index];
 }
 
-/**
- * Normalize optional string fields: returns undefined if null/empty/whitespace.
- * Canonical invariant: optional strings are either meaningful or undefined (never null / blank).
- */
+/** Normalizes optional string fields to `undefined` if null/empty/whitespace. */
 const clean = (v: string | null | undefined): string | undefined =>
 	v?.trim() ? v : undefined;
 
 /**
- * Service class responsible for fetching content from a URL, using AI to parse
- * event details, and formatting the results.
- * Includes caching and handling for specific website parsers.
+ * Service for fetching, parsing, and extracting event details from URLs and photos using AI.
+ * Handles caching, custom parsers (e.g., Instagram), and fallback mechanisms.
  */
 export class EventParserService {
 	private debugLogger: DebugLogger;
@@ -445,6 +441,15 @@ ${textContent}`.slice(
 		extractedImage: string | undefined,
 		sourceUrl: string,
 	) {
+		// Handle invalid input immediately.
+		if (!text) {
+			console.warn("parseResponse received empty text.");
+			return this.getFallbackDetails(
+				"Unable to parse event: LLM returned empty response",
+				sourceUrl,
+			);
+		}
+
 		try {
 			const data = JSON.parse(decodeAllEscapes(text));
 			this.cleanAllTextFields(data);
@@ -495,7 +500,7 @@ ${textContent}`.slice(
 				isPhysicalLocation: isPhysical,
 			};
 		} catch (error) {
-			console.error("Error during parseResponse processing:", error);
+			console.warn("Warning during JSON parsing in parseResponse:", error);
 			// Use the original extractedImage for the fallback if parsing fails
 			return {
 				...this.getFallback(extractedImage), // Ensure fallback includes necessary fields
@@ -504,9 +509,7 @@ ${textContent}`.slice(
 		}
 	}
 
-	/**
-	 * Recursively clean all string fields in an object
-	 */
+	/** Recursively decodes escaped characters in all string fields of an object. */
 	private cleanAllTextFields(obj: any): void {
 		if (!obj || typeof obj !== "object") return;
 
@@ -533,10 +536,7 @@ ${textContent}`.slice(
 		return decodeAllEscapes(text);
 	}
 
-	/**
-	 * Get default fallback values when parsing fails. Accepts an optional image URL/Data URL.
-	 * Returns image as string | undefined.
-	 */
+	/** Returns a default fallback object when parsing fails. */
 	private getFallback(image?: string) {
 		return {
 			title: "Unable to parse event",
@@ -558,16 +558,10 @@ ${textContent}`.slice(
 	}
 
 	/**
-	 * Extract image URL from AI response text.
-	 * Returns string | undefined.
-	 *
-	 * Pattern priority (first match wins):
+	 * Extracts an image URL from the AI's raw text response using a priority of patterns.
 	 * 1. "image": "..."
-	 * 2. First media array image object: "media": [ { "type": "image", "url": "..." } ]
+	 * 2. First image in a "media" array.
 	 * 3. "display_url": "..."
-	 *
-	 * Anything else is ignored to avoid false positives (e.g., generic string values or titles).
-	 * Extend intentionally by adding explicit keyed patterns rather than broad regexes.
 	 */
 	private extractImageUrl(text: string): string | undefined {
 		if (!text) return undefined;

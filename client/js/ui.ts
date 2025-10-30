@@ -768,6 +768,45 @@ const UI = {
 	 * @returns {void}
 	 */
 	initEventDelegation(): void {
+		this.on("deleteEntry", (id: string) => {
+			const entryToDelete = $localEntries
+				.get()
+				.find((entry) => entry.id === id);
+			if (!entryToDelete) {
+				console.warn(`Attempted to delete non-existent entry with id: ${id}`);
+				return;
+			}
+
+			const element = document.querySelector(
+				`li.event-card[data-id="${id}"]`,
+			) as HTMLElement | null;
+
+			if (element) {
+				element.classList.add("animate-fade-out");
+				setTimeout(() => {
+					setLocalEntries($localEntries.get().filter((e) => e.id !== id));
+				}, 150); // Corresponds to animation duration
+			} else {
+				// If element not in DOM, just update state
+				setLocalEntries($localEntries.get().filter((e) => e.id !== id));
+			}
+
+			// Trigger the API call in the background
+			API.delete([id])
+				.then(() => {
+					this.emit("statusUpdate", { message: "Event deleted" });
+				})
+				.catch((error) => {
+					console.error("Failed to delete event from server:", error);
+					this.emit("statusUpdate", {
+						message: "Failed to delete event. Restoring list.",
+						isError: true,
+					});
+					// Simple rollback on failure
+					this.refreshList();
+				});
+		});
+
 		// Set up the listener for new entries
 		this.on("entryAdded", (id: string) => {
 			// We need to wait for the next frame to ensure the element has been
@@ -1137,47 +1176,6 @@ const UI = {
 		if (link) {
 			link.href = `data:image/svg+xml;base64,${btoa(createCalendarSvg(day))}`;
 		}
-	},
-
-	/**
-	 * Handles the animated removal of an entry and updates the state.
-	 * @param {string} id - The ID of the event to delete.
-	 */
-	deleteEntry(id: string): void {
-		const entryToDelete = $localEntries.get().find((entry) => entry.id === id);
-		if (!entryToDelete) {
-			console.warn(`Attempted to delete non-existent entry with id: ${id}`);
-			return;
-		}
-
-		const element = document.querySelector(
-			`li.event-card[data-id="${id}"]`,
-		) as HTMLElement | null;
-
-		if (element) {
-			element.classList.add("animate-fade-out");
-			setTimeout(() => {
-				setLocalEntries($localEntries.get().filter((e) => e.id !== id));
-			}, 150); // Corresponds to animation duration
-		} else {
-			// If element not in DOM, just update state
-			setLocalEntries($localEntries.get().filter((e) => e.id !== id));
-		}
-
-		// Trigger the API call in the background
-		API.delete([id])
-			.then(() => {
-				this.emit("statusUpdate", { message: "Event deleted" });
-			})
-			.catch((error) => {
-				console.error("Failed to delete event from server:", error);
-				this.emit("statusUpdate", {
-					message: "Failed to delete event. Restoring list.",
-					isError: true,
-				});
-				// Simple rollback on failure
-				this.refreshList();
-			});
 	},
 
 	/**
