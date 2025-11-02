@@ -231,17 +231,20 @@ async function handlePhotoUpload(file: File) {
 				// Compress image before upload
 				UI.emit("statusUpdate", { message: "Compressing photo..." });
 				const targetFormat = getOptimalFormat(file);
-				const { blob, originalSize, compressedSize } = await compressImage(file, {
-					maxWidth: 2000,
-					maxHeight: 2000,
-					quality: 0.85,
-					targetFormat,
-				});
+				const { blob, originalSize, compressedSize } = await compressImage(
+					file,
+					{
+						maxWidth: 2000,
+						maxHeight: 2000,
+						quality: 0.85,
+						targetFormat,
+					},
+				);
 
 				const savings = ((1 - compressedSize / originalSize) * 100).toFixed(0);
 				if (compressedSize < originalSize) {
 					UI.emit("statusUpdate", {
-						message: `Compressed ${formatFileSize(originalSize)} → ${formatFileSize(compressedSize)} (${savings}% smaller)`
+						message: `Compressed ${formatFileSize(originalSize)} → ${formatFileSize(compressedSize)} (${savings}% smaller)`,
 					});
 				}
 
@@ -743,8 +746,6 @@ function setupImageDialog() {
 	imageDialog.addEventListener("cancel", () => UI._closeImageDialog());
 }
 
-
-
 /**
  * Cached user dialog elements
  */
@@ -833,7 +834,8 @@ function showUserDialog() {
 
 	const user = $currentUser.get();
 	userDialogElements.accountUsername.textContent = user.username;
-	userDialogElements.clearAllEventsBtn.disabled = $localEntries.get().length === 0;
+	userDialogElements.clearAllEventsBtn.disabled =
+		$localEntries.get().length === 0;
 
 	const isDarkMode = document.documentElement.classList.contains("dark");
 	userDialogElements.dialog.classList.toggle("dark", isDarkMode);
