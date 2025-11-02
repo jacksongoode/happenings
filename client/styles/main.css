@@ -248,53 +248,80 @@
 
 	/* --- Image dialog --- */
 	.image-dialog {
-		@apply grid place-items-center;
-		width: clamp(280px, 95vw, 900px);
-		height: clamp(280px, 95vh, 700px);
-		max-width: 900px;
-
-		&[open] {
-			animation: none;
-		}
+		max-width: 100vw;
+		max-height: 100vh;
+		width: 100vw;
+		height: 100vh;
+		padding: 0;
+		margin: 0;
+		border: none;
+		background: transparent;
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		cursor: pointer;
 
 		&::backdrop {
-			backdrop-filter: none;
-			@apply bg-black/80;
+			@apply bg-black/90;
+			transition: opacity 200ms;
 		}
 
-		/* Loading state */
+		@starting-style {
+			&[open] {
+				opacity: 0;
+				scale: 0.95;
+			}
+			&[open]::backdrop {
+				opacity: 0;
+			}
+		}
+
+		transition: opacity 200ms, scale 200ms, display 200ms allow-discrete,
+			overlay 200ms allow-discrete;
+		opacity: 0;
+		scale: 0.95;
+		will-change: opacity, scale;
+
+		&[open] {
+			opacity: 1;
+			scale: 1;
+		}
+
+		/* Loading spinner */
 		&.loading::after {
 			content: "";
-			@apply absolute w-10 h-10 border-4 border-neutral-200 rounded-full animate-spin;
-			border-top-color: theme("colors.neutral.500");
-			z-index: 10;
+			position: absolute;
+			width: 3rem;
+			height: 3rem;
+			border: 3px solid transparent;
+			@apply border-t-white/80 dark:border-t-white/60;
+			border-radius: 50%;
+			animation: spin 0.8s linear infinite;
+			z-index: 1;
 		}
 
 		img {
-			@apply object-contain bg-white dark:bg-neutral-800 rounded-lg max-w-full max-h-full transition-opacity duration-300;
+			max-width: 95vw;
+			max-height: 95vh;
+			width: auto;
+			height: auto;
+			object-fit: contain;
+			@apply rounded shadow-2xl;
+			transition: opacity 250ms;
+			cursor: default;
 		}
 	}
 
-	.dark .image-dialog {
-		&.loading::after {
-			@apply border-neutral-700;
-			border-top-color: theme("colors.neutral.300");
-		}
-	}
-
-	/* Responsive adjustments */
-	@media (max-width: 640px) {
-		.image-dialog {
-			width: 95vw;
-			height: 80vh;
-		}
-	}
-
-	@media (min-width: 641px) and (max-width: 1024px) {
-		.image-dialog {
-			width: clamp(400px, 90vw, 800px);
-			height: clamp(400px, 85vh, 800px);
-		}
+	.image-dialog-close {
+		position: absolute;
+		top: 1rem;
+		right: 1rem;
+		@apply p-2 flex items-center justify-center rounded-lg;
+		@apply bg-black/40 hover:bg-black/60 text-white;
+		@apply transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50;
+		border: none;
+		cursor: pointer;
+		z-index: 2;
 	}
 
 	/* --- Info dialog --- */
