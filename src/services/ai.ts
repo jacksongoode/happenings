@@ -1,5 +1,4 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
-import dayjs from "dayjs";
 import Groq from "groq-sdk";
 import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";

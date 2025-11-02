@@ -84,11 +84,7 @@
 
 	/* --- Header --- */
 	.title-button {
-		@apply text-xl font-medium rounded-lg transition-colors opacity-80
-			   hover:bg-black/[.05] dark:hover:bg-neutral-800 hover:opacity-100
-			   focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800
-			   focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500
-			   p-2 flex items-center h-10;
+		@apply text-xl font-medium rounded-lg transition-colors opacity-80 hover:bg-black/[.05] dark:hover:bg-neutral-800 hover:opacity-100 focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500 p-2 flex items-center h-10;
 	}
 
 	.title-button h1 {
@@ -96,11 +92,7 @@
 	}
 
 	.header-icon-button {
-		@apply p-2 w-10 h-10 flex items-center justify-center
-			   rounded-lg transition-colors opacity-80 hover:opacity-100
-			   hover:bg-black/[.05] dark:hover:bg-neutral-800
-			   focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800
-			   focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
+		@apply p-2 w-10 h-10 flex items-center justify-center rounded-lg transition-colors opacity-80 hover:opacity-100 hover:bg-black/[.05] dark:hover:bg-neutral-800 focus:outline-none focus:bg-neutral-100 dark:focus:bg-neutral-800 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
 	}
 
 	.header-icon-button svg {
@@ -276,7 +268,10 @@
 			}
 		}
 
-		transition: opacity 200ms, scale 200ms, display 200ms allow-discrete,
+		transition:
+			opacity 200ms,
+			scale 200ms,
+			display 200ms allow-discrete,
 			overlay 200ms allow-discrete;
 		opacity: 0;
 		scale: 0.95;
@@ -379,10 +374,7 @@
 }
 
 #statusBar {
-	@apply fixed bottom-16 left-1/2 z-50
-		backdrop-blur-sm text-center
-		bg-black/90 text-white dark:bg-white/90 dark:text-black
-		px-4 py-2 rounded-full text-sm max-w-[90%];
+	@apply fixed bottom-16 left-1/2 z-50 backdrop-blur-sm text-center bg-black/90 text-white dark:bg-white/90 dark:text-black px-4 py-2 rounded-full text-sm max-w-[90%];
 
 	@apply opacity-0 pointer-events-none;
 	transform: translateX(-50%) translateY(2rem);

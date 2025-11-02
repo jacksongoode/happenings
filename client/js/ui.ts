@@ -122,7 +122,9 @@ const UI = {
 	 * @param {any} data - The data to pass to listeners.
 	 */
 	emit(event: string, data: any) {
-		this._events.get(event)?.forEach((callback) => callback(data));
+		this._events.get(event)?.forEach((callback) => {
+			callback(data);
+		});
 	},
 
 	/**
@@ -460,7 +462,9 @@ const UI = {
 			return sectionEl;
 		});
 
-		existingSectionsMap.forEach((el) => el.remove());
+		existingSectionsMap.forEach((el) => {
+			el.remove();
+		});
 
 		newSectionElements.forEach((el, index) => {
 			if (list.children[index] !== el) {
@@ -559,7 +563,9 @@ const UI = {
 			return cardEl;
 		});
 
-		existingCardsMap.forEach((card) => card.remove());
+		existingCardsMap.forEach((card) => {
+			card.remove();
+		});
 
 		newCardElements.forEach((cardEl, index) => {
 			if (container.children[index] !== cardEl) {

@@ -6,7 +6,7 @@
     <title>Happenings</title>
     <meta name="description" content="Keep track of what's happening" />
     <script>
-      (function () {
+      (() => {
         const storedTheme = localStorage.getItem("theme");
         if (
           storedTheme === "dark" ||
@@ -16,7 +16,7 @@
           document.documentElement.classList.add("dark");
         }
       })();
-      (function () {
+      (() => {
         try {
           const userData = localStorage.getItem("happenings_user");
           if (userData && JSON.parse(userData).isAuthenticated) {
@@ -24,14 +24,14 @@
           } else {
             document.documentElement.classList.add("unauthenticated");
           }
-        } catch (e) {
+        } catch (_e) {
           document.documentElement.classList.add("unauthenticated");
         }
       })();
     </script>
     <style>
       .unauthenticated .auth-required {
-        display: none !important;
+        display: none;
       }
 
       .auth-message {
