@@ -988,9 +988,35 @@ const UI = {
 					if (cancelButton) cancelButton.disabled = true;
 
 					const self = this;
+
+					// Optimistically update local state
+					const optimisticEntry = {
+						...entryToUpdate,
+						details: {
+							...entryToUpdate.details,
+							...updates,
+						},
+					};
+
+					const currentEntries = $localEntries.get();
+					const updatedEntries = currentEntries.map((entry) =>
+						entry.id === entryId ? optimisticEntry : entry,
+					);
+					setLocalEntries(updatedEntries);
+
+					// Exit edit mode immediately
+					self._restoreFields(listItem, true);
+					editBtn.textContent = "Edit";
+					listItem.classList.remove("editing");
+					listItem.querySelector(".cancel-edit")?.remove();
+					editBtn.disabled = false;
+					if (cancelButton) cancelButton.disabled = false;
+
+					// Update on server and refresh
 					API.update(entryId, updates as Partial<EntryDetails>)
 						.then((_updatedEntry: LinkEntry) => {
 							self.emit("statusUpdate", { message: "Changes saved" });
+							// Refresh to get server-calculated fields (sortDateTime, etc.)
 							self.refreshList();
 						})
 						.catch((error) => {
@@ -999,16 +1025,8 @@ const UI = {
 								message: "Failed to save changes",
 								isError: true,
 							});
-							self._restoreFields(listItem, true);
-						})
-						.finally(() => {
-							if (!listItem.classList.contains("editing")) {
-								editBtn.disabled = false;
-								if (cancelButton) cancelButton.disabled = false;
-								editBtn.textContent = "Edit";
-								listItem.classList.remove("editing");
-								listItem.querySelector(".cancel-edit")?.remove();
-							}
+							// Revert optimistic update on error
+							setLocalEntries(currentEntries);
 						});
 				}
 				return;

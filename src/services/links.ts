@@ -7,6 +7,7 @@ import {
 	normalizeEventUrl,
 } from "../../common/utils/url-utils";
 import type { ServerUser } from "../utils/auth-utils";
+import { parseDisplayDateTime } from "../utils/datetime-utils";
 
 /**
  * Service class for managing LinkEntry data stored in Cloudflare KV Namespace.
@@ -118,10 +119,33 @@ export class KVLinkService {
 			mapLinkToUpdate = this._generateMapLink(details.location);
 		}
 
+		// Recalculate structured date/time fields if date or time is being updated
+		let dateTimeUpdates: Partial<EntryDetails> = {};
+		if (Object.hasOwn(details, "date") || Object.hasOwn(details, "time")) {
+			const dateToRecalculate =
+				details.date !== undefined ? details.date : entryToUpdate.details?.date;
+			const timeToRecalculate =
+				details.time !== undefined ? details.time : entryToUpdate.details?.time;
+
+			const recalculated = parseDisplayDateTime(
+				dateToRecalculate,
+				timeToRecalculate,
+			);
+
+			dateTimeUpdates = {
+				startDate: recalculated.startDate,
+				endDate: recalculated.endDate,
+				startTime: recalculated.startTime,
+				endTime: recalculated.endTime,
+				sortDateTime: recalculated.sortDateTime,
+			};
+		}
+
 		// Merge existing details with new details
 		const updatedDetails: EntryDetails = {
 			...(entryToUpdate.details || {}),
 			...details,
+			...dateTimeUpdates, // Apply recalculated date/time fields
 			mapLink: mapLinkToUpdate, // Overwrite mapLink
 		};
 

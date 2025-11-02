@@ -7,7 +7,11 @@ import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
 import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { isValidUrl } from "../../common/utils/url-utils";
-import { processDateInfo, processTimeInfo } from "../utils/datetime-utils";
+import {
+	calculateSortDateTime,
+	processDateInfo,
+	processTimeInfo,
+} from "../utils/datetime-utils";
 import { USER_AGENTS } from "../utils/user-agents.generated";
 import { DebugLogger } from "./debug-logger";
 import { ParserRegistry } from "./parsers";
@@ -458,10 +462,8 @@ ${textContent}`.slice(
 			const { startDate, endDate, displayDate } = processDateInfo(data.date);
 			const { startTime, endTime, displayTime } = processTimeInfo(data.time);
 
-			// Calculate SortDateTime
-			const sortDateTime = startDate
-				? `${startDate}T${startTime ? dayjs(startTime, "hh:mm A").format("HH:mm:ss") : "00:00:00"}`
-				: "9999-12-31T00:00:00";
+			// Calculate SortDateTime using shared helper
+			const sortDateTime = calculateSortDateTime(startDate, startTime);
 
 			// Generate Map Link
 			const locationTitle = data.location_title || "";

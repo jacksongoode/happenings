@@ -186,3 +186,112 @@ export function processTimeInfo(timeData: any): {
 	}
 	return { startTime, endTime, displayTime };
 }
+
+/**
+ * Calculates sortDateTime from structured date and time values.
+ * @param startDate Date in YYYY-MM-DD format
+ * @param startTime Time in hh:mm A format (optional)
+ * @returns ISO 8601 sortDateTime string or fallback
+ */
+export function calculateSortDateTime(
+	startDate?: string,
+	startTime?: string,
+): string {
+	if (!startDate) {
+		return "9999-12-31T23:59:59";
+	}
+
+	const timeForSort = startTime
+		? dayjs(startTime, "hh:mm A").format("HH:mm:ss")
+		: "00:00:00";
+	return `${startDate}T${timeForSort}`;
+}
+
+/**
+ * Parses display date/time strings back to structured format.
+ * Used when editing events to convert user-visible strings back to structured data.
+ * @param displayDate The display date string (e.g., "Fri, Jul 19, 2024" or "Fri, Jul 19, 2024 - Sun, Jul 21, 2024")
+ * @param displayTime The display time string (e.g., "7:00 PM" or "7:00 PM - 9:00 PM")
+ * @returns Object with startDate, endDate, startTime, endTime, and sortDateTime
+ */
+export function parseDisplayDateTime(
+	displayDate?: string,
+	displayTime?: string,
+): {
+	startDate?: string;
+	endDate?: string;
+	startTime?: string;
+	endTime?: string;
+	sortDateTime: string;
+} {
+	let startDate: string | undefined;
+	let endDate: string | undefined;
+	let startTime: string | undefined;
+	let endTime: string | undefined;
+	let sortDateTime = "9999-12-31T23:59:59"; // Default fallback
+
+	// Parse date display string
+	if (displayDate && displayDate !== "Date TBD") {
+		try {
+			// Check if it's a date range (contains " - ")
+			if (displayDate.includes(" - ")) {
+				const parts = displayDate.split(" - ");
+				const parsedStart = dayjs(parts[0].trim());
+				const parsedEnd = dayjs(parts[1].trim());
+
+				if (parsedStart.isValid()) {
+					startDate = parsedStart.format("YYYY-MM-DD");
+				}
+				if (parsedEnd.isValid()) {
+					endDate = parsedEnd.format("YYYY-MM-DD");
+				}
+			} else {
+				// Single date
+				const parsed = dayjs(displayDate.trim());
+				if (parsed.isValid()) {
+					startDate = parsed.format("YYYY-MM-DD");
+				}
+			}
+		} catch (error) {
+			console.error("Error parsing display date:", error, displayDate);
+		}
+	}
+
+	// Parse time display string
+	if (displayTime && displayTime !== "No specific time" && displayTime !== "") {
+		try {
+			// Check if it's a time range (contains " - ")
+			if (displayTime.includes(" - ")) {
+				const parts = displayTime.split(" - ");
+				const parsedStart = dayjs(parts[0].trim(), TIME_PARSE_FORMATS);
+				const parsedEnd = dayjs(parts[1].trim(), TIME_PARSE_FORMATS);
+
+				if (parsedStart.isValid()) {
+					startTime = parsedStart.format("hh:mm A");
+				}
+				if (parsedEnd.isValid()) {
+					endTime = parsedEnd.format("hh:mm A");
+				}
+			} else {
+				// Single time
+				const parsed = dayjs(displayTime.trim(), TIME_PARSE_FORMATS);
+				if (parsed.isValid()) {
+					startTime = parsed.format("hh:mm A");
+				}
+			}
+		} catch (error) {
+			console.error("Error parsing display time:", error, displayTime);
+		}
+	}
+
+	// Calculate sortDateTime using shared helper
+	sortDateTime = calculateSortDateTime(startDate, startTime);
+
+	return {
+		startDate,
+		endDate,
+		startTime,
+		endTime,
+		sortDateTime,
+	};
+}
