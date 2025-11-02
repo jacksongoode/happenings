@@ -17,9 +17,6 @@ import {
 	normalizeEventUrl,
 } from "./utils";
 
-// Domains that require the image proxy due to CORS or other issues
-const PROXY_REQUIRED_DOMAINS: string[] = ["instagram.com", ".cdninstagram.com"];
-
 /**
  * Fetches initial data from the API and populates the local state.
  */
@@ -384,7 +381,6 @@ function clearClientSessionState() {
 	setAuthenticatedUser(null);
 	setLocalEntries([]);
 	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
-	console.log("Client session state cleared.");
 
 	const linkListElement = document.getElementById("linkList");
 	if (linkListElement) {
@@ -708,16 +704,34 @@ function setupImageDialog() {
 	) as HTMLDialogElement | null;
 	if (!imageDialog) return;
 
-	imageDialog.addEventListener("click", (e: MouseEvent) => {
-		const target = e.target as Element | null;
-		if (!target?.closest("img")) UI._closeImageDialog();
-	});
+	UI._imageDialog = imageDialog;
+	UI._imageDialogImg = imageDialog.querySelector("img") || null;
 
-	imageDialog.addEventListener("cancel", (e: Event) => {
-		e.preventDefault();
+	const closeBtn = imageDialog.querySelector(".image-dialog-close");
+	closeBtn?.addEventListener("click", (e: Event) => {
+		e.stopPropagation();
 		UI._closeImageDialog();
 	});
+
+	imageDialog.addEventListener("click", (e: MouseEvent) => {
+		if (!(e.target as Element).closest("img")) UI._closeImageDialog();
+	});
+
+	imageDialog.addEventListener("cancel", () => UI._closeImageDialog());
 }
+
+
+
+/**
+ * Cached user dialog elements
+ */
+let userDialogElements: {
+	dialog: HTMLDialogElement;
+	accountUsername: HTMLElement;
+	logoutBtn: HTMLButtonElement;
+	deleteAccountBtn: HTMLButtonElement;
+	clearAllEventsBtn: HTMLButtonElement;
+} | null = null;
 
 /**
  * Sets up the user dialog for account management.
@@ -747,6 +761,15 @@ function setupUserDialog() {
 		!clearAllEventsBtn
 	)
 		return;
+
+	// Cache elements for reuse
+	userDialogElements = {
+		dialog: userDialog,
+		accountUsername,
+		logoutBtn,
+		deleteAccountBtn,
+		clearAllEventsBtn,
+	};
 
 	userDialog.addEventListener("click", (e: MouseEvent) => {
 		if (e.target === userDialog) userDialog.close();
@@ -783,26 +806,16 @@ function setupUserDialog() {
  * Shows the user dialog with current user information.
  */
 function showUserDialog() {
-	const userDialog = document.getElementById(
-		"userDialog",
-	) as HTMLDialogElement | null;
-	const accountUsername = document.getElementById(
-		"accountUsername",
-	) as HTMLElement | null;
-	const clearAllEventsBtn = document.getElementById(
-		"clearAllEventsBtn",
-	) as HTMLButtonElement | null;
-
-	if (!userDialog || !accountUsername || !clearAllEventsBtn) return;
+	if (!userDialogElements) return;
 
 	const user = $currentUser.get();
-	accountUsername.textContent = user.username;
-	clearAllEventsBtn.disabled = $localEntries.get().length === 0;
+	userDialogElements.accountUsername.textContent = user.username;
+	userDialogElements.clearAllEventsBtn.disabled = $localEntries.get().length === 0;
 
 	const isDarkMode = document.documentElement.classList.contains("dark");
-	userDialog.classList.toggle("dark", isDarkMode);
+	userDialogElements.dialog.classList.toggle("dark", isDarkMode);
 
-	userDialog.showModal();
+	userDialogElements.dialog.showModal();
 }
 
 /**
@@ -1005,6 +1018,21 @@ document.addEventListener("DOMContentLoaded", () => {
 	const photoInput = document.getElementById(
 		"photoInput",
 	) as HTMLInputElement | null;
+
+	// Preload images on hover for faster opening
+	document.addEventListener("mouseover", (e: MouseEvent) => {
+		const target = e.target as HTMLElement;
+		const previewBtn = target.closest(".preview-btn, .photo-link-text");
+		if (previewBtn) {
+			const listItem = previewBtn.closest("li[data-image-url]") as HTMLElement;
+			const imageUrl = listItem?.dataset.imageUrl;
+			if (imageUrl && !previewBtn.hasAttribute("data-preloaded")) {
+				const img = new Image();
+				img.src = imageUrl;
+				previewBtn.setAttribute("data-preloaded", "true");
+			}
+		}
+	});
 
 	if (uploadPhotoButton && photoInput) {
 		uploadPhotoButton.addEventListener("click", () => {

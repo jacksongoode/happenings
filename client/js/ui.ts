@@ -101,6 +101,8 @@ function isInPast(dateStr: string | undefined): boolean {
 const UI = {
 	_statusTimeout: null as NodeJS.Timeout | null,
 	_events: new Map<string, ((data: any) => void)[]>(),
+	_imageDialog: null as HTMLDialogElement | null,
+	_imageDialogImg: null as HTMLImageElement | null,
 
 	/**
 	 * Register an event listener.
@@ -1184,85 +1186,52 @@ const UI = {
 	 * @param {string} [title] - The optional title for the image.
 	 */
 	_showImagePreview(imageUrl: string, title?: string): void {
-		const dialog = document.querySelector(
-			".image-dialog",
-		) as HTMLDialogElement | null;
-		const img = dialog?.querySelector("img") as HTMLImageElement | null;
-		if (!dialog || !img) return;
+		if (!this._imageDialog || !this._imageDialogImg) return;
 
-		dialog.classList.add("loading");
-		dialog.showModal();
-
-		img.style.opacity = "0";
-
-		img.onload = () => {
-			dialog.classList.remove("loading");
-			img.style.opacity = "1";
-		};
-
-		img.onerror = () => {
-			dialog.classList.remove("loading");
-			img.alt = "Failed to load image";
-			img.style.opacity = "1";
-		};
+		const img = this._imageDialogImg;
+		const dialog = this._imageDialog;
 
 		img.alt = title || "Event preview";
 
-		const determineImageSource = (url: string | null | undefined): string => {
-			if (!url) {
-				img.alt = "Image not available";
-				return "";
-			}
-			if (url.startsWith("/images/") || url.startsWith("blob:")) {
-				return url;
-			}
-			if (url.startsWith("http")) {
-				try {
-					const hostname = new URL(url).hostname;
-					const requiresProxy = ["instagram.com", ".cdninstagram.com"].some(
-						(domain) =>
-							domain.startsWith(".")
-								? hostname.endsWith(domain)
-								: hostname === domain,
-					);
-					if (requiresProxy) {
-						return `/api/proxy?url=${encodeURIComponent(url)}`;
-					}
-				} catch (e) {
-					console.warn(
-						`Failed to parse URL, falling back to direct load: ${url}`,
-						e,
-					);
+		// Determine image source with proxy if needed
+		let src = imageUrl;
+		if (!imageUrl) {
+			img.alt = "Image not available";
+			src = "";
+		} else if (
+			!imageUrl.startsWith("/images/") &&
+			!imageUrl.startsWith("blob:") &&
+			imageUrl.startsWith("http")
+		) {
+			try {
+				const hostname = new URL(imageUrl).hostname;
+				if (
+					hostname.includes("instagram.com") ||
+					hostname.includes("cdninstagram.com")
+				) {
+					src = `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
 				}
-				return url;
-			}
-			console.warn(
-				`Using direct source for potentially relative/unknown URL format: ${url}`,
-			);
-			return url;
+			} catch {}
+		}
+
+		dialog.classList.add("loading");
+		img.onload = () => dialog.classList.remove("loading");
+		img.onerror = () => {
+			dialog.classList.remove("loading");
+			img.alt = "Failed to load image";
 		};
 
-		img.src = determineImageSource(imageUrl);
+		img.src = src;
+		dialog.showModal();
 	},
 
 	/**
 	 * Closes the image preview dialog.
 	 */
 	_closeImageDialog(): void {
-		const dialog = document.querySelector(
-			".image-dialog",
-		) as HTMLDialogElement | null;
-		const img = dialog?.querySelector("img") as HTMLImageElement | null;
-		if (!dialog) return;
-
-		dialog.close();
-
-		if (img) {
-			setTimeout(() => {
-				img.src = "";
-				img.style.opacity = "0";
-			}, 50);
-		}
+		if (!this._imageDialog) return;
+		this._imageDialog.close();
+		if (this._imageDialogImg) this._imageDialogImg.src = "";
 	},
 };
 
