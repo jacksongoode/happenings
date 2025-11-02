@@ -3,7 +3,7 @@ import type { EntryDetails, LinkEntry } from "../../common/types";
 import { API } from "./api";
 import { handleDeleteById } from "./app";
 import { $localEntries, setLocalEntries } from "./state";
-import { getFavicon } from "./utils";
+import { getFavicon, getImageProxyUrl } from "./utils";
 
 const createCalendarSvg = (day: number): string =>
 	`
@@ -1218,24 +1218,9 @@ const UI = {
 		img.alt = title || "Event preview";
 
 		// Determine image source with proxy if needed
-		let src = imageUrl;
+		const src = imageUrl ? getImageProxyUrl(imageUrl) : "";
 		if (!imageUrl) {
 			img.alt = "Image not available";
-			src = "";
-		} else if (
-			!imageUrl.startsWith("/images/") &&
-			!imageUrl.startsWith("blob:") &&
-			imageUrl.startsWith("http")
-		) {
-			try {
-				const hostname = new URL(imageUrl).hostname;
-				if (
-					hostname.includes("instagram.com") ||
-					hostname.includes("cdninstagram.com")
-				) {
-					src = `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
-				}
-			} catch {}
 		}
 
 		dialog.classList.add("loading");
