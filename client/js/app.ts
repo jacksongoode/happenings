@@ -1,6 +1,11 @@
 import type { LinkEntry } from "../../common/types";
 import { API } from "./api";
 import {
+	compressImage,
+	formatFileSize,
+	getOptimalFormat,
+} from "./image-compress";
+import {
 	$currentUser,
 	$localEntries,
 	mergeInitialEntries,
@@ -222,8 +227,26 @@ async function handlePhotoUpload(file: File) {
 						`Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${MAX_FILE_SIZE_MB}MB allowed.`,
 					);
 				}
+
+				// Compress image before upload
+				UI.emit("statusUpdate", { message: "Compressing photo..." });
+				const targetFormat = getOptimalFormat(file);
+				const { blob, originalSize, compressedSize } = await compressImage(file, {
+					maxWidth: 2000,
+					maxHeight: 2000,
+					quality: 0.85,
+					targetFormat,
+				});
+
+				const savings = ((1 - compressedSize / originalSize) * 100).toFixed(0);
+				if (compressedSize < originalSize) {
+					UI.emit("statusUpdate", {
+						message: `Compressed ${formatFileSize(originalSize)} → ${formatFileSize(compressedSize)} (${savings}% smaller)`
+					});
+				}
+
 				UI.emit("statusUpdate", { message: "Uploading photo..." });
-				const uploadResult = await API.uploadPhoto(file, file.name);
+				const uploadResult = await API.uploadPhoto(blob, file.name);
 				const r2Key = uploadResult.key;
 				UI.emit("statusUpdate", { message: "Analyzing photo..." });
 				return await Promise.race([
