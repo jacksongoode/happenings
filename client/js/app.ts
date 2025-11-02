@@ -17,6 +17,7 @@ import ThemeManager from "./theme";
 import { UI } from "./ui";
 import {
 	compareUrls,
+	getImageProxyUrl,
 	handleDirectPasteImage,
 	isValidUrl,
 	normalizeEventUrl,
@@ -1053,7 +1054,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			const imageUrl = listItem?.dataset.imageUrl;
 			if (imageUrl && !previewBtn.hasAttribute("data-preloaded")) {
 				const img = new Image();
-				img.src = imageUrl;
+				img.src = getImageProxyUrl(imageUrl);
 				previewBtn.setAttribute("data-preloaded", "true");
 			}
 		}

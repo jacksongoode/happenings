@@ -21,6 +21,39 @@ export {
 export type { LinkEntry };
 
 /**
+ * Determines the appropriate URL for an image, using proxy for Instagram images.
+ * @param {string} imageUrl - The original image URL.
+ * @returns {string} The URL to use (either proxied or direct).
+ */
+export const getImageProxyUrl = (imageUrl: string): string => {
+	if (!imageUrl) return "";
+
+	// Don't proxy local images or blob URLs
+	if (
+		imageUrl.startsWith("/images/") ||
+		imageUrl.startsWith("blob:") ||
+		!imageUrl.startsWith("http")
+	) {
+		return imageUrl;
+	}
+
+	// Use proxy for Instagram CDN images
+	try {
+		const hostname = new URL(imageUrl).hostname;
+		if (
+			hostname.includes("instagram.com") ||
+			hostname.includes("cdninstagram.com")
+		) {
+			return `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
+		}
+	} catch {
+		// Invalid URL, return as-is
+	}
+
+	return imageUrl;
+};
+
+/**
  * Gets favicon URL that points to our backend service.
  * @param {string} url - Website URL to get favicon for.
  * @returns {string} The URL to the backend favicon service, or empty string if no domain.
