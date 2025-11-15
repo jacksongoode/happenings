@@ -135,6 +135,47 @@
 		@apply shadow-md;
 	}
 
+	.event-title {
+		transition:
+			max-height 300ms ease-out,
+			margin-bottom 300ms ease-out;
+		max-height: 1.25rem; /* Corresponds to line-height for text-sm */
+		margin-bottom: 0.25rem; /* Default margin */
+		@apply select-none;
+	}
+
+	.event-card .event-subtext {
+		background-color: rgb(242, 242, 242);
+	}
+
+	.event-card .event-subtext.dark {
+		background-color: rgb(29, 29, 29);
+	}
+
+	.event-subtext {
+		transition:
+			opacity 300ms ease-out,
+			max-height 300ms ease-out;
+		max-height: 1.25rem;
+		overflow: hidden;
+		@apply select-none;
+	}
+
+	.event-card[aria-expanded="true"] .event-title {
+		max-height: 2.5rem; /* Allow for two lines */
+		margin-bottom: 0;
+	}
+
+	.event-card[aria-expanded="true"] .event-subtext {
+		opacity: 0;
+		max-height: 0.1px;
+		background-color: rgb(242, 242, 242);
+	}
+
+	.dark .event-card[aria-expanded="true"] .event-subtext {
+		background-color: rgb(29, 29, 29);
+	}
+
 	/* Expandable details transition */
 	.expandedDetails {
 		max-height: 0;
