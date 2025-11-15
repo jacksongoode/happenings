@@ -46,6 +46,7 @@
   "dependencies": {
     "@cloudflare/ai": "^1.2.2",
     "@cloudflare/ai-utils": "^1.0.1",
+    "@tailwindcss/line-clamp": "^0.4.4",
     "@types/jest": "^30.0.0",
     "@types/uuid": "^11.0.0",
     "dayjs": "^1.11.19",

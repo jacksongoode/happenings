@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Happenings</title>
     <meta name="description" content="Keep track of what's happening" />
+    <meta
+      name="theme-color"
+      content="#fafafa"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#171717"
+      media="(prefers-color-scheme: dark)"
+    />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <script>
       (() => {
         const storedTheme = localStorage.getItem("theme");
@@ -53,7 +67,7 @@
   >
     <main class="max-w-xl mx-auto px-4 sm:px-5 md:px-6">
       <div
-        class="sticky-header sticky top-0 bg-neutral-50 dark:bg-neutral-900 [padding-top:env(safe-area-inset-top)] z-10 -mx-6 px-6"
+        class="sticky-header sticky top-0 bg-neutral-50 dark:bg-neutral-900 [padding-top:env(safe-area-inset-top)] z-10"
       >
         <header
           id="header"
