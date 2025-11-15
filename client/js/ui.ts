@@ -1,3 +1,4 @@
+import { createIcons, icons } from "lucide";
 import { onSet } from "nanostores";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { API } from "./api";
@@ -95,6 +96,8 @@ function isInPast(dateStr: string | undefined): boolean {
 	);
 }
 
+const pendingTruncations = new WeakMap<HTMLElement, () => void>();
+
 /**
  * UI management object.
  */
@@ -176,8 +179,8 @@ const UI = {
 										 </div>`
 									: `<div class="w-6 h-6 shrink-0 ${placeholderClass}"></div>`
 					}
-					<div class="min-w-0">
-						<h3 class="text-sm truncate">
+					<div class="min-w-0 event-text-container">
+						<h3 class="text-sm truncate event-title">
 							${
 								isLoading
 									? `<div class="h-5 w-48 ${placeholderClass}"></div>`
@@ -186,7 +189,7 @@ const UI = {
 										: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`
 							}
 						</h3>
-						<div class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+						<div class="text-xs text-neutral-500 dark:text-neutral-400 mt-1 event-subtext">
 							${
 								isLoading
 									? `<div class="h-4 w-32 ${placeholderClass}"></div>`
@@ -206,7 +209,7 @@ const UI = {
 						style="cursor:pointer;"
 						aria-label="Preview image"
 					>
-						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-image-icon lucide-image"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+						<i data-lucide="image"></i>
 					</button>`
 							: ""
 					}
@@ -219,7 +222,7 @@ const UI = {
 						aria-label="Delete event"
 						data-id="${entry.id}"
 					>
-						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash-icon lucide-trash"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+						<i data-lucide="trash-2"></i>
 					</button>`
 							: ""
 					}
@@ -238,7 +241,7 @@ const UI = {
 						${this._renderDetailRow(details, "description", "Details")}
 
 						<div class="details-grid">
-							<span class="details-label">Site</span>
+							<span class="details-label select-none">Site</span>
 							<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
 						</div>
 						<div class="flex justify-end">
@@ -281,7 +284,7 @@ const UI = {
 		// Special case for location to include map link if available
 		if (field === "location" && details.mapLink) {
 			const displayText = details.location_title || value;
-			valueHtml = `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable" data-field="location">${displayText}</a>`;
+			valueHtml = `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable select-none" data-field="location">${displayText}</a>`;
 		} else {
 			// Ensure the field name is correctly passed to data-field
 			valueHtml = `<span class="editable" data-field="${field}">${value}</span>`;
@@ -289,7 +292,7 @@ const UI = {
 
 		return `
 		  <div class="details-grid">
-			<span class="details-label">${label}</span>
+			<span class="details-label select-none">${label}</span>
 			${valueHtml}
 		  </div>
 		`;
@@ -304,29 +307,48 @@ const UI = {
 	_setExpansionState(item: HTMLElement, expand: boolean): void {
 		const details = item.querySelector(".expandedDetails") as HTMLElement;
 		if (!details) return;
+		const title = item.querySelector(".event-title") as HTMLElement;
+
+		// Always cancel any pending truncation from a previous collapse.
+		const pendingTruncate = pendingTruncations.get(item);
+		if (pendingTruncate) {
+			details.removeEventListener("transitionend", pendingTruncate);
+			pendingTruncations.delete(item);
+		}
+
+		item.setAttribute("aria-expanded", String(expand));
+		details.classList.toggle("expanding", expand);
 
 		if (expand) {
+			title?.classList.remove("truncate");
 			details.style.maxHeight = `${details.scrollHeight}px`;
-			details.classList.add("expanding");
-			item.setAttribute("aria-expanded", "true");
-
-			// Set to none after transition for natural wrapping
-			const setFlexible = () => {
-				if (details.classList.contains("expanding")) {
-					details.style.maxHeight = "none";
-				}
-			};
-			details.addEventListener("transitionend", setFlexible, { once: true });
+			details.addEventListener(
+				"transitionend",
+				() => {
+					// Check if still expanded before setting maxHeight to 'none'
+					if (item.getAttribute("aria-expanded") === "true") {
+						details.style.maxHeight = "none";
+					}
+				},
+				{ once: true },
+			);
 		} else {
-			// Fix height before collapsing if currently flexible
+			// Collapse
+			// To animate from 'none', we must first set an explicit height.
 			if (details.style.maxHeight === "none") {
 				details.style.maxHeight = `${details.scrollHeight}px`;
-				// Force reflow
-				details.offsetHeight;
+				details.offsetHeight; // Force reflow
 			}
 			details.style.maxHeight = "0";
-			details.classList.remove("expanding");
-			item.setAttribute("aria-expanded", "false");
+
+			// After collapse, add truncate class back.
+			const addTruncate = () => {
+				title?.classList.add("truncate");
+				pendingTruncations.delete(item);
+			};
+			pendingTruncations.set(item, addTruncate);
+			details.addEventListener("transitionend", addTruncate, { once: true });
+
 			if (item.classList.contains("editing")) {
 				this._restoreFields(item);
 			}
@@ -497,6 +519,8 @@ const UI = {
 		requestAnimationFrame(() => {
 			list.classList.toggle("list-visible", entries.length > 0);
 		});
+
+		createIcons({ icons });
 	},
 
 	_createSectionEl(
@@ -1169,7 +1193,7 @@ const UI = {
 		section.innerHTML = `
 			<div class="flex items-center my-6">
 				<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
-				<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400">${dateLabel}</span>
+				<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400 select-none">${dateLabel}</span>
 				<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
 			</div>
 			<ul class="events-container space-y-3"></ul>
