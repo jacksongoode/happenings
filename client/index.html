@@ -1,348 +1,361 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Happenings</title>
-    <meta name="description" content="Keep track of what's happening" />
-    <meta
-      name="theme-color"
-      content="#fafafa"
-      media="(prefers-color-scheme: light)"
-    />
-    <meta
-      name="theme-color"
-      content="#171717"
-      media="(prefers-color-scheme: dark)"
-    />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
-    />
-    <script>
-      (() => {
-        const storedTheme = localStorage.getItem("theme");
-        if (
-          storedTheme === "dark" ||
-          (!storedTheme &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches)
-        ) {
-          document.documentElement.classList.add("dark");
-        }
-      })();
-      (() => {
-        try {
-          const userData = localStorage.getItem("happenings_user");
-          if (userData && JSON.parse(userData).isAuthenticated) {
-            document.documentElement.classList.add("authenticated");
-          } else {
-            document.documentElement.classList.add("unauthenticated");
-          }
-        } catch (_e) {
-          document.documentElement.classList.add("unauthenticated");
-        }
-      })();
-    </script>
-    <style>
-      .unauthenticated .auth-required {
-        display: none;
-      }
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Happenings</title>
+		<meta name="description" content="Keep track of what's happening" />
+		<meta
+			name="theme-color"
+			content="#fafafa"
+			media="(prefers-color-scheme: light)"
+		/>
+		<meta
+			name="theme-color"
+			content="#171717"
+			media="(prefers-color-scheme: dark)"
+		/>
+		<meta
+			name="apple-mobile-web-app-status-bar-style"
+			content="black-translucent"
+		/>
+		<script>
+			(() => {
+				const storedTheme = localStorage.getItem("theme");
+				if (
+					storedTheme === "dark" ||
+					(!storedTheme &&
+						window.matchMedia("(prefers-color-scheme: dark)")
+							.matches)
+				) {
+					document.documentElement.classList.add("dark");
+				}
+			})();
+			(() => {
+				try {
+					const userData = localStorage.getItem("happenings_user");
+					if (userData && JSON.parse(userData).isAuthenticated) {
+						document.documentElement.classList.add("authenticated");
+					} else {
+						document.documentElement.classList.add(
+							"unauthenticated",
+						);
+					}
+				} catch (_e) {
+					document.documentElement.classList.add("unauthenticated");
+				}
+			})();
+		</script>
+		<style>
+			.unauthenticated .auth-required {
+				display: none;
+			}
 
-      .auth-message {
-        display: none;
-        text-align: center;
-        padding: 2rem 0;
-      }
+			.auth-message {
+				display: none;
+				text-align: center;
+				padding: 2rem 0;
+			}
 
-      .unauthenticated .auth-message {
-        display: block;
-      }
-    </style>
-    <link href="/styles.css" rel="stylesheet" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" href="" />
-  </head>
-  <body
-    class="bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased"
-  >
-    <main class="max-w-xl mx-auto px-4 sm:px-5 md:px-6">
-      <div
-        class="sticky-header sticky top-0 bg-neutral-50 dark:bg-neutral-900 pt-[env(safe-area-inset-top)] z-10"
-      >
-        <header
-          id="header"
-          class="flex justify-between items-center pt-6 pb-4 shrink-0"
-        >
-          <div class="flex items-center gap-1">
-            <button
-              id="titleInfoButton"
-              class="title-button"
-              title="About Happenings"
-            >
-              <h1>Happenings</h1>
-            </button>
-            <button
-              id="calendarButton"
-              title="Calendar Subscription"
-              class="header-icon-button auth-required"
-              aria-label="Calendar Link"
-            >
-              <i data-lucide="calendar-plus"></i>
-            </button>
-          </div>
-          <div class="flex gap-1">
-            <button
-              id="userButton"
-              title="User Account"
-              class="header-icon-button"
-            >
-              <i data-lucide="log-in"></i>
-            </button>
-            <button
-              id="theme-toggle"
-              title="Theme Toggle"
-              class="header-icon-button"
-            >
-              <i data-lucide="moon"></i>
-            </button>
-          </div>
-        </header>
+			.unauthenticated .auth-message {
+				display: block;
+			}
+		</style>
+		<link href="/styles.css" rel="stylesheet" />
+		<link rel="manifest" href="/manifest.json" />
+		<link rel="icon" href="" />
+	</head>
+	<body
+		class="bg-neutral-50 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-50 antialiased"
+	>
+		<main class="max-w-xl mx-auto px-4 sm:px-5 md:px-6">
+			<div
+				class="sticky-header sticky top-0 bg-neutral-50 dark:bg-neutral-900 pt-[env(safe-area-inset-top)] z-10"
+			>
+				<header
+					id="header"
+					class="flex justify-between items-center pt-6 pb-4 shrink-0"
+				>
+					<div class="flex items-center gap-1">
+						<button
+							id="titleInfoButton"
+							class="title-button"
+							title="About Happenings"
+						>
+							<h1>Happenings</h1>
+						</button>
+						<button
+							id="calendarButton"
+							title="Calendar Subscription"
+							class="header-icon-button auth-required"
+							aria-label="Calendar Link"
+						>
+							<i data-lucide="calendar-plus"></i>
+						</button>
+					</div>
+					<div class="flex gap-1">
+						<button
+							id="userButton"
+							title="User Account"
+							class="header-icon-button"
+						>
+							<i data-lucide="log-in"></i>
+						</button>
+						<button
+							id="theme-toggle"
+							title="Theme Toggle"
+							class="header-icon-button"
+						>
+							<i data-lucide="moon"></i>
+						</button>
+					</div>
+				</header>
 
-        <form
-          id="linkForm"
-          class="flex border border-neutral-200 dark:border-neutral-700 rounded-md overflow-hidden mb-4 auth-required"
-        >
-          <button
-            type="button"
-            id="pasteButton"
-            title="Paste from clipboard"
-            class="form-adjacent-button svg-interactive-opacity bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
-          >
-            <i data-lucide="clipboard-paste"></i>
-          </button>
-          <input
-            type="url"
-            id="linkInput"
-            placeholder="Add an event link or upload a photo"
-            class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden placeholder-neutral-500 dark:placeholder-neutral-400"
-          />
-          <input type="file" id="photoInput" accept="image/*" class="hidden" />
-          <button
-            type="button"
-            id="uploadPhotoButton"
-            title="Upload photo"
-            class="form-adjacent-button svg-interactive-opacity hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
-          >
-            <i data-lucide="camera"></i>
-          </button>
-          <button
-            type="submit"
-            title="Add event link"
-            class="form-adjacent-button svg-interactive-opacity disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
-          >
-            <i data-lucide="list-plus"></i>
-          </button>
-        </form>
-      </div>
+				<form
+					id="linkForm"
+					class="flex border border-neutral-200 dark:border-neutral-700 rounded-md overflow-hidden mb-4 auth-required"
+				>
+					<button
+						type="button"
+						id="pasteButton"
+						title="Paste from clipboard"
+						class="form-adjacent-button svg-interactive-opacity bg-neutral-50 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
+					>
+						<i data-lucide="clipboard-paste"></i>
+					</button>
+					<input
+						type="url"
+						id="linkInput"
+						placeholder="Add an event link or upload a photo"
+						class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden placeholder-neutral-500 dark:placeholder-neutral-400"
+					/>
+					<input
+						type="file"
+						id="photoInput"
+						accept="image/*"
+						class="hidden"
+					/>
+					<button
+						type="button"
+						id="uploadPhotoButton"
+						title="Upload photo"
+						class="form-adjacent-button svg-interactive-opacity hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
+					>
+						<i data-lucide="camera"></i>
+					</button>
+					<button
+						type="submit"
+						title="Add event link"
+						class="form-adjacent-button svg-interactive-opacity disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
+					>
+						<i data-lucide="list-plus"></i>
+					</button>
+				</form>
+			</div>
 
-      <div id="error" aria-hidden="true" class="hidden"></div>
-      <div
-        class="auth-message mt-4 flex flex-col items-center justify-center p-6 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white/50 dark:bg-neutral-800/50 backdrop-blur-sm"
-      >
-        <h2 class="text-lg font-medium text-neutral-800 dark:text-neutral-200">
-          What's going on?
-        </h2>
-        <p class="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-4">
-          Track all your events in one place
-        </p>
-        <button
-          id="signInPromptBtn"
-          class="dialog-btn dialog-btn-primary text-sm"
-        >
-          Get Started
-        </button>
-      </div>
-      <ul
-        id="linkList"
-        role="list"
-        class="space-y-3 auth-required pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-      ></ul>
-    </main>
+			<div id="error" aria-hidden="true" class="hidden"></div>
+			<div
+				class="auth-message mt-4 flex flex-col items-center justify-center p-6 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white/50 dark:bg-neutral-800/50 backdrop-blur-sm"
+			>
+				<h2
+					class="text-lg font-medium text-neutral-800 dark:text-neutral-200"
+				>
+					What's going on?
+				</h2>
+				<p
+					class="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-4"
+				>
+					Track all your events in one place
+				</p>
+				<button
+					id="signInPromptBtn"
+					class="dialog-btn dialog-btn-primary text-sm"
+				>
+					Get Started
+				</button>
+			</div>
+			<ul
+				id="linkList"
+				role="list"
+				class="space-y-3 auth-required pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+			></ul>
+		</main>
 
-    <div
-      id="statusBar"
-      aria-hidden="true"
-      class="opacity-0 transition-all duration-200 backdrop-filter backdrop-blur-sm bg-black/90 dark:bg-white/90 text-white dark:text-black px-4 py-2 rounded-full text-sm max-w-[90%] pointer-events-none"
-    ></div>
+		<div
+			id="statusBar"
+			aria-hidden="true"
+			class="opacity-0 transition-all duration-200 backdrop-filter backdrop-blur-sm bg-black/90 dark:bg-white/90 text-white dark:text-black px-4 py-2 rounded-full text-sm max-w-[90%] pointer-events-none"
+		></div>
 
-    <dialog class="image-dialog" aria-label="Image preview">
-      <button class="image-dialog-close" aria-label="Close image preview">
-        <i data-lucide="minimize-2"></i>
-      </button>
-      <img src="" alt="Event preview" />
-    </dialog>
+		<dialog class="image-dialog" aria-label="Image preview">
+			<button class="image-dialog-close" aria-label="Close image preview">
+				<i data-lucide="minimize-2"></i>
+			</button>
+			<img src="" alt="Event preview" />
+		</dialog>
 
-    <dialog id="infoDialog" class="p-6">
-      <h2>What is this?</h2>
-      <div class="space-y-4 text-sm text-neutral-600 dark:text-neutral-400">
-        <p>It's easy to lose track of events.</p>
-        <p>
-          Posted randomly across chats, photos taken of fliers, and feeble
-          attempts to integrate it in a calendar.
-        </p>
-        <p>
-          Drop those links and photos in Happenings and get the details at a
-          glance and add them automatically to your calendar.
-        </p>
-      </div>
-      <button
-        class="dialog-btn dialog-btn-primary w-full mt-6 text-center text-sm rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
-        onclick="this.closest('dialog').close()"
-      >
-        Got it
-      </button>
-    </dialog>
+		<dialog id="infoDialog" class="p-6">
+			<h2>What is this?</h2>
+			<div
+				class="space-y-4 text-sm text-neutral-600 dark:text-neutral-400"
+			>
+				<p>It's easy to lose track of events.</p>
+				<p>
+					Posted randomly across chats, photos taken of fliers, and
+					feeble attempts to integrate it in a calendar.
+				</p>
+				<p>
+					Drop those links and photos in Happenings and get the
+					details at a glance and add them automatically to your
+					calendar.
+				</p>
+			</div>
+			<button
+				class="dialog-btn dialog-btn-primary w-full mt-6 text-center text-sm rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+				onclick="this.closest('dialog').close()"
+			>
+				Got it
+			</button>
+		</dialog>
 
-    <dialog id="authDialog" class="overflow-visible p-6">
-      <h2 id="authTitle">Sign In</h2>
+		<dialog id="authDialog" class="overflow-visible p-6">
+			<h2 id="authTitle">Sign In</h2>
 
-      <form id="authForm" class="space-y-4 mt-4">
-        <div class="flex items-end gap-3">
-          <div class="flex-1">
-            <input
-              type="text"
-              id="username"
-              class="w-full h-[38px] p-2 border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
-              placeholder="Username"
-              pattern="[a-z0-9\-]{3,20}"
-              title="Username (3-20 lowercase letters, numbers, or hyphens)"
-              aria-label="Username"
-              required
-            />
-          </div>
-          <div class="relative flex justify-end">
-            <button
-              type="button"
-              id="emojiPickerBtn"
-              class="h-[38px] min-w-[38px] px-2 flex items-center justify-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
-              title="Choose an emoji password"
-              aria-label="Emoji password"
-            >
-              😀
-            </button>
-            <div
-              id="emojiPickerContainer"
-              class="hidden absolute z-50 top-full right-0 mt-1"
-            ></div>
-            <input type="hidden" id="password" required />
-          </div>
-        </div>
+			<form id="authForm" class="space-y-4 mt-4">
+				<div class="flex items-end gap-3">
+					<div class="flex-1">
+						<input
+							type="text"
+							id="username"
+							class="w-full h-[38px] p-2 border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+							placeholder="Username"
+							pattern="[a-z0-9\-]{3,20}"
+							title="Username (3-20 lowercase letters, numbers, or hyphens)"
+							aria-label="Username"
+							required
+						/>
+					</div>
+					<div class="relative flex justify-end">
+						<button
+							type="button"
+							id="emojiPickerBtn"
+							class="h-[38px] min-w-[38px] px-2 flex items-center justify-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+							title="Choose an emoji password"
+							aria-label="Emoji password"
+						>
+							😀
+						</button>
+						<div
+							id="emojiPickerContainer"
+							class="hidden absolute z-50 top-full right-0 mt-1"
+						></div>
+						<input type="hidden" id="password" required />
+					</div>
+				</div>
 
-        <div class="flex flex-col gap-4">
-          <button
-            type="submit"
-            id="submitAuthBtn"
-            class="dialog-btn dialog-btn-primary w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
-          >
-            Login
-          </button>
+				<div class="flex flex-col gap-4">
+					<button
+						type="submit"
+						id="submitAuthBtn"
+						class="dialog-btn dialog-btn-primary w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+					>
+						Login
+					</button>
 
-          <div class="relative text-center">
-            <div class="absolute inset-0 flex items-center">
-              <div
-                class="w-full border-t border-neutral-200 dark:border-neutral-700"
-              ></div>
-            </div>
-          </div>
+					<div class="relative text-center">
+						<div class="absolute inset-0 flex items-center">
+							<div
+								class="w-full border-t border-neutral-200 dark:border-neutral-700"
+							></div>
+						</div>
+					</div>
 
-          <button
-            type="button"
-            id="authToggleBtn"
-            class="text-link-button py-0 px-0"
-          >
-            New user? Create account
-          </button>
-        </div>
-      </form>
-    </dialog>
+					<button
+						type="button"
+						id="authToggleBtn"
+						class="text-link-button py-0 px-0"
+					>
+						New user? Create account
+					</button>
+				</div>
+			</form>
+		</dialog>
 
-    <dialog id="userDialog" class="p-6">
-      <h2>Account</h2>
-      <div class="mb-4 mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-        <span>Signed in as </span>
-        <span
-          id="accountUsername"
-          class="font-medium text-neutral-800 dark:text-neutral-200"
-        ></span>
-      </div>
-      <div class="space-y-2">
-        <button
-          id="logoutBtn"
-          class="dialog-btn dialog-btn-secondary text-sm w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
-        >
-          Sign Out
-        </button>
-        <button
-          id="clearAllEventsBtn"
-          class="dialog-btn bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-800 dark:text-red-300 w-full focus:outline-none focus:bg-red-200 dark:focus:bg-red-900/50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-400 dark:focus-visible:ring-red-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-          disabled
-        >
-          Clear Events
-        </button>
-        <button
-          id="deleteAccountBtn"
-          class="dialog-btn bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-800 dark:text-red-300 w-full focus:outline-none focus:bg-red-200 dark:focus:bg-red-900/50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-400 dark:focus-visible:ring-red-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          Delete Account
-        </button>
-      </div>
-    </dialog>
+		<dialog id="userDialog" class="p-6">
+			<h2>Account</h2>
+			<div
+				class="mb-4 mt-2 text-sm text-neutral-600 dark:text-neutral-400"
+			>
+				<span>Signed in as </span>
+				<span
+					id="accountUsername"
+					class="font-medium text-neutral-800 dark:text-neutral-200"
+				></span>
+			</div>
+			<div class="space-y-2">
+				<button
+					id="logoutBtn"
+					class="dialog-btn dialog-btn-secondary text-sm w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+				>
+					Sign Out
+				</button>
+				<button
+					id="clearAllEventsBtn"
+					class="dialog-btn bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-800 dark:text-red-300 w-full focus:outline-none focus:bg-red-200 dark:focus:bg-red-900/50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-400 dark:focus-visible:ring-red-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+					disabled
+				>
+					Clear Events
+				</button>
+				<button
+					id="deleteAccountBtn"
+					class="dialog-btn bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-800 dark:text-red-300 w-full focus:outline-none focus:bg-red-200 dark:focus:bg-red-900/50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-400 dark:focus-visible:ring-red-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+				>
+					Delete Account
+				</button>
+			</div>
+		</dialog>
 
-    <dialog id="calendarDialog" class="p-6">
-      <h2>Calendar Subscription</h2>
-      <p class="text-sm text-neutral-600 dark:text-neutral-400 mt-2 mb-4">
-        Copy this URL and add it to your calendar app (e.g., via "Add Calendar
-        from URL" or "Subscribe"). Keep this URL private.
-      </p>
-      <div
-        class="flex items-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 overflow-hidden"
-      >
-        <input
-          type="text"
-          id="calendarUrlInput"
-          class="flex-1 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-none text-sm text-neutral-700 dark:text-neutral-300 truncate"
-          readonly
-          placeholder="Loading URL..."
-        />
-        <button
-          type="button"
-          id="copyCalendarUrlBtn"
-          class="form-adjacent-button px-3 py-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
-          title="Copy URL"
-        >
-          📋
-        </button>
-      </div>
-      <div class="flex flex-col sm:flex-row gap-2 mt-6">
-        <button
-          id="regenerateTokenBtn"
-          class="dialog-btn dialog-btn-secondary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
-        >
-          Regenerate URL
-        </button>
-        <button
-          id="closeCalendarDialogBtn"
-          class="dialog-btn dialog-btn-primary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
-        >
-          Close
-        </button>
-      </div>
-    </dialog>
+		<dialog id="calendarDialog" class="p-6">
+			<h2>Calendar Subscription</h2>
+			<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-2 mb-4">
+				Copy this URL and add it to your calendar app (e.g., via "Add
+				Calendar from URL" or "Subscribe"). Keep this URL private.
+			</p>
+			<div
+				class="flex items-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 overflow-hidden"
+			>
+				<input
+					type="text"
+					id="calendarUrlInput"
+					class="flex-1 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-none text-sm text-neutral-700 dark:text-neutral-300 truncate"
+					readonly
+					placeholder="Loading URL..."
+				/>
+				<button
+					type="button"
+					id="copyCalendarUrlBtn"
+					class="form-adjacent-button px-3 py-2 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:bg-neutral-200 dark:focus:bg-neutral-700"
+					title="Copy URL"
+				>
+					📋
+				</button>
+			</div>
+			<div class="flex flex-col sm:flex-row gap-2 mt-6">
+				<button
+					id="regenerateTokenBtn"
+					class="dialog-btn dialog-btn-secondary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+				>
+					Regenerate URL
+				</button>
+				<button
+					id="closeCalendarDialogBtn"
+					class="dialog-btn dialog-btn-primary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+				>
+					Close
+				</button>
+			</div>
+		</dialog>
 
-    <script type="module" src="/app.js"></script>
-    <script type="module">
-      import { createIcons, icons } from "lucide";
-      createIcons({ icons });
-    </script>
-  </body>
+		<script type="module" src="/app.js"></script>
+	</body>
 </html>

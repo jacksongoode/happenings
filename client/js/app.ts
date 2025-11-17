@@ -1,5 +1,9 @@
 import type { LinkEntry } from "../../common/types";
 import { API } from "./api";
+/**
+ * Fetches initial data from the API and populates the local state.
+ */
+import { initIcons } from "./icons";
 import {
 	compressImage,
 	formatFileSize,
@@ -23,9 +27,8 @@ import {
 	normalizeEventUrl,
 } from "./utils";
 
-/**
- * Fetches initial data from the API and populates the local state.
- */
+initIcons();
+
 export const initializeData = async () => {
 	try {
 		const entries: LinkEntry[] = await API.get();
