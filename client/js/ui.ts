@@ -436,7 +436,12 @@ const UI = {
 		};
 		const futureGroups = groupEntries(futureEvents);
 
-		const newSectionsData = [];
+		const newSectionsData: {
+			id: string;
+			data: LinkEntry[];
+			type: "past" | "undated" | "future";
+			date?: Date;
+		}[] = [];
 		if (pastEvents.length > 0) {
 			newSectionsData.push({
 				id: "past-events",
@@ -489,7 +494,7 @@ const UI = {
 		});
 
 		newSectionElements.forEach((el, index) => {
-			if (list.children[index] !== el) {
+			if (el && list.children[index] !== el) {
 				list.insertBefore(el, list.children[index] || null);
 			}
 		});
@@ -592,7 +597,7 @@ const UI = {
 		});
 
 		newCardElements.forEach((cardEl, index) => {
-			if (container.children[index] !== cardEl) {
+			if (cardEl && container.children[index] !== cardEl) {
 				container.insertBefore(cardEl, container.children[index] || null);
 			}
 		});
@@ -636,7 +641,7 @@ const UI = {
                 </div>
             </div>
             <div class="flex items-center gap-2 ml-4">
-                 <button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/[.05] dark:hover:bg-white/[.05]" aria-label="Clear all past events">Clear All</button>
+                 <button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Clear all past events">Clear All</button>
                  <span class="toggle-indicator text-lg text-neutral-500 dark:text-neutral-400 transition-transform duration-300 ${
 										isExpanded ? "rotate-90" : ""
 									}">→</span>

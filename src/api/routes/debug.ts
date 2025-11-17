@@ -1,4 +1,4 @@
-import { EventParserService } from "../../services/ai";
+import type { EventParserService } from "../../services/ai";
 import {
 	createErrorResponse,
 	createResponse,
@@ -10,20 +10,19 @@ import type { Router } from "../router";
 interface DebugRouteDeps {
 	router: Router;
 	env: Env;
+	eventParser: EventParserService;
 }
 
-export const registerDebugRoutes = ({ router, env }: DebugRouteDeps) => {
+export const registerDebugRoutes = ({
+	router,
+	eventParser,
+}: DebugRouteDeps) => {
 	router.add(
 		"GET",
 		"/api/debug/files",
 		async () => {
 			try {
-				const eventParserService = new EventParserService(
-					env.GROQ_API_KEY,
-					env.HAPPENINGS,
-					env.MAX_AI_CONTENT_LENGTH,
-				);
-				const files = await eventParserService.listDebugFiles();
+				const files = await eventParser.listDebugFiles();
 				return jsonResponse(createSuccessResponse({ files }));
 			} catch (error) {
 				return jsonResponse(
@@ -46,12 +45,7 @@ export const registerDebugRoutes = ({ router, env }: DebugRouteDeps) => {
 					);
 				}
 
-				const eventParserService = new EventParserService(
-					env.GROQ_API_KEY,
-					env.HAPPENINGS,
-					env.MAX_AI_CONTENT_LENGTH,
-				);
-				const content = await eventParserService.getDebugContent(filename);
+				const content = await eventParser.getDebugContent(filename);
 
 				if (!content) {
 					return jsonResponse(
