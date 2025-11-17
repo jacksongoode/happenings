@@ -1,17 +1,19 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
-import Groq from "groq-sdk";
 import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
 import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { isValidUrl } from "../../common/utils/url-utils";
+import type { EntryDetails } from "../../common/types";
+import type { AiProvider } from "../declarations";
 import {
 	calculateSortDateTime,
 	processDateInfo,
 	processTimeInfo,
 } from "../utils/datetime-utils";
 import { USER_AGENTS } from "../utils/user-agents.generated";
+import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
@@ -44,32 +46,21 @@ const clean = (v: string | null | undefined): string | undefined =>
  */
 export class EventParserService {
 	private debugLogger: DebugLogger;
-	private client: Groq;
-	private textModel: string;
-	private visionModel: string;
 
 	public getScraper() {
 		return scraper;
 	}
 
-	/**
-	 * Creates an instance of the EventParserService.
-	 * @param apiKey The API key for the Groq service.
-	 * @param kv The KVNamespace for caching results.
-	 */
 	constructor(
-		private apiKey: string,
+		private provider: AiProvider,
+		private textClient: AiClient,
+		private visionClient: AiClient,
 		private kv: KVNamespace,
-		private maxContentLength: number = 15000,
-		textModel: string = "openai/gpt-oss-20b",
-		visionModel: string = "meta-llama/llama-4-maverick-17b-128e-instruct",
+		private maxContentLength: number,
+		private textModel: string,
+		private visionModel: string,
+		private retryCount: number,
 	) {
-		if (!this.apiKey) {
-			console.error("Missing Groq API key");
-		}
-		this.textModel = textModel;
-		this.visionModel = visionModel;
-		this.client = new Groq({ apiKey: this.apiKey });
 		this.debugLogger = new DebugLogger(this.kv);
 	}
 
@@ -80,20 +71,24 @@ export class EventParserService {
 		return retry(
 			async () => {
 				try {
-					const c = await this.client.chat.completions.create({
+					const c = await this.visionClient.chat.completions.create({
 						model: this.visionModel,
 						messages: messages as any,
 						temperature: 0.1,
-						max_tokens: 2048,
+						max_tokens: 4096,
 						response_format: { type: "json_object" },
 					});
-					return c.choices?.[0]?.message?.content ?? null;
+					const text = c.choices[0]?.message?.content;
+					if (!text) {
+						throw new RetriableError("No content in Groq vision response");
+					}
+					return text;
 				} catch (err) {
 					console.warn("Groq vision API error, retrying...", err);
 					throw new RetriableError("Groq vision API error");
 				}
 			},
-			2,
+			this.retryCount,
 			retryDelayMs,
 		).catch((err) => {
 			console.error("Groq vision API error (after retries):", err);
@@ -111,14 +106,9 @@ export class EventParserService {
 	 */
 	async parseEventDetailsFromPhotoUrl(
 		photoUrl: string,
-		_filename?: string,
 		visitorTimezone?: string,
 		visitorLanguage?: string,
 	) {
-		if (!this.apiKey) {
-			console.warn("No API key available for photo URL analysis");
-			return this.getFallback(); // Do not leak original image when failing early
-		}
 		if (!isValidUrl(photoUrl)) {
 			console.warn("Invalid photo URL provided for analysis:", photoUrl);
 			return this.getFallback();
@@ -212,12 +202,6 @@ export class EventParserService {
 		visitorLanguage?: string,
 		baseUrl?: string,
 	) {
-		// baseUrl (if provided) ensures absolute debug URLs instead of relative paths
-		if (!this.apiKey) {
-			console.warn("No API key available");
-			return this.getFallback();
-		}
-
 		const decodedUrl = decodeURIComponent(url);
 		const cacheKey = `analysis:${decodedUrl}`;
 
@@ -366,9 +350,11 @@ ${textContent}`.slice(
 				.replace("{{TIMEZONE}}", currentTimezone)
 				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
 
-			let text: string | undefined;
+			let text: string | null = null;
 			try {
-				const completion = await this.client.chat.completions.create({
+				const completion = await (
+					this.textClient as any
+				).chat.completions.create({
 					model: this.textModel,
 					messages: [
 						{ role: "system", content: processedPrompt },
@@ -377,15 +363,15 @@ ${textContent}`.slice(
 					temperature: 0.1,
 					response_format: { type: "json_object" },
 				});
-				text = completion.choices?.[0]?.message?.content ?? undefined;
+				text = completion.choices[0].message.content;
 			} catch (err) {
-				console.warn("Groq API error (SDK):", err);
-				return this.getFallback(image);
+				console.warn(`${this.provider} API error (SDK):`, err);
+				return this.getFallback({ image });
 			}
 
 			if (!text) {
-				console.warn("No content in Groq URL response");
-				return this.getFallback(image);
+				console.warn(`No content in ${this.provider} URL response`);
+				return this.getFallback({ image });
 			}
 
 			await this.debugLogger.updateDebugSession(debugUrl, {
@@ -415,7 +401,7 @@ ${textContent}`.slice(
 				console.error(
 					"Missing required fields (title or startDate) after parsing",
 				);
-				return this.getFallback(image);
+				return this.getFallback({ image });
 			}
 
 			console.log("Details:", details);
@@ -429,7 +415,7 @@ ${textContent}`.slice(
 				`Error during event URL parsing for ${url}:`,
 				error instanceof Error ? error.message : error,
 			);
-			return this.getFallback(image);
+			return this.getFallback({ image });
 		}
 	}
 
@@ -447,10 +433,10 @@ ${textContent}`.slice(
 		// Handle invalid input immediately.
 		if (!text) {
 			console.warn("parseResponse received empty text.");
-			return this.getFallbackDetails(
-				"Unable to parse event: LLM returned empty response",
-				sourceUrl,
-			);
+			return this.getFallback({
+				description: "Unable to parse event: LLM returned empty response",
+				url: sourceUrl,
+			});
 		}
 
 		try {
@@ -503,9 +489,11 @@ ${textContent}`.slice(
 		} catch (error) {
 			console.warn("Warning during JSON parsing in parseResponse:", error);
 			// Use the original extractedImage for the fallback if parsing fails
+			// Use the original extractedImage for the fallback if parsing fails
+			const fallback = this.getFallback({ image: extractedImage });
 			return {
-				...this.getFallback(extractedImage), // Ensure fallback includes necessary fields
-				sortDateTime: "9999-12-31T23:59:59",
+				...fallback,
+				sortDateTime: fallback.sortDateTime || "9999-12-31T23:59:59",
 			};
 		}
 	}
@@ -538,17 +526,16 @@ ${textContent}`.slice(
 	}
 
 	/** Returns a default fallback object when parsing fails. */
-	private getFallback(image?: string) {
-		return {
+	private getFallback(fallbackData?: Partial<EntryDetails>): EntryDetails {
+		const defaults: EntryDetails = {
 			title: "Unable to parse event",
+			description: "No description available.",
 			date: "Date TBD",
 			time: "No specific time",
 			location_title: "",
 			location: "Location unknown",
-			description: "No description available",
 			price: "Price not specified",
 			organizer: "Organizer not specified",
-			image,
 			accessibility_caption: "",
 			startDate: undefined,
 			endDate: undefined,
@@ -556,6 +543,7 @@ ${textContent}`.slice(
 			endTime: undefined,
 			sortDateTime: "9999-12-31T23:59:59",
 		};
+		return { ...defaults, ...fallbackData };
 	}
 
 	/**

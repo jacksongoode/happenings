@@ -137,14 +137,6 @@
 		@apply select-none;
 	}
 
-	.event-card .event-subtext {
-		background-color: rgb(242, 242, 242);
-	}
-
-	.dark .event-card .event-subtext {
-		background-color: rgb(29, 29, 29);
-	}
-
 	.event-subtext {
 		transition:
 			opacity 300ms ease-out,

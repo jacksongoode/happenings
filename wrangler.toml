@@ -11,6 +11,10 @@ kv_namespaces = [
 [vars]
 PUBLIC_WORKER_URL = "https://happenings.now" # Replace with your actual deployed worker URL
 MAX_AI_CONTENT_LENGTH = 15000
+AI_PROVIDER = "cerebras"
+TEXT_MODEL = "gpt-oss-120b"
+VISION_MODEL = "meta-llama/llama-4-maverick-17b-128e-instruct"
+RETRY_COUNT = 3
 
 [[r2_buckets]]
 binding = "IMAGE_BUCKET"                          # Binding name used in the worker code (e.g., env.IMAGE_BUCKET)

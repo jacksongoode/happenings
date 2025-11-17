@@ -18,14 +18,14 @@
 import type { LinkEntry } from "../../../common/types";
 import { decodeAllEscapes } from "../text-utils";
 
+const DEFAULT_REQUEST_RETRIES = 3;
+const INITIAL_REQUEST_DELAY_MS = 1000;
+
 /**
  * Implements the Parser interface for extracting data from Instagram posts.
  * Handles fetching content with appropriate headers and parsing HTML/JSON structures.
  */
 export class InstagramParser {
-	private static readonly DEFAULT_REQUEST_RETRIES = 3;
-	private static readonly INITIAL_REQUEST_DELAY_MS = 1000;
-
 	private readonly headers = {
 		"User-Agent":
 			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -243,11 +243,12 @@ export class InstagramParser {
 	private async requestWithBackoff(
 		url: string,
 		options: RequestInit,
-		retries = InstagramParser.DEFAULT_REQUEST_RETRIES,
+		retries?: number,
 	): Promise<Response> {
+		const finalRetries = retries ?? DEFAULT_REQUEST_RETRIES;
 		let lastError: unknown;
-		let delay = InstagramParser.INITIAL_REQUEST_DELAY_MS;
-		for (let attempt = 0; attempt < retries; attempt++) {
+		let delay = INITIAL_REQUEST_DELAY_MS;
+		for (let attempt = 0; attempt < finalRetries; attempt++) {
 			try {
 				return await fetch(url, options);
 			} catch (error) {
