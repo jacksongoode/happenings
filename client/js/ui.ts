@@ -1,8 +1,9 @@
-import { createIcons, icons } from "lucide";
+import { Image, Trash2 } from "lucide";
 import { onSet } from "nanostores";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { API } from "./api";
 import { handleDeleteById } from "./app";
+import { createIcons } from "./icons";
 import { $localEntries, setLocalEntries } from "./state";
 import { getFavicon, getImageProxyUrl } from "./utils";
 
@@ -524,8 +525,7 @@ const UI = {
 		requestAnimationFrame(() => {
 			list.classList.toggle("list-visible", entries.length > 0);
 		});
-
-		createIcons({ icons });
+		createIcons({ icons: { Image, Trash2 } });
 	},
 
 	_createSectionEl(

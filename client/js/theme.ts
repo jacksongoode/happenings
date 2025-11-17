@@ -1,4 +1,5 @@
-import { createIcons, icons } from "lucide";
+import { Moon, Sun } from "lucide";
+import { createIcons } from "./icons";
 
 /**
  * Manages the theme of the application (light/dark mode).
@@ -92,7 +93,7 @@ const ThemeManager = {
 	updateToggleText(toggle) {
 		const isDark = document.documentElement.classList.contains("dark");
 		toggle.innerHTML = `<i data-lucide="${isDark ? "sun" : "moon"}"></i>`;
-		createIcons({ icons });
+		createIcons({ icons: { Sun, Moon } });
 		toggle.setAttribute(
 			"aria-label",
 			isDark ? "Switch to light mode" : "Switch to dark mode",
