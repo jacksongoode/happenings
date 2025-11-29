@@ -14,7 +14,6 @@ export interface AiClient {
 // Adapter for the Groq SDK to conform to the AiClient interface.
 class GroqClient implements AiClient {
 	chat: AiClient["chat"];
-	private client: Groq;
 	constructor(apiKey: string) {
 		this.client = new Groq({ apiKey });
 		this.chat = this.client.chat;
@@ -24,7 +23,6 @@ class GroqClient implements AiClient {
 // Adapter for the Cerebras SDK to conform to the AiClient interface.
 class CerebrasClient implements AiClient {
 	chat: AiClient["chat"];
-	private client: Cerebras;
 	constructor(apiKey: string) {
 		this.client = new Cerebras({ apiKey });
 		this.chat = this.client.chat;

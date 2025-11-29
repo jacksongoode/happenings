@@ -65,7 +65,7 @@ export const processSourceAndCreateEntry = async (
 				});
 
 			entryPrimaryUrl = `${publicBaseUrl()}/images/${sourceInput.r2Key}`;
-			const r2Filename = baseName(sourceInput.r2Key);
+			const _r2Filename = baseName(sourceInput.r2Key);
 			await ensureR2Available(sourceInput.r2Key).catch((err) => {
 				console.error("Failed to verify R2 object availability", err);
 				throw new ValidationError("Public image is not available", 504);
@@ -94,7 +94,7 @@ export const processSourceAndCreateEntry = async (
 
 		case "directPhotoUrl": {
 			entryPrimaryUrl = sourceInput.photoUrl;
-			const directPhotoFilename =
+			const _directPhotoFilename =
 				sourceInput.filename ||
 				entryPrimaryUrl.substring(entryPrimaryUrl.lastIndexOf("/") + 1);
 			details = await eventParser.parseEventDetailsFromPhotoUrl(
