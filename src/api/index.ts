@@ -1,7 +1,7 @@
+import type { KVNamespace } from "@cloudflare/workers-types";
 import { EventParserService } from "../services/ai";
 import { AiClientFactory } from "../services/ai-client";
 import { KVLinkService } from "../services/links";
-import type { KVNamespace } from "@cloudflare/workers-types";
 import type { ServerUser } from "../utils/auth-utils";
 import { corsHeaders } from "./helpers";
 import { Router } from "./router";

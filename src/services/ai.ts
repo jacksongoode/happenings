@@ -253,7 +253,6 @@ export class EventParserService {
 			}
 
 			let contentForAI: string;
-			image = undefined;
 
 			if (parser instanceof InstagramParser) {
 				const details = parser.parseContent(initialContent, contentType);
@@ -263,7 +262,7 @@ export class EventParserService {
 					_type: "instagram",
 					caption: details?.description || "",
 					accessibility_caption: details?.accessibility_caption || "",
-					image: details?.image,
+					image,
 					hashtags: details?.hashtags || [],
 					mentions: details?.mentions || [],
 					user: details?.user?.username,

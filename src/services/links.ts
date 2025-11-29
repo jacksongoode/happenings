@@ -14,8 +14,6 @@ import { parseDisplayDateTime } from "../utils/datetime-utils";
  * Handles operations based on the authenticated user context.
  */
 export class KVLinkService {
-	private static readonly FAVICON_CACHE_TTL_SECONDS = 2592000; // 30 days
-
 	private kv: KVNamespace;
 	private user: ServerUser;
 	private linksKey: string;

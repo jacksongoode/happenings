@@ -17,14 +17,14 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 
 	it("extracts caption, accessibility caption, image, hashtags, mentions, and user", () => {
 		const jsonData = {
-			post_caption: "Great show tonight! #Music #Live @venue @Host",
-			direct_accessibility_caption: "A crowded stage with lights.",
-			og_data: {
-				image: "https://cdn.example.com/post/abc123.jpg",
-				description: "Fallback OG Description",
-				site_name: "artist_official",
+			xig_polaris_media: {
+				caption: { text: "Great show tonight! #Music #Live @venue @Host" },
+				accessibility_caption: "A crowded stage with lights.",
+				image_versions2: {
+					candidates: [{ url: "https://cdn.example.com/post/abc123.jpg" }],
+				},
+				user: { username: "artist_official" },
 			},
-			user: { username: "artist_official" },
 		};
 
 		const details = parser.parseContent(jsonData, "json");
@@ -42,10 +42,12 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 
 	it("falls back to accessibility caption if post_caption missing", () => {
 		const jsonData = {
-			direct_accessibility_caption: "Alt text wins if caption absent.",
-			og_data: {
-				image: "https://cdn.example.com/post/img.png",
-				site_name: "user_handle",
+			xig_polaris_media: {
+				accessibility_caption: "Alt text wins if caption absent.",
+				image_versions2: {
+					candidates: [{ url: "https://cdn.example.com/post/img.png" }],
+				},
+				user: { username: "user_handle" },
 			},
 		};
 
@@ -63,23 +65,25 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 
 	it("derives username from nested user.owner/og fallback precedence", () => {
 		const jsonData = {
-			post_caption: "Caption #one @u1",
+			xig_polaris_media: {
+				caption: { text: "Caption #one @u1" },
+				image_versions2: {
+					candidates: [{ url: "https://cdn.example.com/a.jpg" }],
+				},
+				user: { username: "primary_user" },
+			},
+			// Fallback data if not in the primary blob
 			og_data: {
-				image: "https://cdn.example.com/a.jpg",
 				site_name: "og_site",
 			},
-			// Provide multiple possible fields to ensure priority ordering
-			user: { username: "primary_user" },
 			owner: { username: "owner_user" },
 		};
 
 		const details = parser.parseContent(jsonData, "json");
 		expect(details).toBeTruthy();
 		if (!details) return;
-		// In current implementation, user?.username is derived from:
-		// og_data.site_name || findInObject(...) || owner?.username || user?.username
-		// (See parseJson logic; adjust expectation if implementation priority changes.)
-		expect(details.user?.username).toBe("og_site");
+		// The new findValueByKey will find the first 'user' object and extract its username.
+		expect(details.user?.username).toBe("primary_user");
 	});
 });
 

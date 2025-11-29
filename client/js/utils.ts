@@ -37,17 +37,10 @@ export const getImageProxyUrl = (imageUrl: string): string => {
 		return imageUrl;
 	}
 
-	// Use proxy for Instagram CDN images
 	try {
-		const hostname = new URL(imageUrl).hostname;
-		if (
-			hostname.includes("instagram.com") ||
-			hostname.includes("cdninstagram.com")
-		) {
-			return `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
-		}
+		new URL(imageUrl); // Basic validation
 	} catch {
-		// Invalid URL, return as-is
+		return imageUrl; // Invalid URL, return as-is
 	}
 
 	return imageUrl;
