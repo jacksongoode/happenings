@@ -172,11 +172,11 @@ const UI = {
 							: url.includes("/images/")
 								? `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`
 								: faviconUrl
-									? `<div class="favicon-container w-6 h-6 shrink-0">
+									? `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
 											<div class="w-full h-full ${placeholderClass} favicon-placeholder"></div>
 											<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon" style="display:none;"
 												 onload="this.style.display=''; const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none';"
-												 onerror="const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none'; this.style.display='none';">
+												 onerror="this.parentElement.innerHTML='🌐';">
 										 </div>`
 									: `<div class="w-6 h-6 shrink-0 ${placeholderClass}"></div>`
 					}
@@ -185,9 +185,7 @@ const UI = {
 							${
 								isLoading
 									? `<div class="h-5 w-48 ${placeholderClass}"></div>`
-									: url.startsWith("photo://")
-										? `<a href="#" class="photo-link-text hover:underline" aria-label="Preview photo">${details.title || url}</a>`
-										: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`
+									: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`
 							}
 						</h3>
 						<div class="text-xs text-neutral-500 dark:text-neutral-400 mt-1 event-subtext">

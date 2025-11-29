@@ -205,7 +205,7 @@ async function handlePhotoUpload(file: File) {
 	const tempImageUrl = URL.createObjectURL(file);
 	const loadingEntry: LinkEntry = {
 		id: tempId,
-		url: `photo://${file.name}`,
+		url: tempImageUrl, // Use blob URL as temporary ID/URL until server responds
 		details: null,
 		tempPreviewUrl: tempImageUrl,
 	};

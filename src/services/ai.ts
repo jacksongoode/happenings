@@ -3,16 +3,16 @@ import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
+import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { isValidUrl } from "../../common/utils/url-utils";
-import type { EntryDetails } from "../../common/types";
 import type { AiProvider } from "../declarations";
 import {
 	calculateSortDateTime,
 	processDateInfo,
 	processTimeInfo,
 } from "../utils/datetime-utils";
-import { USER_AGENTS } from "../utils/user-agents.generated";
+import { getRandomUserAgent } from "../utils/user-agents";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import { ParserRegistry } from "./parsers";
@@ -26,15 +26,6 @@ const scraper = metascraper([
 	metascraperDescription(),
 	metascraperImage(),
 ]);
-
-/**
- * Gets a random user agent string.
- * @returns {string} A random user agent string.
- */
-function getRandomUserAgent(): string {
-	const index = Math.floor(Math.random() * USER_AGENTS.length);
-	return USER_AGENTS[index];
-}
 
 /** Normalizes optional string fields to `undefined` if null/empty/whitespace. */
 const clean = (v: string | null | undefined): string | undefined =>
