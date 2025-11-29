@@ -2,7 +2,7 @@ import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import timezonePlugin from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
-import ical, { ICalCalendarMethod } from "ical-generator";
+import ical, { ICalCalendarMethod, type ICalEventData } from "ical-generator";
 import { v4 as uuidv4 } from "uuid";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { KVLinkService } from "../../services/links";
@@ -87,7 +87,9 @@ const generateICS = (entries: LinkEntry[]): string => {
 			};
 
 			if (parsedEndDayjs) eventData.end = parsedEndDayjs;
-			const calEvent = calendar.createEvent(eventData);
+			const calEvent = calendar.createEvent(
+				eventData as unknown as ICalEventData,
+			);
 			if (entry.details.timezone) calEvent.timezone(entry.details.timezone);
 		});
 

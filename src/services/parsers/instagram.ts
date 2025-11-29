@@ -16,6 +16,7 @@
  * CLARITY: Clear separation between primary extraction and fallback methods.
  */
 import type { LinkEntry } from "../../../common/types";
+import { getRandomUserAgent } from "../../utils/user-agents";
 import { decodeAllEscapes } from "../text-utils";
 
 const DEFAULT_REQUEST_RETRIES = 3;
@@ -27,8 +28,7 @@ const INITIAL_REQUEST_DELAY_MS = 1000;
  */
 export class InstagramParser {
 	private readonly headers = {
-		"User-Agent":
-			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+		"User-Agent": getRandomUserAgent(),
 		Accept:
 			"text/html,application/json,application/xhtml+xml;q=0.9,image/webp,*/*;q=0.8",
 		"Accept-Language": "en-US,en;q=0.5",

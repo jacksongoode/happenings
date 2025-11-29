@@ -72,7 +72,6 @@ export const processSourceAndCreateEntry = async (
 			});
 			details = await eventParser.parseEventDetailsFromPhotoUrl(
 				entryPrimaryUrl,
-				r2Filename,
 				visitorTimezone,
 				visitorLanguage,
 			);
@@ -100,7 +99,6 @@ export const processSourceAndCreateEntry = async (
 				entryPrimaryUrl.substring(entryPrimaryUrl.lastIndexOf("/") + 1);
 			details = await eventParser.parseEventDetailsFromPhotoUrl(
 				entryPrimaryUrl,
-				directPhotoFilename,
 				visitorTimezone,
 				visitorLanguage,
 			);

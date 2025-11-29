@@ -175,4 +175,4 @@ dist
 
 dist/
 .turbo/
-*.generated.*
+src/utils/user-agents.ts
