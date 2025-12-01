@@ -22,16 +22,20 @@ const INITIAL_REQUEST_DELAY_MS = 1000;
  * Handles fetching content with appropriate headers and parsing HTML/JSON structures.
  */
 export class InstagramParser {
+	// TODO: This is quite hacky... there must be a better way.
 	private readonly headers = {
 		"User-Agent":
-			"Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1",
+			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
 		Accept:
-			"text/html,application/json,application/xhtml+xml;q=0.9,image/webp,*/*;q=0.8",
-		"Accept-Language": "en-US,en;q=0.5",
+			"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+		"Accept-Language": "en-US,en;q=0.9",
 		"Accept-Encoding": "gzip, deflate, br",
 		Connection: "keep-alive",
 		"Cache-Control": "no-cache",
-		"x-ig-app-id": "936619743392459", // A common public app ID
+		"Sec-Fetch-Dest": "document",
+		"Sec-Fetch-Mode": "navigate",
+		"Sec-Fetch-Site": "none",
+		"Upgrade-Insecure-Requests": "1",
 	};
 
 	/**
@@ -42,7 +46,11 @@ export class InstagramParser {
 	 */
 	async fetchContent(
 		url: string,
-	): Promise<{ content: string | Record<string, any>; type: "json" | "html" }> {
+	): Promise<{
+		content: string | Record<string, any>;
+		type: "json" | "html";
+		og_data: Record<string, string>;
+	}> {
 		try {
 			const response = await this.requestWithBackoff(
 				url,
@@ -57,6 +65,26 @@ export class InstagramParser {
 
 			const htmlText = await response.text();
 
+			// Extract OG Data from HTML (always useful as fallback)
+			const ogData: Record<string, string> = {};
+			const ogMatches = htmlText.matchAll(
+				/<meta\s+(?:property|name)="og:([^"]+)"\s+content="([^"]*)"/g,
+			);
+			for (const match of ogMatches) {
+				if (match[1] && match[2]) {
+					ogData[match[1]] = decodeAllEscapes(match[2]);
+				}
+			}
+			// Also capture generic description if og:description is missing
+			if (!ogData.description) {
+				const descMatch = htmlText.match(
+					/<meta\s+name="description"\s+content="([^"]*)"/i,
+				);
+				if (descMatch?.[1]) {
+					ogData.description = decodeAllEscapes(descMatch[1]);
+				}
+			}
+
 			// New strategy: find all JSON blobs and inspect them.
 			const matches = htmlText.matchAll(
 				/<script type="application\/json"[^>]*>(.*?)<\/script>/g,
@@ -66,26 +94,41 @@ export class InstagramParser {
 				if (match[1]) {
 					try {
 						const jsonData = JSON.parse(match[1]);
-						// The main data blob for posts is inside a structure with xig_polaris_media
-						// or can be under 'items' for other page types (e.g., tag pages).
-						if (
-							this.findValueByKey(jsonData, "xig_polaris_media") ||
-							this.findValueByKey(jsonData, "items")
-						) {
-							return { content: jsonData, type: "json" };
+						const relevantData = this._getFirstValidData([
+							() =>
+								this.findValueByKey(
+									jsonData,
+									"xdt_api__v1__media__shortcode__web_info",
+								)?.items?.[0],
+							() => this.findValueByKey(jsonData, "xig_polaris_media"),
+							() => {
+								const items = this.findValueByKey(jsonData, "items");
+								return Array.isArray(items) && items[0]?.media_type
+									? items[0]
+									: null;
+							},
+						]);
+
+						if (relevantData) {
+							return {
+								content: relevantData,
+								type: "json",
+								og_data: ogData,
+							};
 						}
-					} catch (_e) {
+					} catch (jsonParseError) {
 						// Not a JSON we are interested in, just ignore.
+						console.error("Error parsing JSON blob:", jsonParseError);
 					}
 				}
 			}
 
 			// Fallback to returning the raw HTML if no suitable JSON blob is found
-			return { content: htmlText, type: "html" };
-		} catch (error) {
-			console.error(`fetchContent error for ${url}:`, error);
-			throw error instanceof Error
-				? error
+			return { content: htmlText, type: "html", og_data: ogData };
+		} catch (fetchError) {
+			console.error(`fetchContent error for ${url}:`, fetchError);
+			throw fetchError instanceof Error
+				? fetchError
 				: new Error("Failed to fetch Instagram content");
 		}
 	}
@@ -231,9 +274,7 @@ export class InstagramParser {
 			// Restore all specific, known fallback paths
 			() => this.findValueByKey(data, "display_url"),
 			() => data.graphql?.shortcode_media?.display_url,
-			() => data.image,
 			() => data.og_data?.image,
-			() => data.media?.[0]?.url,
 		]);
 	}
 
@@ -247,9 +288,12 @@ export class InstagramParser {
 		content: string | Record<string, any>,
 		type: "json" | "html",
 	): LinkEntry["details"] {
-		return type === "json"
-			? this.parseJson(content as Record<string, any>)
-			: this.parseHtml(content as string);
+		const parsed =
+			type === "json"
+				? this.parseJson(content as Record<string, any>)
+				: this.parseHtml(content as string);
+
+		return parsed;
 	}
 
 	/**
@@ -258,9 +302,37 @@ export class InstagramParser {
 	 * @returns The parsed LinkEntry details.
 	 */
 	private parseJson(data: Record<string, any>): LinkEntry["details"] {
+		// Prioritize accessibility caption from carousel_media or top-level 'accessibility_caption'
+		const accessibilityCaption = this._getFirstValidString([
+			() =>
+				(this.findValueByKey(data, "carousel_media") as any[])?.find(
+					(item) =>
+						typeof this.findValueByKey(item, "accessibility_caption") ===
+							"string" &&
+						this.findValueByKey(item, "accessibility_caption").trim(),
+				)?.accessibility_caption,
+			() => {
+				const ac = this.findValueByKey(data, "accessibility_caption");
+				return typeof ac === "string" ? ac : ac?.text;
+			},
+		]);
+
 		const caption = this._getFirstValidString([
 			() => this.findValueByKey(data, "caption")?.text,
-			// Fallback for older JSON structures or different page types
+			() => data.edge_media_to_caption?.edges?.[0]?.node?.text,
+			// Use og:description as a fallback for the main caption, but filter out generic 'likes, comments' strings.
+			() => {
+				const ogDesc = data.og_data?.description || "";
+				if (
+					ogDesc &&
+					!ogDesc.includes("likes,") &&
+					!ogDesc.includes("comments -")
+				) {
+					return ogDesc;
+				}
+				return null;
+			},
+			// Also check og:title for caption if it contains relevant text
 			() => {
 				const ogTitle = data.og_data?.title || "";
 				if (ogTitle.includes(" on Instagram: ")) {
@@ -269,19 +341,6 @@ export class InstagramParser {
 				}
 				return null;
 			},
-			() => data.post_caption,
-			() => data.edge_media_to_caption?.edges?.[0]?.node?.text,
-		]);
-
-		const accessibilityCaption = this._getFirstValidString([
-			() => {
-				const ac = this.findValueByKey(data, "accessibility_caption");
-				// The value can be a direct string or an object with a text property.
-				if (typeof ac === "string") return ac;
-				if (ac && typeof ac.text === "string") return ac.text;
-				return null;
-			},
-			() => data.direct_accessibility_caption,
 		]);
 
 		const imageUrl = this.extractImageUrl(data);
@@ -302,6 +361,22 @@ export class InstagramParser {
 			mentions: this.extractMentions(caption),
 			user: { username: username || "Instagram" },
 		};
+	}
+
+	/**
+	 * Iterates through an array of getter functions and returns the first valid,
+	 * non-null/undefined data found.
+	 */
+	private _getFirstValidData<T>(
+		getters: (() => T | null | undefined)[],
+	): T | null {
+		for (const getter of getters) {
+			const value = getter();
+			if (value !== null && value !== undefined) {
+				return value;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -337,10 +412,22 @@ export class InstagramParser {
 		]);
 
 		const accessibilityCaption = this._getFirstValidString([
+			// Try to extract from a prominent img alt tag. Prioritize longer, more descriptive alt texts.
 			() =>
 				this._extractStringWithRegex(
 					html,
-					/"accessibility_caption":"((?:\\\\"|[^"])*)"/,
+					/<img[^>]+alt="([^"]{20,})"/i, // Look for longer alt text (min 20 chars)
+				),
+			() =>
+				this._extractStringWithRegex(
+					html,
+					/<img[^>]+alt="([^"]+)"/i, // Generic alt text fallback
+				),
+			// Fallback: try to find the JSON key pattern in the raw HTML text (e.g. inside a script tag)
+			() =>
+				this._extractStringWithRegex(
+					html,
+					/"accessibility_caption":\s*"((?:\\\\"|[^"])*)"/i,
 				),
 		]);
 

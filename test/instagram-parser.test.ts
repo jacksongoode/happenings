@@ -145,7 +145,7 @@ describe("unit/services/instagram-parser: edge patterns", () => {
 
 	it("handles complex hashtag/mention patterns (underscores, digits)", () => {
 		const jsonData = {
-			post_caption: "Testing #Tag_One #tag2 @user_1 @User2",
+			caption: { text: "Testing #Tag_One #tag2 @user_1 @User2" },
 			og_data: { image: "https://cdn.example.com/complex.jpg" },
 		};
 

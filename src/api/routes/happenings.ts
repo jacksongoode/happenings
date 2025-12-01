@@ -57,6 +57,9 @@ const handleCommonErrors = (error: unknown, defaultMessage: string) => {
 			),
 		);
 	}
+	if (errorMessage.toLowerCase().includes("not found")) {
+		return jsonResponse(createErrorResponse(errorMessage, error, 404));
+	}
 	return jsonResponse(createErrorResponse(defaultMessage, error));
 };
 
@@ -87,10 +90,7 @@ export const registerHappeningsRoutes = ({
 					headers: cacheHeaders,
 				});
 			} catch (error) {
-				return jsonResponse(
-					createErrorResponse("Failed to fetch events", error),
-					{ headers: cacheHeaders },
-				);
+				return handleCommonErrors(error, "Failed to fetch events");
 			}
 		},
 		true,
@@ -137,9 +137,7 @@ export const registerHappeningsRoutes = ({
 				});
 			} catch (error: unknown) {
 				console.error("Upload image failed.", error);
-				return jsonResponse(
-					createErrorResponse("Failed to upload image", error),
-				);
+				return handleCommonErrors(error, "Failed to upload image");
 			}
 		},
 		true,
@@ -235,9 +233,7 @@ export const registerHappeningsRoutes = ({
 				await linksService.deleteLinks(ids);
 				return createResponse(null, 204, undefined);
 			} catch (error) {
-				return jsonResponse(
-					createErrorResponse("Failed to delete happenings", error),
-				);
+				return handleCommonErrors(error, "Failed to delete happenings");
 			}
 		},
 		true,
@@ -251,9 +247,7 @@ export const registerHappeningsRoutes = ({
 				await linksService.clearAll();
 				return createResponse(null, 204, undefined);
 			} catch (error) {
-				return jsonResponse(
-					createErrorResponse("Failed to clear events", error),
-				);
+				return handleCommonErrors(error, "Failed to clear events");
 			}
 		},
 		true,
@@ -289,13 +283,7 @@ export const registerHappeningsRoutes = ({
 				);
 				return jsonResponse(createSuccessResponse(updatedEntry));
 			} catch (error) {
-				const errorMessage =
-					error instanceof Error ? error.message : String(error);
-				const status = errorMessage.includes("not found") ? 404 : 500;
-				const message = errorMessage.includes("not found")
-					? "Event not found"
-					: "Failed to update event";
-				return jsonResponse(createErrorResponse(message, error, status));
+				return handleCommonErrors(error, "Failed to update event");
 			}
 		},
 		true,
