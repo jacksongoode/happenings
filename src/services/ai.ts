@@ -87,6 +87,29 @@ export class EventParserService {
 		});
 	}
 
+	private _preparePromptContext(
+		promptTemplate: string,
+		visitorTimezone?: string,
+		visitorLanguage?: string,
+	) {
+		const currentYear = new Date().getFullYear();
+		const currentTimezone =
+			visitorTimezone ??
+			Intl.DateTimeFormat().resolvedOptions().timeZone ??
+			"UTC";
+		const browserLanguage =
+			visitorLanguage ||
+			Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
+			"en";
+
+		const processedPrompt = promptTemplate
+			.replace("{{CURRENT_YEAR}}", currentYear.toString())
+			.replace("{{TIMEZONE}}", currentTimezone)
+			.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
+
+		return processedPrompt;
+	}
+
 	/**
 	 * Parses event details from a photo URL using a vision model.
 	 * @param photoUrl The publicly accessible URL of the photo (e.g., R2 public URL).
@@ -106,19 +129,11 @@ export class EventParserService {
 		}
 
 		try {
-			const currentYear = new Date().getFullYear();
-			const currentTimezone =
-				visitorTimezone ??
-				Intl.DateTimeFormat().resolvedOptions().timeZone ??
-				"UTC";
-			const browserLanguage =
-				visitorLanguage ||
-				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
-				"en";
-			const processedPrompt = eventPhotoPromptTemplate
-				.replace("{{CURRENT_YEAR}}", currentYear.toString())
-				.replace("{{TIMEZONE}}", currentTimezone)
-				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
+			const processedPrompt = this._preparePromptContext(
+				eventPhotoPromptTemplate,
+				visitorTimezone,
+				visitorLanguage,
+			);
 
 			// Prepare messages for Groq Vision API using the photo URL
 			// Using multimodal content (image_url) not yet represented in SDK types.
@@ -224,7 +239,10 @@ export class EventParserService {
 				try {
 					if (parser instanceof InstagramParser) {
 						const result = await parser.fetchContent(decodedUrl);
-						initialContent = result.content;
+						initialContent =
+							result.type === "json"
+								? { ...result.content, og_data: result.og_data }
+								: result.content;
 						contentType = result.type;
 					}
 				} catch (error) {
@@ -326,19 +344,11 @@ ${textContent}`.slice(
 				baseUrl,
 			);
 
-			const currentYear = new Date().getFullYear();
-			const currentTimezone =
-				visitorTimezone ??
-				Intl.DateTimeFormat().resolvedOptions().timeZone ??
-				"UTC";
-			const browserLanguage =
-				visitorLanguage ||
-				Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
-				"en";
-			const processedPrompt = eventPromptTemplate
-				.replace("{{CURRENT_YEAR}}", currentYear.toString())
-				.replace("{{TIMEZONE}}", currentTimezone)
-				.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
+			const processedPrompt = this._preparePromptContext(
+				eventPromptTemplate,
+				visitorTimezone,
+				visitorLanguage,
+			);
 
 			let text: string | null = null;
 			try {
