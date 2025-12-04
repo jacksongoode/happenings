@@ -1007,13 +1007,13 @@ document.addEventListener("DOMContentLoaded", () => {
 		) as HTMLButtonElement | null;
 		if (!userButton) return;
 
-		userButton.innerHTML = user.isAuthenticated
-			? user.username.charAt(0).toUpperCase()
-			: '<i data-lucide="log-in"></i>';
-		userButton.title = user.isAuthenticated
-			? `Signed in as ${user.username}`
-			: "Sign In";
+		userButton.classList.toggle("hidden", !user.isAuthenticated);
 		userButton.classList.toggle("authenticated-user", user.isAuthenticated);
+
+		if (user.isAuthenticated) {
+			userButton.innerHTML = user.username.charAt(0).toUpperCase();
+			userButton.title = `Signed in as ${user.username}`;
+		}
 	});
 
 	const linkInput = document.getElementById(
