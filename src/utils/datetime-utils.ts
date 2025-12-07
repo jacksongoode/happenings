@@ -53,10 +53,17 @@ function parseAndFormatSingleTime(
 	return null;
 }
 
+interface DateInfo {
+	type: "single" | "range" | "series";
+	start?: string;
+	end?: string;
+	dates?: string[]; // for series
+}
+
 /**
  * Processes the date object from the AI response.
  */
-export function processDateInfo(dateData: any): {
+export function processDateInfo(dateData: DateInfo): {
 	startDate?: string;
 	endDate?: string;
 	displayDate: string;
@@ -114,10 +121,17 @@ export function processDateInfo(dateData: any): {
 	return { startDate, endDate, displayDate };
 }
 
+interface TimeInfo {
+	type: "single" | "range" | "multiple";
+	start?: string;
+	end?: string;
+	times?: string[]; // for multiple
+}
+
 /**
  * Processes the time object from the AI response.
  */
-export function processTimeInfo(timeData: any): {
+export function processTimeInfo(timeData: TimeInfo): {
 	startTime?: string;
 	endTime?: string;
 	displayTime: string;

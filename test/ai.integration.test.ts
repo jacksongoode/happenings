@@ -1,19 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { EventParserService } from "../src/services/ai";
-
-// Mock KVNamespace for testing
-const mockKV = {
-	get: async () => null,
-	put: async () => {},
-	delete: async () => {},
-	list: async () => ({ keys: [], list_complete: true, cursor: "" }),
-};
+import type { EventParserService } from "../src/services/ai";
+import { createTestEventParserService } from "./helpers/mock-event-parser";
 
 describe("integration/services/event-parser", () => {
 	let service: EventParserService;
 
 	beforeAll(() => {
-		service = new EventParserService("test-api-key", mockKV as any);
+		service = createTestEventParserService();
 	});
 
 	describe("metascraper integration", () => {

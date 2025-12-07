@@ -44,9 +44,7 @@ export class InstagramParser {
 	 * @param url The URL of the Instagram post to fetch.
 	 * @returns A promise that resolves to an object containing the fetched content and its type ('json' or 'html').
 	 */
-	async fetchContent(
-		url: string,
-	): Promise<{
+	async fetchContent(url: string): Promise<{
 		content: string | Record<string, any>;
 		type: "json" | "html";
 		og_data: Record<string, string>;
