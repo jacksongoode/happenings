@@ -31,6 +31,8 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		textClient,
 		visionClient,
 		env.HAPPENINGS as KVNamespace,
+		env.IMAGE_BUCKET as any,
+		env.PUBLIC_WORKER_URL,
 		env.MAX_AI_CONTENT_LENGTH,
 		env.TEXT_MODEL ||
 			(env.AI_PROVIDER === "cerebras" ? "gpt-oss-120b" : "openai/gpt-oss-20b"),

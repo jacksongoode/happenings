@@ -18,6 +18,8 @@ export class KVLinkService {
 	private user: ServerUser;
 	private linksKey: string;
 
+	private static readonly FAVICON_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
 	/**
 	 * Creates an instance of KVLinkService.
 	 * @param kv The KVNamespace instance.

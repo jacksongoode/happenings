@@ -84,9 +84,14 @@ const generateICS = (entries: LinkEntry[]): string => {
 				start: parsedStartDayjs,
 				description: entry.details.description,
 				location: entry.details.location,
+				url: entry.url,
 			};
 
 			if (parsedEndDayjs) eventData.end = parsedEndDayjs;
+			if (entry.details.image) {
+				eventData.attachments = [entry.details.image];
+			}
+
 			const calEvent = calendar.createEvent(
 				eventData as unknown as ICalEventData,
 			);
@@ -213,7 +218,7 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 					isAuthenticated: true,
 				};
 				const userLinks = new KVLinkService(
-					currentEnv.HAPPENINGS,
+					currentEnv.HAPPENINGS as any,
 					calendarUser,
 				);
 				const entries = await userLinks.getLinks();

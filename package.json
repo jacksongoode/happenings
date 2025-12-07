@@ -34,14 +34,14 @@
 		"test": "vitest"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.3.6",
-		"@cloudflare/vitest-pool-workers": "^0.10.7",
+		"@biomejs/biome": "^2.3.8",
+		"@cloudflare/vitest-pool-workers": "^0.10.14",
 		"chokidar-cli": "^3.0.0",
 		"tailwindcss": "^4.1.17",
-		"turbo": "^2.6.1",
+		"turbo": "^2.6.3",
 		"typescript": "^5.9.3",
-		"vitest": "~4.0.10",
-		"wrangler": "^4.47.0"
+		"vitest": "~4.0.15",
+		"wrangler": "^4.53.0"
 	},
 	"dependencies": {
 		"@cerebras/cerebras_cloud_sdk": "^1.59.0",
@@ -51,20 +51,20 @@
 		"@types/jest": "^30.0.0",
 		"@types/uuid": "^11.0.0",
 		"dayjs": "^1.11.19",
-		"emoji-picker-element": "^1.27.0",
+		"emoji-picker-element": "^1.28.0",
 		"entities": "^7.0.0",
 		"groq-sdk": "^0.34.0",
 		"ical-generator": "^10.0.0",
 		"jest": "^30.2.0",
 		"lucide": "^0.553.0",
-		"metascraper": "^5.49.5",
-		"metascraper-description": "^5.49.5",
-		"metascraper-image": "^5.49.5",
-		"metascraper-title": "^5.49.5",
+		"metascraper": "^5.49.7",
+		"metascraper-description": "^5.49.7",
+		"metascraper-image": "^5.49.7",
+		"metascraper-title": "^5.49.7",
 		"nanostores": "1.0.1",
 		"normalize-url": "^8.1.0",
 		"title-case": "^4.3.2",
-		"ts-jest": "^29.4.5",
+		"ts-jest": "^29.4.6",
 		"user-agents": "^1.1.669",
 		"uuid": "^13.0.0"
 	}

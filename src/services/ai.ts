@@ -1,11 +1,11 @@
-import type { KVNamespace } from "@cloudflare/workers-types";
+import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
 import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry-utils";
-import { isValidUrl } from "../../common/utils/url-utils";
+import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
 import type { AiProvider } from "../declarations";
 import {
 	calculateSortDateTime,
@@ -47,12 +47,16 @@ export class EventParserService {
 		private textClient: AiClient,
 		private visionClient: AiClient,
 		private kv: KVNamespace,
+		private imageBucket: R2Bucket,
+		private publicWorkerUrl: string,
 		private maxContentLength: number,
 		private textModel: string,
 		private visionModel: string,
 		private retryCount: number,
 	) {
 		this.debugLogger = new DebugLogger(this.kv);
+		// Remove trailing slash if present
+		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
 	}
 
 	private async callVision(
@@ -194,6 +198,80 @@ export class EventParserService {
 	}
 
 	/**
+	 * Downloads an image from Instagram using specific headers to avoid 403s,
+	 * saves it to R2, and returns the public R2 URL.
+	 */
+	private async persistInstagramImage(
+		imageUrl: string,
+		baseUrl?: string,
+	): Promise<string | null> {
+		if (!imageUrl) return null;
+
+		try {
+			const response = await fetch(imageUrl, {
+				method: "GET",
+				headers: {
+					"User-Agent":
+						"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0",
+					Accept:
+						"image/avif,image/jxl,image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5",
+					"Accept-Language": "en-US,en;q=0.5",
+					"Sec-GPC": "1",
+					"Sec-Fetch-Dest": "image",
+					"Sec-Fetch-Mode": "no-cors",
+					"Sec-Fetch-Site": "cross-site",
+					Priority: "u=6, i",
+					Pragma: "no-cache",
+					"Cache-Control": "no-cache",
+				},
+				referrer: "https://happenings.now/",
+				mode: "cors",
+				credentials: "omit",
+			} as any);
+
+			if (!response.ok) {
+				console.warn(
+					`Failed to fetch Instagram image: ${response.status} ${response.statusText}`,
+				);
+				return null;
+			}
+
+			const contentType = response.headers.get("Content-Type");
+			const imageBuffer = await response.arrayBuffer();
+
+			// Generate hash for filename
+			const hashBuffer = await crypto.subtle.digest("MD5", imageBuffer);
+			const hashArray = Array.from(new Uint8Array(hashBuffer));
+			const fullHashHex = hashArray
+				.map((b) => b.toString(16).padStart(2, "0"))
+				.join("");
+			const shortHashHex = fullHashHex.substring(0, 16);
+			const fileExtension = getMimeTypeExtension(contentType);
+
+			const hashBasedFilename = `${shortHashHex}.${fileExtension}`;
+			const objectKey = `uploads/${hashBasedFilename}`;
+
+			// Save to R2
+			await this.imageBucket.put(objectKey, imageBuffer, {
+				httpMetadata: {
+					contentType: contentType || "application/octet-stream",
+				},
+				customMetadata: { filename: hashBasedFilename },
+			});
+
+			// Construct public URL
+			const domain = baseUrl
+				? baseUrl.replace(/\/+$/, "")
+				: this.publicWorkerUrl;
+			const publicUrl = `${domain}/images/${objectKey}`;
+			return publicUrl;
+		} catch (error) {
+			console.error("Error persisting Instagram image:", error);
+			return null;
+		}
+	}
+
+	/**
 	 * Main method to fetch content from a URL, parse it using AI, and extract event details.
 	 * Uses caching to avoid re-parsing recently analyzed URLs.
 	 * Handles specific parsers (like Instagram) before falling back to general AI parsing.
@@ -241,7 +319,10 @@ export class EventParserService {
 						const result = await parser.fetchContent(decodedUrl);
 						initialContent =
 							result.type === "json"
-								? { ...result.content, og_data: result.og_data }
+								? {
+										...(result.content as Record<string, any>),
+										og_data: result.og_data,
+									}
 								: result.content;
 						contentType = result.type;
 					}
@@ -274,13 +355,22 @@ export class EventParserService {
 
 			if (parser instanceof InstagramParser) {
 				const details = parser.parseContent(initialContent, contentType);
-				image = clean(details?.image);
+				let imageUrl = clean(details?.image);
+
+				// Persist Instagram image to R2 to avoid expiration
+				if (imageUrl && isValidUrl(imageUrl)) {
+					const r2Url = await this.persistInstagramImage(imageUrl, baseUrl);
+					if (r2Url) {
+						imageUrl = r2Url;
+					}
+				}
+				image = imageUrl;
 
 				const aiInput = {
 					_type: "instagram",
 					caption: details?.description || "",
 					accessibility_caption: details?.accessibility_caption || "",
-					image,
+					image: imageUrl,
 					hashtags: details?.hashtags || [],
 					mentions: details?.mentions || [],
 					user: details?.user?.username,

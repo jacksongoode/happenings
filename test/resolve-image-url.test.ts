@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EventParserService } from "../src/services/ai";
+import { createTestEventParserService } from "./helpers/mock-event-parser";
 
-// Minimal KV mock sufficient for EventParserService construction
-const mockKV = {
-	get: async () => null,
-	put: async () => {},
-	delete: async () => {},
-	list: async () => ({ keys: [], list_complete: true, cursor: "" }),
-};
-
-const newService = () =>
-	new EventParserService("test-api-key", mockKV as any, 50000);
+const newService = createTestEventParserService;
 
 describe("unit/services/event-parser: resolveImageUrl integration via parseResponse", () => {
 	it("ignores non-http protocols and returns undefined", () => {

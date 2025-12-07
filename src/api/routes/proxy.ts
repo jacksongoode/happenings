@@ -66,7 +66,7 @@ const handleFaviconCache = async (
 	const [, contentType, base64] = match;
 	const buffer = Buffer.from(base64, "base64");
 
-	return createResponse(buffer, 200, contentType, {
+	return createResponse(buffer.buffer, 200, contentType, {
 		"Cache-Control": "public, max-age=2592000",
 		Expires: new Date(Date.now() + 2592000000).toUTCString(),
 	});
@@ -98,7 +98,7 @@ const createFallbackFaviconResponse = (): Response => {
 		"R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
 		"base64",
 	);
-	return createResponse(fallbackPixel, 200, "image/gif", {
+	return createResponse(fallbackPixel.buffer, 200, "image/gif", {
 		"Cache-Control": "public, max-age=86400",
 		Expires: new Date(Date.now() + 86400000).toUTCString(),
 	});
