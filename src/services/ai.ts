@@ -353,16 +353,16 @@ export class EventParserService {
 
 			let contentForAI: string;
 
+			let imageUploadPromise: Promise<string | null> = Promise.resolve(null);
+
 			if (parser instanceof InstagramParser) {
 				const details = parser.parseContent(initialContent, contentType);
-				let imageUrl = clean(details?.image);
+				const imageUrl = clean(details?.image);
 
 				// Persist Instagram image to R2 to avoid expiration
+				// Start this in parallel with AI request
 				if (imageUrl && isValidUrl(imageUrl)) {
-					const r2Url = await this.persistInstagramImage(imageUrl, baseUrl);
-					if (r2Url) {
-						imageUrl = r2Url;
-					}
+					imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
 				}
 				image = imageUrl;
 
@@ -456,7 +456,17 @@ ${textContent}`.slice(
 				text = completion.choices[0].message.content;
 			} catch (err) {
 				console.warn(`${this.provider} API error (SDK):`, err);
-				return this.getFallback({ image });
+				const errorMessage = err instanceof Error ? err.message : String(err);
+				return this.getFallback({
+					image,
+					error: `AI text parsing failed: ${errorMessage}`,
+				});
+			}
+
+			// Await the image upload now that AI is done
+			const r2Url = await imageUploadPromise;
+			if (r2Url) {
+				image = r2Url;
 			}
 
 			if (!text) {
