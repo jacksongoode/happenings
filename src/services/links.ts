@@ -68,7 +68,7 @@ export class KVLinkService {
 			compareUrls(link.url, normalized),
 		);
 		if (existingEntry) {
-			throw new Error("Link already exists"); // Duplicate check
+			return existingEntry;
 		}
 
 		const mapLink = this._generateMapLink(details.location);
