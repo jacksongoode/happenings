@@ -292,22 +292,22 @@ export class EventParserService {
 		let image: string | undefined;
 
 		try {
-			const cached = await this.kv.get(cacheKey);
-			if (cached) {
-				const parsedCache = JSON.parse(cached);
-				// Normalize legacy cached entries (image may have been stored as null previously)
-				if (parsedCache && typeof parsedCache === "object") {
-					if (parsedCache.image === null) {
-						delete parsedCache.image; // standardize: treat null as absent
-					}
-				}
-				// Only invalidate cache if required core fields are missing
-				if (!parsedCache.title || !parsedCache.startDate) {
-					await this.kv.delete(cacheKey);
-				} else {
-					return parsedCache;
-				}
-			}
+			// const cached = await this.kv.get(cacheKey);
+			// if (cached) {
+			// 	const parsedCache = JSON.parse(cached);
+			// 	// Normalize legacy cached entries (image may have been stored as null previously)
+			// 	if (parsedCache && typeof parsedCache === "object") {
+			// 		if (parsedCache.image === null) {
+			// 			delete parsedCache.image; // standardize: treat null as absent
+			// 		}
+			// 	}
+			// 	// Only invalidate cache if required core fields are missing
+			// 	if (!parsedCache.title || !parsedCache.startDate) {
+			// 		await this.kv.delete(cacheKey);
+			// 	} else {
+			// 		return parsedCache;
+			// 	}
+			// }
 
 			let initialContent: string | Record<string, any> = "";
 			let contentType: "json" | "html" = "html";
@@ -506,9 +506,7 @@ ${textContent}`.slice(
 
 			console.log("Details:", details);
 
-			await this.kv.put(cacheKey, JSON.stringify(details), {
-				expirationTtl: 86400,
-			});
+			await this.kv.put(cacheKey, JSON.stringify(details));
 			return details;
 		} catch (error) {
 			console.error(
