@@ -224,8 +224,7 @@ export class KVLinkService {
 	 * @returns The cache key for the favicon.
 	 */
 	private getFaviconKey(domain: string): string {
-		const userId = this.user.id === "anonymous" ? "anonymous" : this.user.id;
-		return `favicon:${userId}:${domain}`;
+		return `favicon:${domain}`;
 	}
 
 	/**

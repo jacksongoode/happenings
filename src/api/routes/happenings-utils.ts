@@ -1,6 +1,6 @@
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { RetriableError, retry } from "../../../common/utils/retry-utils";
-import { isValidUrl } from "../../../common/utils/url-utils";
+import { isValidUrl, normalizeEventUrl } from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
 import type { KVLinkService } from "../../services/links";
 import { ValidationError } from "../helpers";
@@ -23,13 +23,14 @@ export const validateAddRequest = (body: UrlRequest): string => {
 	try {
 		if (!body.url) throw new ValidationError("URL is required", 400);
 
-		const decodedUrl = decodeURIComponent(body.url);
-		if (!isValidUrl(decodedUrl))
+		const normalized = normalizeEventUrl(body.url);
+		if (!normalized || !isValidUrl(normalized))
 			throw new ValidationError("Invalid URL format", 400);
-		if (decodedUrl.includes("/api/happenings/analyze")) {
+
+		if (normalized.includes("/api/happenings/analyze")) {
 			throw new ValidationError("Cannot analyze an analysis endpoint.", 400);
 		}
-		return decodedUrl;
+		return normalized;
 	} catch (error) {
 		if (error instanceof ValidationError) throw error;
 		console.warn("Request body processing error during validation:", error);
