@@ -12,35 +12,16 @@
  *    parsing fails.
  */
 import type { LinkEntry } from "../../../common/types";
+import { networkRequest } from "../../utils/network-utils";
 import { decodeAllEscapes } from "../text-utils";
-
-const DEFAULT_REQUEST_RETRIES = 3;
-const INITIAL_REQUEST_DELAY_MS = 1000;
 
 /**
  * Implements the Parser interface for extracting data from Instagram posts.
  * Handles fetching content with appropriate headers and parsing HTML/JSON structures.
  */
 export class InstagramParser {
-	// TODO: This is quite hacky... there must be a better way.
-	private readonly headers = {
-		"User-Agent":
-			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
-		Accept:
-			"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-		"Accept-Language": "en-US,en;q=0.9",
-		"Accept-Encoding": "gzip, deflate, br",
-		Connection: "keep-alive",
-		"Cache-Control": "no-cache",
-		"Sec-Fetch-Dest": "document",
-		"Sec-Fetch-Mode": "navigate",
-		"Sec-Fetch-Site": "none",
-		"Upgrade-Insecure-Requests": "1",
-	};
-
 	/**
 	 * Fetches content from the given Instagram URL and extracts all data in a single pass.
-	 * Uses HTMLRewriter for efficient DOM parsing, with minimal regex fallbacks only when needed.
 	 * @param url The URL of the Instagram post to fetch.
 	 * @returns A promise that resolves to an object containing the fetched content and its type ('json' or 'html').
 	 */
@@ -50,14 +31,22 @@ export class InstagramParser {
 		og_data: Record<string, string>;
 	}> {
 		try {
-			const response = await this.requestWithBackoff(
-				url,
-				{ headers: this.headers },
-				3,
-			);
+			// Instagram is extremely sensitive to User-Agents.
+			// Using a specific mobile UA often yields the best JSON-LD/script data.
+			const response = await networkRequest(url, {
+				headers: {
+					"User-Agent":
+						"Mozilla/5.0 (iPhone; CPU iPhone OS 14_7_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.1.2 Mobile/15E148 Safari/604.1",
+					Accept:
+						"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+					"Cache-Control": "no-cache",
+					"Upgrade-Insecure-Requests": "1",
+				},
+			});
+
 			if (!response.ok) {
 				throw new Error(
-					`Failed to fetch from Instagram after retries. Status: ${response.status}`,
+					`Failed to fetch from Instagram. Status: ${response.status}`,
 				);
 			}
 
@@ -109,14 +98,14 @@ export class InstagramParser {
 
 						if (relevantData) {
 							return {
-								content: relevantData,
+								// Ensure og_data is included in the JSON payload so parseJson can find it
+								content: { ...relevantData, og_data: ogData },
 								type: "json",
 								og_data: ogData,
 							};
 						}
 					} catch (jsonParseError) {
 						// Not a JSON we are interested in, just ignore.
-						console.error("Error parsing JSON blob:", jsonParseError);
 					}
 				}
 			}
@@ -129,41 +118,6 @@ export class InstagramParser {
 				? fetchError
 				: new Error("Failed to fetch Instagram content");
 		}
-	}
-
-	/**
-	 * Makes an HTTP request with exponential backoff.
-	 * @param url The URL to request.
-	 * @param options The request options.
-	 * @param retries The number of times to retry the request.
-	 * @returns A promise that resolves to the Response object.
-	 */
-	private async requestWithBackoff(
-		url: string,
-		options: RequestInit,
-		retries?: number,
-	): Promise<Response> {
-		const finalRetries = retries ?? DEFAULT_REQUEST_RETRIES;
-		let lastError: unknown;
-		let delay = INITIAL_REQUEST_DELAY_MS;
-		for (let attempt = 0; attempt < finalRetries; attempt++) {
-			try {
-				return await fetch(url, options);
-			} catch (error) {
-				lastError = error;
-				console.warn(
-					`requestWithBackoff: Attempt ${attempt + 1} for ${url} failed, retrying in ${delay}ms. Error:`,
-					error,
-				);
-				await new Promise((resolve) => setTimeout(resolve, delay));
-				delay *= 2;
-			}
-		}
-		console.error(
-			`requestWithBackoff: All retries failed for ${url}. Last error:`,
-			lastError,
-		);
-		throw lastError;
 	}
 
 	/**
@@ -240,47 +194,27 @@ export class InstagramParser {
 	}
 
 	/**
-	 * Extracts hashtags (e.g., #example) from a given text string.
-	 * @param text The text to extract hashtags from.
-	 * @returns An array of hashtags (without the # symbol).
-	 */
-	private extractHashtags(text: string): string[] {
-		return this.extractTextPatterns(text, /#\w+/g);
-	}
-
-	/**
-	 * Extracts mentions (e.g., @username) from a given text string.
-	 * @param text The text to extract mentions from.
-	 * @returns An array of mentions (without the @ symbol).
-	 */
-	private extractMentions(text: string): string[] {
-		return this.extractTextPatterns(text, /@\w+/g);
-	}
-
-	/**
 	 * Extracts an image URL from various possible locations within a data object or string.
-	 * It checks common properties like 'image', 'og_data.image', 'display_url', etc.
-	 * @param data The data object or string to search for an image URL.
-	 * @returns The image URL if found, otherwise undefined.
+	 * Checks common properties like 'image', 'og_data.image', 'display_url', etc.
+	 * @param {any} data - The data object or string to search for an image URL.
+	 * @returns {string | undefined} The image URL if found, otherwise undefined.
 	 */
 	private extractImageUrl(data: any): string | undefined {
 		if (typeof data !== "object" || data === null) return undefined;
 
-		return this._getFirstValidString([
-			// Prioritize the new, robust method for the highest-resolution image
-			() => this.findValueByKey(data, "image_versions2")?.candidates?.[0]?.url,
-			// Restore all specific, known fallback paths
-			() => this.findValueByKey(data, "display_url"),
-			() => data.graphql?.shortcode_media?.display_url,
-			() => data.og_data?.image,
-		]);
+		return (
+			this.findValueByKey(data, "image_versions2")?.candidates?.[0]?.url ||
+			this.findValueByKey(data, "display_url") ||
+			data.graphql?.shortcode_media?.display_url ||
+			data.og_data?.image
+		);
 	}
 
 	/**
 	 * Parse content that has already been fetched, avoiding duplicate fetching.
-	 * @param content The already-fetched content.
-	 * @param type The content type ('json' or 'html').
-	 * @returns The parsed LinkEntry details.
+	 * @param {string | Record<string, any>} content - The already-fetched content.
+	 * @param {"json" | "html"} type - The content type.
+	 * @returns {LinkEntry["details"]} The parsed LinkEntry details.
 	 */
 	parseContent(
 		content: string | Record<string, any>,
@@ -296,8 +230,8 @@ export class InstagramParser {
 
 	/**
 	 * Parses JSON data extracted from an Instagram post into LinkEntry details.
-	 * @param data The JSON data object.
-	 * @returns The parsed LinkEntry details.
+	 * @param {Record<string, any>} data - The JSON data object.
+	 * @returns {LinkEntry["details"]} The parsed LinkEntry details.
 	 */
 	private parseJson(data: Record<string, any>): LinkEntry["details"] {
 		// Prioritize accessibility caption from carousel_media or top-level 'accessibility_caption'
@@ -355,8 +289,8 @@ export class InstagramParser {
 			description: caption || accessibilityCaption || "",
 			accessibility_caption: accessibilityCaption,
 			image: imageUrl,
-			hashtags: this.extractHashtags(caption),
-			mentions: this.extractMentions(caption),
+			hashtags: this.extractTextPatterns(caption, /#\w+/g),
+			mentions: this.extractTextPatterns(caption, /@\w+/g),
 			user: { username: username || "Instagram" },
 		};
 	}
@@ -364,6 +298,8 @@ export class InstagramParser {
 	/**
 	 * Iterates through an array of getter functions and returns the first valid,
 	 * non-null/undefined data found.
+	 * @param {(() => T | null | undefined)[]} getters - Array of getter functions.
+	 * @returns {T | null} The first valid data found, or null.
 	 */
 	private _getFirstValidData<T>(
 		getters: (() => T | null | undefined)[],
@@ -380,6 +316,8 @@ export class InstagramParser {
 	/**
 	 * Iterates through an array of getter functions and returns the first valid,
 	 * non-empty string found.
+	 * @param {(() => string | null | undefined)[]} getters - Array of getter functions.
+	 * @returns {string} The first valid string found, or an empty string.
 	 */
 	private _getFirstValidString(
 		getters: (() => string | null | undefined)[],
@@ -396,9 +334,8 @@ export class InstagramParser {
 	/**
 	 * Parses HTML content from an Instagram post into LinkEntry details.
 	 * This is typically a fallback if structured JSON data is not available.
-	 * Uses simple regex patterns for basic extraction.
-	 * @param html The HTML string.
-	 * @returns The parsed LinkEntry details.
+	 * @param {string} html - The raw HTML string.
+	 * @returns {LinkEntry["details"]} The parsed LinkEntry details.
 	 */
 	private parseHtml(html: string): LinkEntry["details"] {
 		const caption = this._getFirstValidString([
@@ -442,8 +379,8 @@ export class InstagramParser {
 			description: caption || accessibilityCaption || "",
 			accessibility_caption: accessibilityCaption,
 			image,
-			hashtags: this.extractHashtags(caption),
-			mentions: this.extractMentions(caption),
+			hashtags: this.extractTextPatterns(caption, /#\w+/g),
+			mentions: this.extractTextPatterns(caption, /@\w+/g),
 		};
 	}
 }

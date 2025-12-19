@@ -12,14 +12,14 @@ import {
 	processDateInfo,
 	processTimeInfo,
 } from "../utils/datetime-utils";
-import { getRandomUserAgent } from "../utils/user-agents";
+import { getRandomUserAgent, networkRequest } from "../utils/network-utils";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
-import { decodeAllEscapes } from "./text-utils";
+import { cleanHtmlForAi, decodeAllEscapes } from "./text-utils";
 
 const scraper = metascraper([
 	metascraperTitle(),
@@ -208,26 +208,15 @@ export class EventParserService {
 		if (!imageUrl) return null;
 
 		try {
-			const response = await fetch(imageUrl, {
-				method: "GET",
+			const response = await networkRequest(imageUrl, {
 				headers: {
-					"User-Agent":
-						"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0",
 					Accept:
 						"image/avif,image/jxl,image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5",
-					"Accept-Language": "en-US,en;q=0.5",
-					"Sec-GPC": "1",
 					"Sec-Fetch-Dest": "image",
 					"Sec-Fetch-Mode": "no-cors",
 					"Sec-Fetch-Site": "cross-site",
-					Priority: "u=6, i",
-					Pragma: "no-cache",
-					"Cache-Control": "no-cache",
 				},
-				referrer: "https://happenings.now/",
-				mode: "cors",
-				credentials: "omit",
-			} as any);
+			});
 
 			if (!response.ok) {
 				console.warn(
@@ -292,23 +281,6 @@ export class EventParserService {
 		let image: string | undefined;
 
 		try {
-			// const cached = await this.kv.get(cacheKey);
-			// if (cached) {
-			// 	const parsedCache = JSON.parse(cached);
-			// 	// Normalize legacy cached entries (image may have been stored as null previously)
-			// 	if (parsedCache && typeof parsedCache === "object") {
-			// 		if (parsedCache.image === null) {
-			// 			delete parsedCache.image; // standardize: treat null as absent
-			// 		}
-			// 	}
-			// 	// Only invalidate cache if required core fields are missing
-			// 	if (!parsedCache.title || !parsedCache.startDate) {
-			// 		await this.kv.delete(cacheKey);
-			// 	} else {
-			// 		return parsedCache;
-			// 	}
-			// }
-
 			let initialContent: string | Record<string, any> = "";
 			let contentType: "json" | "html" = "html";
 
@@ -332,21 +304,7 @@ export class EventParserService {
 			}
 
 			if (!initialContent) {
-				const response = await retry(async () => {
-					const res = await fetch(decodedUrl, {
-						headers: {
-							"User-Agent": getRandomUserAgent(),
-							Accept:
-								"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-							"Accept-Language": "en-US,en;q=0.5",
-						},
-					});
-					if (!res.ok) {
-						throw new RetriableError(`Fetch failed with status ${res.status}`);
-					}
-					return res;
-				});
-
+				const response = await networkRequest(decodedUrl);
 				initialContent = await response.text();
 				contentType = "html";
 			}
@@ -396,15 +354,8 @@ export class EventParserService {
 					})
 					.join("\n\n");
 
-				// 2. Clean the rest of the HTML for general context
-				const textContent = htmlContent
-					.replace(/<style[^>]*>.*?<\/style>/gs, " ") // Remove styles non-greedily
-					.replace(/<script[^>]*>.*?<\/script>/gs, " ") // Remove all scripts non-greedily
-					.replace(/<br\s*\/?>/gi, "\n") // Convert <br> to newlines
-					.replace(/<(p|div|h[1-6]|li)[^>]*>/gi, "\n") // Add newline before block elements
-					.replace(/<[^>]+>/g, " ") // Remove remaining tags
-					.replace(/\s+/g, " ")
-					.trim();
+				// 2. Clean the rest of the HTML for general context using the refined helper
+				const textContent = cleanHtmlForAi(htmlContent);
 
 				// 3. Combine, prioritizing metadata and structured data
 				contentForAI = `${metadata.title}
