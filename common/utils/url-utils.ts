@@ -99,6 +99,29 @@ export const isInstagramUrl = (url: string): boolean =>
 	safeUrlOperation(() => getDomain(url) === "instagram.com", false);
 
 /**
+ * Determines an appropriate Referer header for a given target URL to improve scraping success.
+ * @param {string} targetUrl - The URL of the page being fetched.
+ * @returns {string | null} An appropriate referer URL, or null if it cannot be determined.
+ */
+export const determineReferer = (targetUrl: string): string | null => {
+	try {
+		const { origin, hostname } = new URL(targetUrl);
+		if (
+			hostname.includes("instagram.com") ||
+			hostname.includes("cdninstagram.com")
+		) {
+			return "https://www.instagram.com/";
+		}
+		if (origin.startsWith("http")) {
+			return `${origin}/`;
+		}
+	} catch (e) {
+		// Silent fail for malformed URLs
+	}
+	return null;
+};
+
+/**
  * Helper to check if a URL is a direct image URL by its path extension.
  * @param url The URL string to check.
  * @returns True if the URL path ends with a common image extension, false otherwise.

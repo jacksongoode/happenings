@@ -1,8 +1,7 @@
 import { decodeHTML } from "entities";
-import { RetriableError, retry } from "../../../common/utils/retry-utils";
-import { isValidUrl } from "../../../common/utils/url-utils";
+import { determineReferer, isValidUrl } from "../../../common/utils/url-utils";
 import type { KVLinkService } from "../../services/links";
-import { getRandomUserAgent } from "../../utils/user-agents";
+import { getRandomUserAgent, networkRequest } from "../../utils/network-utils";
 import {
 	corsHeaders,
 	createErrorResponse,
@@ -15,28 +14,6 @@ interface ProxyRouteDeps {
 	router: Router;
 	globalLinks: KVLinkService;
 }
-
-const determineReferer = (targetUrl: string): string | null => {
-	try {
-		const { origin, hostname } = new URL(targetUrl);
-		if (
-			hostname.includes("instagram.com") ||
-			hostname.includes("cdninstagram.com")
-		) {
-			return "https://www.instagram.com/";
-		}
-		if (origin.startsWith("http")) {
-			return `${origin}/`;
-		}
-	} catch (e) {
-		console.warn(
-			`Could not determine Referer for URL (${targetUrl}): ${
-				e instanceof Error ? e.message : String(e)
-			}`,
-		);
-	}
-	return null;
-};
 
 const handleProxyError = (error: unknown, targetUrl: string): Response => {
 	console.error(`Network error fetching ${targetUrl}:`, error);
@@ -127,20 +104,8 @@ export const registerProxyRoutes = ({
 				);
 			}
 
-			const fetchHeaders = new Headers({ "User-Agent": getRandomUserAgent() });
-			const referer = determineReferer(targetUrl);
-			if (referer) {
-				fetchHeaders.set("Referer", referer);
-			}
-
 			try {
-				const response = await retry(async () => {
-					const res = await fetch(targetUrl, { headers: fetchHeaders });
-					if (!res.ok) {
-						throw new RetriableError(`Fetch failed with status ${res.status}`);
-					}
-					return res;
-				});
+				const response = await networkRequest(targetUrl);
 
 				const responseHeaders = new Headers(response.headers);
 				Object.entries(corsHeaders).forEach(([key, value]) => {
