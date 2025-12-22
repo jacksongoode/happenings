@@ -1,9 +1,11 @@
-import { Image, Trash2 } from "lucide";
 import { onSet } from "nanostores";
+import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
+import { isDateInPast } from "../../common/utils/event-utils";
+import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 import { API } from "./api";
 import { handleDeleteById } from "./app";
-import { createIcons } from "./icons";
+import { initIcons } from "./icons";
 import { $localEntries, setLocalEntries } from "./state";
 import { getFavicon, getImageProxyUrl } from "./utils";
 
@@ -19,67 +21,23 @@ const createCalendarSvg = (day: number): string =>
 `.trim();
 
 /**
- * Creates a Date object from a date string for sorting and comparison
- * @param {string | undefined} dateStr - The date string to parse
- * @returns {Date} Date object representing the event date
- */
-/**
- * Tries to parse a date string into a Date object.
- * @param {string | undefined} dateString - The date string to parse.
- * @returns {Date | undefined} The parsed Date object, or undefined if invalid.
- */
-function tryParseDate(dateString: string | undefined): Date | undefined {
-	if (!dateString) {
-		return undefined;
-	}
-	const date = new Date(dateString.trim());
-	return !Number.isNaN(date.getTime()) ? date : undefined;
-}
-
-/**
- * Creates a local Date object from a date string for sorting and comparison.
+ * Creates a Date object from a date string for sorting and comparison.
+ * Uses shared parsing logic.
  * @param {string | undefined} dateStr - The date string to parse.
  * @returns {Date} Date object representing the event date.
  */
 function createLocalDate(dateStr: string | undefined): Date {
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
-
-	if (!dateStr) {
-		return new Date(9999, 11, 31);
+	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) {
+		return new Date(EVENT_CONSTANTS.FALLBACK_DATE);
 	}
 
-	if (dateStr.includes(",")) {
-		if (dateStr.includes(" - ")) {
-			const parts = dateStr.split(" - ");
-			const startDate = tryParseDate(parts[0]);
-			const endDate = tryParseDate(parts[1]);
-
-			if (startDate && startDate.getTime() >= today.getTime()) {
-				return startDate;
-			}
-			if (endDate) {
-				return endDate;
-			}
-		} else {
-			const parsedDate = tryParseDate(dateStr);
-			if (parsedDate) {
-				return parsedDate;
-			}
-		}
-	} else if (dateStr?.includes("-") && dateStr.split("-").length === 3) {
-		const [year, month, day] = dateStr.split("-").map(Number);
-		if (!Number.isNaN(year) && !Number.isNaN(month) && !Number.isNaN(day)) {
-			return new Date(year, month - 1, day);
-		}
-	} else {
-		const parsedDate = tryParseDate(dateStr);
-		if (parsedDate) {
-			return parsedDate;
-		}
+	const { startDate } = parseDisplayDateTime(dateStr);
+	if (startDate) {
+		const [year, month, day] = startDate.split("-").map(Number);
+		return new Date(year, month - 1, day);
 	}
 
-	return new Date(9999, 11, 31);
+	return new Date(EVENT_CONSTANTS.FALLBACK_DATE);
 }
 
 /**
@@ -88,13 +46,7 @@ function createLocalDate(dateStr: string | undefined): Date {
  * @returns {boolean} True if the date is in the past
  */
 function isInPast(dateStr: string | undefined): boolean {
-	if (!dateStr || dateStr === "Date TBD") return false;
-	const eventDate = createLocalDate(dateStr);
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
-	return (
-		!Number.isNaN(eventDate.getTime()) && eventDate.getTime() < today.getTime()
-	);
+	return isDateInPast(dateStr);
 }
 
 const pendingTruncations = new WeakMap<HTMLElement, () => void>();
@@ -192,9 +144,9 @@ const UI = {
 							${
 								isLoading
 									? `<div class="h-4 w-32 ${placeholderClass}"></div>`
-									: `${details.date !== "Date TBD" ? `<span>${details.date}</span> • ` : ""}
-									${details.time !== "No specific time" ? `<span>${details.time}</span> • ` : ""}
-									<span>${details.location_title || details.location?.split(",")[0] || "Location TBD"}</span>`
+									: `${details.date !== EVENT_CONSTANTS.DATE_TBD ? `<span>${details.date}</span> • ` : ""}
+									${details.time !== EVENT_CONSTANTS.TIME_TBD ? `<span>${details.time}</span> • ` : ""}
+									<span>${details.location_title || details.location?.split(",")[0] || EVENT_CONSTANTS.LOCATION_TBD}</span>`
 							}
 						</div>
 					</div>
@@ -232,12 +184,20 @@ const UI = {
 					!isLoading
 						? `
 					<div class="p-4 space-y-3">
-						${this._renderDetailRow(details, "date", "Date")}
-						${this._renderDetailRow(details, "time", "Time")}
-						${this._renderDetailRow(details, "location", "Location")}
-						${this._renderDetailRow(details, "price", "Price")}
-						${this._renderDetailRow(details, "organizer", "Organizer")}
-						${this._renderDetailRow(details, "description", "Details")}
+						${(
+							[
+								["date", "Date"],
+								["time", "Time"],
+								["location", "Location"],
+								["price", "Price"],
+								["organizer", "Organizer"],
+								["description", "Details"],
+							] as const
+						)
+							.map(([field, label]) =>
+								this._renderDetailRow(details, field, label),
+							)
+							.join("")}
 
 						<div class="details-grid">
 							<span class="details-label select-none">Site</span>
@@ -383,7 +343,10 @@ const UI = {
 		const datedEntries: LinkEntry[] = [];
 		const undatedEntries: LinkEntry[] = [];
 		entries.forEach((entry) => {
-			if (entry.details?.date && entry.details.date !== "Date TBD") {
+			if (
+				entry.details?.date &&
+				entry.details.date !== EVENT_CONSTANTS.DATE_TBD
+			) {
 				datedEntries.push(entry);
 			} else {
 				undatedEntries.unshift(entry);
@@ -391,8 +354,10 @@ const UI = {
 		});
 
 		datedEntries.sort((a, b) => {
-			if (!a.details?.date || a.details.date === "Date TBD") return 1;
-			if (!b.details?.date || b.details.date === "Date TBD") return -1;
+			if (!a.details?.date || a.details.date === EVENT_CONSTANTS.DATE_TBD)
+				return 1;
+			if (!b.details?.date || b.details.date === EVENT_CONSTANTS.DATE_TBD)
+				return -1;
 
 			const dateA = createLocalDate(a.details.date);
 			const dateB = createLocalDate(b.details.date);
@@ -420,7 +385,11 @@ const UI = {
 			let currentGroup: DateGroup | null = null;
 
 			entriesToGroup.forEach((entry) => {
-				if (!entry.details?.date || entry.details.date === "Date TBD") return;
+				if (
+					!entry.details?.date ||
+					entry.details.date === EVENT_CONSTANTS.DATE_TBD
+				)
+					return;
 				const eventDate = createLocalDate(entry.details.date);
 				if (Number.isNaN(eventDate.getTime())) return;
 				const dateStr = eventDate.toDateString();
@@ -523,7 +492,7 @@ const UI = {
 		requestAnimationFrame(() => {
 			list.classList.toggle("list-visible", entries.length > 0);
 		});
-		createIcons({ icons: { Image, Trash2 } });
+		initIcons(list);
 	},
 
 	_createSectionEl(

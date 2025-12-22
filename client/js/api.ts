@@ -3,26 +3,37 @@
  */
 
 import type { EntryDetails, LinkEntry, User } from "../../common/types"; // Import shared types
+import { API_CONFIG } from "./constants";
 import { sleep, withRetries } from "./utils";
 
 type UserCacheData = User & { id: string };
 
-const defaultOptions = {
+/**
+ * Gets user context for localization (timezone and language)
+ * Essential for the AI to parse relative dates correctly.
+ */
+const getUserContext = () => ({
+	timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+	language: navigator.language.split("-")[0],
+});
+
+const DEFAULT_OPTIONS: RequestInit = {
 	headers: {
 		"Content-Type": "application/json",
 	},
-	credentials: "include" as RequestCredentials,
+	credentials: "include",
 };
 
 let userCache: UserCacheData | null = null;
 
 /**
- * Handles API response and converts to JSON or null for 204
+ * Handles API response, converting to JSON or returning null for No Content (204)
  * @param {Response} response - The fetch Response object
- * @returns {Promise<any>} Parsed JSON response or null for 204
+ * @returns {Promise<any>} Parsed JSON response, the .data property of the response, or null
  * @throws Will throw if response is not ok
  */
 async function handleApiResponse(response: Response): Promise<any> {
+	// 204 No Content means the request succeeded but there is no body to return.
 	if (response.status === 204) {
 		return null;
 	}
@@ -31,8 +42,11 @@ async function handleApiResponse(response: Response): Promise<any> {
 		let errorMessage: string;
 		try {
 			const errorData = await response.json();
-			errorMessage = errorData.message || `HTTP error ${response.status}`;
-		} catch (_e) {
+			errorMessage =
+				errorData.message ||
+				errorData.error?.message ||
+				`HTTP error ${response.status}`;
+		} catch {
 			errorMessage = `HTTP error ${response.status}`;
 		}
 		throw new Error(errorMessage);
@@ -45,10 +59,8 @@ async function handleApiResponse(response: Response): Promise<any> {
 
 	try {
 		const body = await response.json();
-		if (body && Object.hasOwn(body, "data")) {
-			return body.data;
-		}
-		return body;
+		// Many of our API responses wrap the actual data in a 'data' property.
+		return body && Object.hasOwn(body, "data") ? body.data : body;
 	} catch (e) {
 		console.error("Failed to parse JSON response", e);
 		throw new Error("Invalid JSON response from server");
@@ -65,11 +77,29 @@ const API = {
 	 * @param {Object} options - Fetch options
 	 * @returns {Promise<any>} The response data
 	 */
-	async request(endpoint: string, options = {}) {
-		const mergedOptions = { ...defaultOptions, ...options };
+	async request(endpoint: string, options: RequestInit = {}) {
+		// If the body is binary (Blob or ArrayBuffer), we skip the default JSON content-type
+		// so the browser can correctly set the boundary or the specific MIME type.
+		const isRawBody =
+			options.body instanceof Blob || options.body instanceof ArrayBuffer;
+
+		const headers: Record<string, string> = {
+			...(!isRawBody && (DEFAULT_OPTIONS.headers as Record<string, string>)),
+			...(options.headers as Record<string, string>),
+		};
+
+		const mergedOptions = {
+			...DEFAULT_OPTIONS,
+			...options,
+			headers,
+		};
+
 		const makeRequest = async () => {
 			try {
-				const res = await fetch(`/api/${endpoint}`, mergedOptions);
+				const res = await fetch(
+					`${API_CONFIG.BASE_URL}/${endpoint}`,
+					mergedOptions,
+				);
 
 				if (res.status === 429) {
 					const retryAfter = parseInt(
@@ -82,25 +112,18 @@ const API = {
 
 				return handleApiResponse(res);
 			} catch (error: any) {
-				if (error.message) {
+				// Don't wrap if it's already an API error message
+				if (error.message && !error.message.startsWith("API request to")) {
 					error.message = `API request to ${endpoint} failed: ${error.message}`;
 				}
 				throw error;
 			}
 		};
 
-		// Skip retries for auth-related endpoints
-		const authEndpoints = [
-			"me",
-			"login",
-			"logout",
-			"register",
-			"account",
-			"me/calendar-url",
-			"me/regenerate-calendar-token",
-		];
-		// Check if endpoint *starts* with any of these (to handle /account delete)
-		if (authEndpoints.some((authEp) => endpoint.startsWith(authEp))) {
+		// Skip retries for auth-related endpoints to avoid unexpected multiple attempts (e.g. login)
+		if (
+			API_CONFIG.AUTH_ENDPOINTS.some((authEp) => endpoint.startsWith(authEp))
+		) {
 			return makeRequest();
 		}
 
@@ -112,13 +135,8 @@ const API = {
 	 * @returns {Promise<LinkEntry[]>} Array of happenings.
 	 */
 	get: async (): Promise<LinkEntry[]> => {
-		try {
-			const data = await API.request("happenings");
-			return data || [];
-		} catch (error) {
-			console.error("Error fetching events:", error);
-			return []; // Return empty array on failure
-		}
+		const data = await API.request("happenings");
+		return data || [];
 	},
 
 	/**
@@ -128,23 +146,11 @@ const API = {
 	 * @returns {Promise<null>} Null on success.
 	 */
 	delete: async (ids: string[]): Promise<null> => {
-		try {
-			if (ids.length === 0) {
-				console.warn("API.delete called with empty ID array.");
-				return null;
-			}
-
-			return await API.request(`happenings`, {
-				method: "DELETE",
-				body: JSON.stringify({ ids }),
-			});
-		} catch (error: any) {
-			console.error(
-				`Error deleting event(s) with ID(s) ${ids.join(", ")}:`,
-				error,
-			);
-			throw error; // Re-throw to allow UI handling
-		}
+		if (ids.length === 0) return null;
+		return API.request("happenings", {
+			method: "DELETE",
+			body: JSON.stringify({ ids }),
+		});
 	},
 
 	/**
@@ -153,17 +159,15 @@ const API = {
 	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
 	addLink: (url: string): Promise<LinkEntry> => {
-		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		const language = navigator.language.split("-")[0];
 		return API.request("happenings/analyze", {
 			method: "POST",
-			body: JSON.stringify({ url, timezone, language }),
+			body: JSON.stringify({ url, ...getUserContext() }),
 		});
 	},
 
 	/**
-	 * Uploads a compressed photo blob to the server for temporary storage in R2.
-	 * @param {Blob} blob - The compressed image blob (likely JPEG).
+	 * Uploads a compressed photo blob to the server for storage in R2.
+	 * @param {Blob} blob - The compressed image blob (JPEG).
 	 * @param {string} filename - The original filename.
 	 * @returns {Promise<{ key: string }>} Promise resolving to an object containing the R2 object key.
 	 */
@@ -171,37 +175,21 @@ const API = {
 		blob: Blob,
 		filename: string,
 	): Promise<{ key: string }> => {
-		// We need to send raw binary data, not JSON
-		const headers = {
-			"Content-Type": blob.type || "image/jpeg", // Send the blob's MIME type
-			"X-Filename": encodeURIComponent(filename), // Send filename via header
-		};
-		// Use fetch directly here as API.request assumes JSON request/response
-		const response = await fetch("/api/happenings/upload-image", {
+		const result = await API.request("happenings/upload-image", {
 			method: "POST",
-			headers: headers,
+			headers: {
+				"Content-Type": blob.type || "image/jpeg", // Send the blob's MIME type
+				"X-Filename": encodeURIComponent(filename), // Send filename via header
+			},
 			body: blob,
-			credentials: "include" as RequestCredentials,
 		});
-		// Handle response manually as it's not the standard API structure
-		if (!response.ok) {
-			let errorMessage = `Image upload failed: ${response.status}`;
-			try {
-				const errorData = await response.json();
-				errorMessage = errorData?.error?.message || errorMessage;
-			} catch (_e) {
-				// Ignore JSON parsing error if response is not JSON
-			}
-			throw new Error(errorMessage);
-		}
-		// Expecting { success: true, data: { key: '...' } }
-		const result = await response.json();
-		if (!result.success || !result.data?.key) {
+
+		if (!result?.key) {
 			throw new Error(
 				"Image upload succeeded but server did not return a valid key.",
 			);
 		}
-		return result.data; // Should be { key: '...' }
+		return result;
 	},
 
 	/**
@@ -211,11 +199,9 @@ const API = {
 	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
 	analyzePhotoByKey: (key: string, filename: string): Promise<LinkEntry> => {
-		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		const language = navigator.language.split("-")[0];
 		return API.request("happenings/analyze-photo", {
 			method: "POST",
-			body: JSON.stringify({ key, filename, timezone, language }),
+			body: JSON.stringify({ key, filename, ...getUserContext() }),
 		});
 	},
 
@@ -262,17 +248,16 @@ const API = {
 
 	/**
 	 * Gets current user info.
+	 * Uses an in-memory cache to minimize redundant network requests.
 	 * @returns {Promise<UserCacheData | { username: string, isAuthenticated: false }>} User info.
 	 */
 	getUser: async (): Promise<
 		UserCacheData | { username: string; isAuthenticated: false }
 	> => {
-		// 1. Check in-memory cache
 		if (userCache) {
 			return userCache;
 		}
 
-		// 2. If not in memory, ALWAYS try calling /api/me.
 		try {
 			const userData = (await API.request("me")) as UserCacheData | null;
 
@@ -282,15 +267,13 @@ const API = {
 					username: userData.username,
 					isAuthenticated: true,
 				};
-				return userCache as UserCacheData;
-			} else {
-				userCache = null;
+				return userCache;
 			}
 		} catch (_error: any) {
-			userCache = null;
+			// Fail silently and return anonymous state
 		}
 
-		// 3. If all else fails, return anonymous user
+		userCache = null;
 		return { username: "anonymous", isAuthenticated: false };
 	},
 
@@ -345,6 +328,14 @@ const API = {
 	 */
 	clearUserCache: () => {
 		userCache = null;
+	},
+
+	/**
+	 * Sets the internal user cache.
+	 * Used to seed the cache from local state to avoid redundant network requests.
+	 */
+	setUser: (user: UserCacheData | null) => {
+		userCache = user;
 	},
 
 	/**

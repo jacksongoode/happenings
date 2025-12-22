@@ -1,5 +1,4 @@
-// Import shared utilities and types
-
+import { EVENT_CONSTANTS } from "../../common/constants";
 import type { LinkEntry } from "../../common/types";
 import {
 	compareUrls,
@@ -65,8 +64,8 @@ export const getFavicon = (url: string): string => {
  */
 export function sortEntries(entries: LinkEntry[]): LinkEntry[] {
 	return [...entries].sort((a, b) => {
-		const dateA = a.details?.sortDateTime || "9999-12-31T23:59:59";
-		const dateB = b.details?.sortDateTime || "9999-12-31T23:59:59";
+		const dateA = a.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE;
+		const dateB = b.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE;
 		return dateA.localeCompare(dateB);
 	});
 }

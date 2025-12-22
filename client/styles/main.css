@@ -99,6 +99,13 @@
 		@apply w-4 h-4;
 	}
 
+	/* Prevent layout shift by reserving space for icons before JS hydration */
+	[data-lucide] {
+		display: inline-block;
+		width: 1rem;
+		height: 1rem;
+	}
+
 	/* --- Forms --- */
 	.form-adjacent-button {
 		@apply px-3 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;

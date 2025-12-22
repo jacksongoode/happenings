@@ -14,8 +14,13 @@ import {
 
 export { createIcons };
 
-export function initIcons() {
+export function initIcons(root?: HTMLElement) {
 	createIcons({
+		attrs: {
+			"aria-hidden": "true",
+		},
+		nameAttr: "data-lucide",
+		root: root || document.body,
 		icons: {
 			CalendarPlus,
 			LogIn,

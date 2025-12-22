@@ -3,7 +3,9 @@ import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
+import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails } from "../../common/types";
+import { getMapLink } from "../../common/utils/event-utils";
 import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
 import type { AiProvider } from "../declarations";
@@ -11,7 +13,7 @@ import {
 	calculateSortDateTime,
 	processDateInfo,
 	processTimeInfo,
-} from "../utils/datetime-utils";
+} from "../../common/utils/datetime-utils";
 import { getRandomUserAgent, networkRequest } from "../utils/network-utils";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
@@ -345,7 +347,7 @@ export class EventParserService {
 				// 1. Extract JSON-LD scripts to preserve structured data
 				const jsonLdScripts =
 					htmlContent.match(
-						/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi,
+						/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
 					) || [];
 				const jsonLdContent = jsonLdScripts
 					.map((script) => {
@@ -501,13 +503,10 @@ ${textContent}`.slice(
 
 			// Generate Map Link
 			const locationTitle = data.location_title || "";
-			const location = data.location || "Location Unknown";
+			const location = data.location || EVENT_CONSTANTS.LOCATION_TBD;
 			const isPhysical = data.is_physical_location === true;
-			// Ensure mapLink is string | undefined
-			const mapLink =
-				location && isPhysical
-					? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
-					: undefined;
+
+			const mapLink = isPhysical ? getMapLink(location) : undefined;
 
 			return {
 				title: data.title || "Untitled Event",
@@ -518,8 +517,8 @@ ${textContent}`.slice(
 				mapLink,
 				description: data.description || "No description available",
 				accessibility_caption: data.accessibility_caption || "",
-				price: data.price || "Price not specified",
-				organizer: data.organizer || "Organizer not specified",
+				price: data.price || EVENT_CONSTANTS.PRICE_TBD,
+				organizer: data.organizer || EVENT_CONSTANTS.ORGANIZER_TBD,
 				image: this.resolveImageUrl(
 					extractedImage ?? this.extractImageUrl(text),
 					sourceUrl,
@@ -542,7 +541,7 @@ ${textContent}`.slice(
 			const fallback = this.getFallback({ image: extractedImage });
 			return {
 				...fallback,
-				sortDateTime: fallback.sortDateTime || "9999-12-31T23:59:59",
+				sortDateTime: fallback.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE,
 			};
 		}
 	}
@@ -579,18 +578,18 @@ ${textContent}`.slice(
 		const defaults: EntryDetails = {
 			title: "Unable to parse event",
 			description: "No description available.",
-			date: "Date TBD",
-			time: "No specific time",
+			date: EVENT_CONSTANTS.DATE_TBD,
+			time: EVENT_CONSTANTS.TIME_TBD,
 			location_title: "",
-			location: "Location unknown",
-			price: "Price not specified",
-			organizer: "Organizer not specified",
+			location: EVENT_CONSTANTS.LOCATION_TBD,
+			price: EVENT_CONSTANTS.PRICE_TBD,
+			organizer: EVENT_CONSTANTS.ORGANIZER_TBD,
 			accessibility_caption: "",
 			startDate: undefined,
 			endDate: undefined,
 			startTime: undefined,
 			endTime: undefined,
-			sortDateTime: "9999-12-31T23:59:59",
+			sortDateTime: EVENT_CONSTANTS.FALLBACK_DATE,
 		};
 		return { ...defaults, ...fallbackData };
 	}
