@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { KVLinkService } from "../src/services/links";
 import type { KVNamespace } from "@cloudflare/workers-types";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EntryDetails } from "../common/types";
+import { KVLinkService } from "../src/services/links";
 
 // Mock KVNamespace
 const mockKV: KVNamespace = {

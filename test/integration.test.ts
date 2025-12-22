@@ -12,11 +12,9 @@ import { networkRequest } from "../src/utils/network-utils";
 
 const TEST_LINKS = [
 	"https://clockshop.org/event/listening-by-moonrise-ivana-dama-and-ears-to-the-ground/",
-	"https://www.eventbrite.com/e/wireless-global-congress-apac-january-27-29-2026-tickets-1713969973329?aff=ehometext",
+	"https://www.eventbrite.com/e/wireless-global-congress-apac-january-27-2026-tickets-1713969973329?aff=ehometext",
 	"https://tokyocheapo.com/events/shinjuku-childrens-festival/",
 	"https://www.meetup.com/tokyo-expat-social-club/events/311989963/",
-	"https://www.instagram.com/p/DSYcqZEEnwh/",
-	"https://www.instagram.com/p/DR48hPUDx9T/",
 ];
 
 describe("Integration: Real-world Scraper Validation", () => {

@@ -1,13 +1,15 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import { v4 as uuidv4 } from "uuid";
+import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import {
 	compareUrls,
 	isValidUrl,
 	normalizeEventUrl,
 } from "../../common/utils/url-utils";
+import { getMapLink } from "../../common/utils/event-utils";
 import type { ServerUser } from "../utils/auth-utils";
-import { parseDisplayDateTime } from "../utils/datetime-utils";
+import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 
 /**
  * Service class for managing LinkEntry data stored in Cloudflare KV Namespace.
@@ -71,7 +73,7 @@ export class KVLinkService {
 			return existingEntry;
 		}
 
-		const mapLink = this._generateMapLink(details.location);
+		const mapLink = getMapLink(details.location);
 
 		const completeDetails: EntryDetails = {
 			...details,
@@ -116,7 +118,7 @@ export class KVLinkService {
 		// Regenerate mapLink if location is being updated
 		let mapLinkToUpdate: string | undefined = entryToUpdate.details?.mapLink;
 		if (Object.hasOwn(details, "location")) {
-			mapLinkToUpdate = this._generateMapLink(details.location);
+			mapLinkToUpdate = getMapLink(details.location);
 		}
 
 		// Recalculate structured date/time fields if date or time is being updated
@@ -210,12 +212,6 @@ export class KVLinkService {
 	 */
 	async clearAll(): Promise<void> {
 		await this.kv.delete(this.linksKey);
-	}
-
-	private _generateMapLink(location?: string): string | undefined {
-		return location?.trim()
-			? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
-			: undefined;
 	}
 
 	/**

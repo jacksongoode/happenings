@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { EVENT_CONSTANTS } from "../common/constants";
 import type { EventParserService } from "../src/services/ai";
 import { createTestEventParserService } from "./helpers/mock-event-parser";
 
@@ -17,7 +18,7 @@ describe("EventParserService", () => {
 				"https://example.com/original/page",
 			);
 			expect(result.title).toBe("Unable to parse event");
-			expect(result.sortDateTime).toBe("9999-12-31T23:59:59");
+			expect(result.sortDateTime).toBe(EVENT_CONSTANTS.FALLBACK_DATE);
 			// image should be undefined (not null)
 			expect(result.image).toBeUndefined();
 		});

@@ -1,0 +1,14 @@
+/**
+ * Shared constants between client and server
+ */
+
+export const EVENT_CONSTANTS = {
+	FALLBACK_DATE: "9999-12-31T23:59:59",
+	DATE_TBD: "Date TBD",
+	TIME_TBD: "No specific time",
+	LOCATION_TBD: "Location TBD",
+	PRICE_TBD: "Price not specified",
+	ORGANIZER_TBD: "Organizer not specified",
+} as const;
+
+export const MAPS_BASE_URL = "https://www.google.com/maps/search/?api=1&query=";

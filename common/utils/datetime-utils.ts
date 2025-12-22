@@ -5,6 +5,7 @@ import isToday from "dayjs/plugin/isToday";
 import localizedFormat from "dayjs/plugin/localizedFormat";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
+import { EVENT_CONSTANTS } from "../../common/constants";
 
 // Initialize Day.js plugins
 dayjs.extend(customParseFormat);
@@ -70,7 +71,7 @@ export function processDateInfo(dateData: DateInfo): {
 } {
 	let startDate: string | undefined;
 	let endDate: string | undefined;
-	let displayDate = "Date TBD";
+	let displayDate = EVENT_CONSTANTS.DATE_TBD;
 
 	if (!dateData) return { displayDate }; // Return default if no date data
 
@@ -138,7 +139,7 @@ export function processTimeInfo(timeData: TimeInfo): {
 } {
 	let startTime: string | undefined;
 	let endTime: string | undefined;
-	let displayTime = "No specific time";
+	let displayTime = EVENT_CONSTANTS.TIME_TBD;
 
 	if (!timeData) return { displayTime }; // Return only used fields
 
@@ -212,7 +213,7 @@ export function calculateSortDateTime(
 	startTime?: string,
 ): string {
 	if (!startDate) {
-		return "9999-12-31T23:59:59";
+		return EVENT_CONSTANTS.FALLBACK_DATE;
 	}
 
 	const timeForSort = startTime
@@ -242,10 +243,10 @@ export function parseDisplayDateTime(
 	let endDate: string | undefined;
 	let startTime: string | undefined;
 	let endTime: string | undefined;
-	let sortDateTime = "9999-12-31T23:59:59"; // Default fallback
+	let sortDateTime = EVENT_CONSTANTS.FALLBACK_DATE; // Default fallback
 
 	// Parse date display string
-	if (displayDate && displayDate !== "Date TBD") {
+	if (displayDate && displayDate !== EVENT_CONSTANTS.DATE_TBD) {
 		try {
 			// Check if it's a date range (contains " - ")
 			if (displayDate.includes(" - ")) {
@@ -272,7 +273,11 @@ export function parseDisplayDateTime(
 	}
 
 	// Parse time display string
-	if (displayTime && displayTime !== "No specific time" && displayTime !== "") {
+	if (
+		displayTime &&
+		displayTime !== EVENT_CONSTANTS.TIME_TBD &&
+		displayTime !== ""
+	) {
 		try {
 			// Check if it's a time range (contains " - ")
 			if (displayTime.includes(" - ")) {

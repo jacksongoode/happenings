@@ -1,5 +1,6 @@
 import type { LinkEntry } from "../../common/types";
 import { API } from "./api";
+import { API_CONFIG, IMAGE_CONFIG } from "./constants";
 /**
  * Fetches initial data from the API and populates the local state.
  */
@@ -26,8 +27,19 @@ import {
 	isValidUrl,
 	normalizeEventUrl,
 } from "./utils";
+import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 
-initIcons();
+/**
+ * Helper to get a DOM element and throw a clear error if not found.
+ * Reduces repetitive null checks for essential UI elements.
+ */
+function getRequiredElement<T extends HTMLElement>(id: string): T {
+	const element = document.getElementById(id) as T | null;
+	if (!element) {
+		throw new Error(`Required element with ID "${id}" not found.`);
+	}
+	return element;
+}
 
 export const initializeData = async () => {
 	try {
@@ -110,30 +122,28 @@ function handleInputValidation() {
 
 	submitBtn.disabled = !isValidUrl(input.value.trim());
 }
-
 /**
  * Handles the submission of a new URL from the input form.
  */
 async function handleSubmit(e: Event) {
 	e.preventDefault();
-	const input = document.getElementById("linkInput") as HTMLInputElement | null;
-	if (!input)
-		return UI.emit("statusUpdate", {
-			message: "Input field not found",
-			isError: true,
-		});
+	const input = getRequiredElement<HTMLInputElement>("linkInput");
 	const url = input.value.trim();
-	if (!isValidUrl(url))
+
+	if (!isValidUrl(url)) {
 		return UI.emit("statusUpdate", {
 			message: "Please enter a valid URL",
 			isError: true,
 		});
+	}
+
 	const normalizedUrl = normalizeEventUrl(url);
-	if (!normalizedUrl)
+	if (!normalizedUrl) {
 		return UI.emit("statusUpdate", {
 			message: "Could not process this URL",
 			isError: true,
 		});
+	}
 
 	const exists = $localEntries
 		.get()
@@ -154,8 +164,6 @@ async function handleSubmit(e: Event) {
 		details: null,
 	};
 
-	const ANALYSIS_TIMEOUT_MS = 15000;
-
 	await performOptimisticListUpdate(
 		() => {
 			setLocalEntries([loadingEntry, ...$localEntries.get()]);
@@ -166,8 +174,8 @@ async function handleSubmit(e: Event) {
 		async () => {
 			const timeoutPromise = new Promise<never>((_, reject) =>
 				setTimeout(
-					() => reject(new Error(`Analysis timed out`)),
-					ANALYSIS_TIMEOUT_MS,
+					() => reject(new Error("Analysis timed out")),
+					API_CONFIG.TIMEOUTS.LINK_ANALYSIS,
 				),
 			);
 			return await Promise.race([API.addLink(normalizedUrl), timeoutPromise]);
@@ -192,11 +200,12 @@ async function handleSubmit(e: Event) {
  * @param file The image file to upload.
  */
 async function handlePhotoUpload(file: File) {
-	if (!file)
+	if (!file) {
 		return UI.emit("statusUpdate", {
 			message: "No photo selected",
 			isError: true,
 		});
+	}
 
 	UI.clearInput();
 	handleInputValidation();
@@ -209,7 +218,6 @@ async function handlePhotoUpload(file: File) {
 		details: null,
 		tempPreviewUrl: tempImageUrl,
 	};
-	const ANALYSIS_TIMEOUT_MS = 20000;
 
 	await performOptimisticListUpdate(
 		() => {
@@ -220,15 +228,15 @@ async function handlePhotoUpload(file: File) {
 		async () => {
 			const timeoutPromise = new Promise<never>((_, reject) =>
 				setTimeout(
-					() => reject(new Error(`Photo analysis timed out`)),
-					ANALYSIS_TIMEOUT_MS,
+					() => reject(new Error("Photo analysis timed out")),
+					API_CONFIG.TIMEOUTS.PHOTO_ANALYSIS,
 				),
 			);
 			try {
-				const MAX_FILE_SIZE_MB = 10;
-				if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+				const maxBytes = IMAGE_CONFIG.MAX_FILE_SIZE_MB * 1024 * 1024;
+				if (file.size > maxBytes) {
 					throw new Error(
-						`Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${MAX_FILE_SIZE_MB}MB allowed.`,
+						`Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${IMAGE_CONFIG.MAX_FILE_SIZE_MB}MB allowed.`,
 					);
 				}
 
@@ -238,9 +246,9 @@ async function handlePhotoUpload(file: File) {
 				const { blob, originalSize, compressedSize } = await compressImage(
 					file,
 					{
-						maxWidth: 2000,
-						maxHeight: 2000,
-						quality: 0.85,
+						maxWidth: IMAGE_CONFIG.COMPRESSION.MAX_WIDTH,
+						maxHeight: IMAGE_CONFIG.COMPRESSION.MAX_HEIGHT,
+						quality: IMAGE_CONFIG.COMPRESSION.QUALITY,
 						targetFormat,
 					},
 				);
@@ -382,6 +390,8 @@ async function initializeAppAuth() {
 	const localUser = $currentUser.get();
 	if (localUser?.isAuthenticated) {
 		setAuthenticatedUser(localUser);
+		// Start fetching fresh data immediately if we have a local session
+		initializeData().catch(console.error);
 	}
 
 	try {
@@ -393,9 +403,12 @@ async function initializeAppAuth() {
 
 			if (!sameUser) {
 				setLocalEntries([]);
+				await initializeData();
+			} else if (!localUser?.isAuthenticated) {
+				// We weren't authed locally, but we are on the server
+				await initializeData();
 			}
 			setAuthenticatedUser(serverUser);
-			await initializeData();
 		} else {
 			clearClientSessionState();
 		}
@@ -417,50 +430,154 @@ function clearClientSessionState() {
 		linkListElement.classList.remove("list-visible");
 	}
 }
+/**
+ * Handles the authentication form submission (Login or Register).
+ */
+async function handleAuthSubmit(
+	authForm: HTMLFormElement,
+	usernameInput: HTMLInputElement,
+	passwordField: HTMLInputElement,
+	authDialog: HTMLDialogElement,
+	submitAuthBtn: HTMLButtonElement,
+) {
+	const username = usernameInput.value;
+	const password = passwordField.value;
+
+	if (!authForm.reportValidity()) return;
+
+	if (!password) {
+		usernameInput.setCustomValidity("Please select an emoji as your password");
+		authForm.reportValidity();
+		return;
+	}
+
+	try {
+		submitAuthBtn.disabled = true;
+		submitAuthBtn.textContent =
+			authForm.dataset.mode === "register" ? "Creating..." : "Signing in...";
+
+		const authMethod =
+			authForm.dataset.mode === "register" ? API.register : API.login;
+		const response = await authMethod(username, password);
+
+		authDialog.close();
+		API.clearUserCache();
+		setAuthenticatedUser(response);
+
+		UI.emit("statusUpdate", { message: `Welcome, ${response.username}!` });
+		await initializeAppAuth();
+	} catch (error: any) {
+		let errorMessage = "Authentication failed. Please try again.";
+		const rawMessage = error?.message?.toLowerCase() || "";
+
+		if (rawMessage.includes("user not found")) {
+			errorMessage = "Account does not exist. Please register.";
+		} else if (rawMessage.includes("invalid credentials")) {
+			errorMessage = "Incorrect password. Please try again.";
+		} else if (rawMessage.includes("username already exists")) {
+			errorMessage = "Username is already taken.";
+		}
+
+		usernameInput.setCustomValidity(errorMessage);
+		authForm.reportValidity();
+	} finally {
+		submitAuthBtn.disabled = false;
+		submitAuthBtn.textContent =
+			authForm.dataset.mode === "register" ? "Register" : "Login";
+	}
+}
+
+/**
+ * Initializes and wires up the emoji picker password field.
+ */
+function setupEmojiPicker(
+	emojiPickerBtn: HTMLElement,
+	emojiPickerContainer: HTMLElement,
+	passwordField: HTMLInputElement,
+	authDialog: HTMLDialogElement,
+) {
+	let picker: any;
+	let pickerVisible = false;
+
+	const updatePickerTheme = () => {
+		if (!picker) return;
+		const isDark = document.documentElement.classList.contains("dark");
+		picker.classList.toggle("dark", isDark);
+		picker.classList.toggle("light", !isDark);
+	};
+
+	const adjustPickerWidth = () => {
+		if (!picker) return;
+		const dialogWidth = authDialog.offsetWidth;
+		if (dialogWidth > 0) {
+			emojiPickerContainer.style.width = `${dialogWidth - 48}px`;
+		}
+	};
+
+	emojiPickerBtn.addEventListener("click", () => {
+		if (!picker) {
+			picker = document.createElement("emoji-picker");
+			updatePickerTheme();
+			picker.addEventListener("emoji-click", (event: any) => {
+				passwordField.value = event.detail.unicode;
+				emojiPickerBtn.textContent = event.detail.unicode;
+				emojiPickerContainer.classList.add("hidden");
+				pickerVisible = false;
+				const usernameInput = document.getElementById(
+					"username",
+				) as HTMLInputElement;
+				if (usernameInput) usernameInput.setCustomValidity("");
+			});
+			emojiPickerContainer.appendChild(picker);
+		}
+		pickerVisible = true;
+		emojiPickerContainer.classList.remove("hidden");
+		adjustPickerWidth();
+	});
+
+	const themeObserver = new MutationObserver(() => updatePickerTheme());
+	themeObserver.observe(document.documentElement, { attributes: true });
+
+	document.addEventListener("click", (e: MouseEvent) => {
+		const target = e.target as Node | null;
+		if (
+			pickerVisible &&
+			!emojiPickerBtn.contains(target) &&
+			!emojiPickerContainer.contains(target)
+		) {
+			emojiPickerContainer.classList.add("hidden");
+			pickerVisible = false;
+		}
+	});
+}
 
 /**
  * Sets up the authentication dialog, including form submission and UI toggling.
  */
 function setupAuthDialog() {
-	const authDialog = document.getElementById(
-		"authDialog",
-	) as HTMLDialogElement | null;
-	const userButton = document.getElementById(
-		"userButton",
-	) as HTMLButtonElement | null;
-	const authForm = document.getElementById(
-		"authForm",
-	) as HTMLFormElement | null;
-	const authTitle = document.getElementById("authTitle") as HTMLElement | null;
-	const authToggleBtn = document.getElementById(
-		"authToggleBtn",
-	) as HTMLButtonElement | null;
-	const submitAuthBtn = document.getElementById(
-		"submitAuthBtn",
-	) as HTMLButtonElement | null;
-	const emojiPickerBtn = document.getElementById(
-		"emojiPickerBtn",
-	) as HTMLButtonElement | null;
-	const emojiPickerContainer = document.getElementById(
-		"emojiPickerContainer",
-	) as HTMLElement | null;
-	const passwordField = document.getElementById(
-		"password",
-	) as HTMLInputElement | null;
-	const usernameInput = document.getElementById(
-		"username",
-	) as HTMLInputElement | null;
+	const authDialog = getRequiredElement<HTMLDialogElement>("authDialog");
+	const userButton = getRequiredElement<HTMLButtonElement>("userButton");
+	const authForm = getRequiredElement<HTMLFormElement>("authForm");
+	const authTitle = document.getElementById("authTitle");
+	const authToggleBtn = document.getElementById("authToggleBtn");
+	const submitAuthBtn = getRequiredElement<HTMLButtonElement>("submitAuthBtn");
+	const emojiPickerBtn =
+		getRequiredElement<HTMLButtonElement>("emojiPickerBtn");
+	const emojiPickerContainer = getRequiredElement("emojiPickerContainer");
+	const passwordField = getRequiredElement<HTMLInputElement>("password");
+	const usernameInput = getRequiredElement<HTMLInputElement>("username");
 
-	if (
-		!authDialog ||
-		!userButton ||
-		!authForm ||
-		!usernameInput ||
-		!passwordField
-	) {
-		console.error("Auth dialog essential elements not found.");
-		return;
-	}
+	const resetAuthForm = () => {
+		authForm.reset();
+		authForm.dataset.mode = "login";
+		if (authTitle) authTitle.textContent = "Sign In";
+		submitAuthBtn.textContent = "Login";
+		if (authToggleBtn) authToggleBtn.textContent = "New user? Create account";
+		emojiPickerBtn.textContent = "😀";
+		emojiPickerContainer.classList.add("hidden");
+		usernameInput.setCustomValidity("");
+		passwordField.value = "";
+	};
 
 	let emojiPickerLoaded = false;
 	const preloadEmojiPicker = () => {
@@ -469,20 +586,6 @@ function setupAuthDialog() {
 			import("emoji-picker-element");
 		}
 	};
-
-	const resetAuthForm = () => {
-		authForm.reset();
-		authForm.dataset.mode = "login";
-		if (authTitle) authTitle.textContent = "Sign In";
-		if (submitAuthBtn) submitAuthBtn.textContent = "Login";
-		if (authToggleBtn) authToggleBtn.textContent = "New user? Create account";
-		if (emojiPickerBtn) emojiPickerBtn.textContent = "😀";
-		if (emojiPickerContainer) emojiPickerContainer.classList.add("hidden");
-		hideAuthError();
-		passwordField.value = "";
-	};
-
-	authForm.dataset.mode = "login";
 
 	userButton.addEventListener("click", () => {
 		if ($currentUser.get().isAuthenticated) {
@@ -494,203 +597,41 @@ function setupAuthDialog() {
 		}
 	});
 
-	authDialog.addEventListener("click", (e: MouseEvent) => {
-		if (e.target === authDialog) {
-			authDialog.close();
-			resetAuthForm();
-		}
+	authDialog.addEventListener("click", (e) => {
+		if (e.target === authDialog) authDialog.close();
 	});
 
-	authDialog.addEventListener("cancel", (e: Event) => {
+	authToggleBtn?.addEventListener("click", () => {
+		const isLogin = authForm.dataset.mode === "login";
+		authForm.dataset.mode = isLogin ? "register" : "login";
+		if (authTitle)
+			authTitle.textContent = isLogin ? "Create Account" : "Sign In";
+		submitAuthBtn.textContent = isLogin ? "Register" : "Login";
+		if (authToggleBtn) {
+			authToggleBtn.textContent = isLogin
+				? "Already have an account? Sign in"
+				: "New user? Create account";
+		}
+		usernameInput.setCustomValidity("");
+	});
+
+	authForm.addEventListener("submit", (e) => {
 		e.preventDefault();
-		authDialog.close();
-		resetAuthForm();
+		handleAuthSubmit(
+			authForm,
+			usernameInput,
+			passwordField,
+			authDialog,
+			submitAuthBtn,
+		);
 	});
 
-	usernameInput.addEventListener("input", () => {
-		hideAuthError();
-		if (usernameInput.setCustomValidity) usernameInput.setCustomValidity("");
-	});
-
-	const showValidationError = (message: string) => {
-		if (usernameInput.setCustomValidity && authForm.reportValidity) {
-			usernameInput.setCustomValidity(message);
-			authForm.reportValidity();
-		} else {
-			alert(message);
-		}
-	};
-
-	if (authToggleBtn && submitAuthBtn && authTitle) {
-		authToggleBtn.addEventListener("click", () => {
-			const isLogin = authForm.dataset.mode === "login";
-			authForm.dataset.mode = isLogin ? "register" : "login";
-
-			if (isLogin) {
-				authTitle.textContent = "Create Account";
-				submitAuthBtn.textContent = "Register";
-				authToggleBtn.textContent = "Already have an account? Sign in";
-			} else {
-				authTitle.textContent = "Sign In";
-				submitAuthBtn.textContent = "Login";
-				authToggleBtn.textContent = "New user? Create account";
-			}
-
-			hideAuthError();
-		});
-	}
-
-	if (submitAuthBtn) {
-		authForm.addEventListener("submit", async (e: SubmitEvent) => {
-			e.preventDefault();
-			hideAuthError();
-
-			const username = usernameInput?.value;
-			const password = passwordField?.value;
-
-			if (!username && !password) {
-				showValidationError("Username and emoji password are required");
-				return;
-			}
-			if (!username) {
-				showValidationError("Username is required");
-				return;
-			}
-			if (!password) {
-				showValidationError("Please select an emoji as your password");
-				return;
-			}
-
-			try {
-				submitAuthBtn.disabled = true;
-				submitAuthBtn.textContent =
-					authForm.dataset.mode === "register"
-						? "Creating..."
-						: "Signing in...";
-
-				const authMethod =
-					authForm.dataset.mode === "register" ? API.register : API.login;
-				const response = await authMethod(username, password);
-
-				authDialog.close();
-				resetAuthForm();
-				API.clearUserCache();
-
-				setAuthenticatedUser(response);
-
-				if (
-					authForm.dataset.mode === "register" ||
-					authForm.dataset.mode === "login"
-				) {
-					UI.emit("statusUpdate", {
-						message: `Welcome, ${response.username}!`,
-					});
-				}
-
-				await initializeAppAuth();
-			} catch (error: any) {
-				let errorMessage = "Authentication failed. Please try again.";
-				const rawMessage = error?.message?.toLowerCase() || "";
-
-				if (error?.response?.status === 401) {
-					errorMessage =
-						"Invalid username or password. Please check your credentials.";
-				} else if (authForm.dataset.mode === "login") {
-					if (
-						rawMessage.includes("user not found") ||
-						rawMessage.includes("no user")
-					) {
-						errorMessage =
-							"Account does not exist. Please check the username or register.";
-					} else if (
-						rawMessage.includes("invalid credentials") ||
-						rawMessage.includes("incorrect password")
-					) {
-						errorMessage = "Incorrect password. Please try again.";
-					}
-				} else {
-					if (
-						rawMessage.includes("username already exists") ||
-						rawMessage.includes("user exists")
-					) {
-						errorMessage = "Username is already taken. Please choose another.";
-					}
-				}
-				showValidationError(errorMessage);
-			} finally {
-				submitAuthBtn.disabled = false;
-				submitAuthBtn.textContent =
-					authForm.dataset.mode === "register" ? "Register" : "Login";
-			}
-		});
-	}
-
-	if (emojiPickerBtn && emojiPickerContainer && passwordField) {
-		let picker: any;
-		let pickerVisible = false;
-
-		const updatePickerTheme = () => {
-			if (!picker) return;
-
-			const isDark = document.documentElement.classList.contains("dark");
-			picker.classList.toggle("dark", isDark);
-			picker.classList.toggle("light", !isDark);
-		};
-
-		const adjustPickerWidth = () => {
-			if (!picker) return;
-			const dialogWidth = authDialog.offsetWidth;
-			if (dialogWidth > 0) {
-				emojiPickerContainer.style.width = `${dialogWidth - 48}px`;
-			}
-		};
-
-		emojiPickerBtn.addEventListener("click", () => {
-			if (!picker) {
-				picker = document.createElement("emoji-picker");
-				updatePickerTheme();
-
-				picker.addEventListener("emoji-click", (event: any) => {
-					passwordField.value = event.detail.unicode;
-					emojiPickerBtn.textContent = event.detail.unicode;
-					emojiPickerContainer.classList.add("hidden");
-					pickerVisible = false;
-
-					hideAuthError();
-				});
-
-				emojiPickerContainer.appendChild(picker);
-			}
-
-			pickerVisible = true;
-			emojiPickerContainer.classList.remove("hidden");
-
-			adjustPickerWidth();
-		});
-
-		const themeObserver = new MutationObserver((mutations) => {
-			mutations.forEach((mutation) => {
-				if (mutation.attributeName === "class") {
-					updatePickerTheme();
-				}
-			});
-		});
-
-		themeObserver.observe(document.documentElement, { attributes: true });
-
-		document.addEventListener("click", (e: MouseEvent) => {
-			const target = e.target as Node | null;
-			if (
-				pickerVisible &&
-				!emojiPickerContainer.classList.contains("hidden") &&
-				!emojiPickerBtn.contains(target) &&
-				!emojiPickerContainer.contains(target)
-			) {
-				emojiPickerContainer.classList.add("hidden");
-				pickerVisible = false;
-			}
-		});
-	}
+	setupEmojiPicker(
+		emojiPickerBtn,
+		emojiPickerContainer,
+		passwordField,
+		authDialog,
+	);
 }
 
 /**
@@ -765,30 +706,13 @@ let userDialogElements: {
  * Sets up the user dialog for account management.
  */
 function setupUserDialog() {
-	const userDialog = document.getElementById(
-		"userDialog",
-	) as HTMLDialogElement | null;
-	const accountUsername = document.getElementById(
-		"accountUsername",
-	) as HTMLElement | null;
-	const logoutBtn = document.getElementById(
-		"logoutBtn",
-	) as HTMLButtonElement | null;
-	const deleteAccountBtn = document.getElementById(
-		"deleteAccountBtn",
-	) as HTMLButtonElement | null;
-	const clearAllEventsBtn = document.getElementById(
-		"clearAllEventsBtn",
-	) as HTMLButtonElement | null;
-
-	if (
-		!userDialog ||
-		!accountUsername ||
-		!logoutBtn ||
-		!deleteAccountBtn ||
-		!clearAllEventsBtn
-	)
-		return;
+	const userDialog = getRequiredElement<HTMLDialogElement>("userDialog");
+	const accountUsername = getRequiredElement("accountUsername");
+	const logoutBtn = getRequiredElement<HTMLButtonElement>("logoutBtn");
+	const deleteAccountBtn =
+		getRequiredElement<HTMLButtonElement>("deleteAccountBtn");
+	const clearAllEventsBtn =
+		getRequiredElement<HTMLButtonElement>("clearAllEventsBtn");
 
 	// Cache elements for reuse
 	userDialogElements = {
@@ -841,12 +765,8 @@ function showUserDialog() {
 	userDialogElements.clearAllEventsBtn.disabled =
 		$localEntries.get().length === 0;
 
-	const isDarkMode = document.documentElement.classList.contains("dark");
-	userDialogElements.dialog.classList.toggle("dark", isDarkMode);
-
 	userDialogElements.dialog.showModal();
 }
-
 /**
  * Handles the account deletion process.
  */
@@ -867,63 +787,55 @@ async function handleDeleteAccount() {
 }
 
 /**
+ * Fetches and updates the calendar URL display in the dialog.
+ */
+async function updateCalendarUrlDisplay(isRegeneration = false) {
+	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");
+	const copyBtn = getRequiredElement<HTMLButtonElement>("copyCalendarUrlBtn");
+	const regenBtn = getRequiredElement<HTMLButtonElement>("regenerateTokenBtn");
+
+	urlInput.value = "";
+	urlInput.placeholder = isRegeneration ? "Regenerating..." : "Loading URL...";
+	copyBtn.disabled = true;
+	regenBtn.disabled = true;
+
+	try {
+		const calendarUrl = isRegeneration
+			? await API.regenerateCalendarToken()
+			: await API.getCalendarUrl();
+
+		urlInput.value = calendarUrl;
+		urlInput.placeholder = "Failed to load URL";
+		copyBtn.disabled = false;
+		regenBtn.disabled = false;
+		copyBtn.textContent = "📋";
+		if (isRegeneration) {
+			UI.emit("statusUpdate", { message: "Calendar URL regenerated" });
+		}
+	} catch (error: any) {
+		console.error("Calendar URL operation failed:", error);
+		urlInput.placeholder = "Error processing URL";
+		regenBtn.disabled = false;
+	}
+}
+
+/**
  * Shows the calendar subscription dialog and fetches the user's calendar URL.
  */
 async function showCalendarDialog() {
-	const dialog = document.getElementById(
-		"calendarDialog",
-	) as HTMLDialogElement | null;
-	const urlInput = document.getElementById(
-		"calendarUrlInput",
-	) as HTMLInputElement | null;
-	const copyBtn = document.getElementById(
-		"copyCalendarUrlBtn",
-	) as HTMLButtonElement | null;
-	const regenBtn = document.getElementById(
-		"regenerateTokenBtn",
-	) as HTMLButtonElement | null;
-	const closeBtn = document.getElementById(
+	const dialog = getRequiredElement<HTMLDialogElement>("calendarDialog");
+	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");
+	const copyBtn = getRequiredElement<HTMLButtonElement>("copyCalendarUrlBtn");
+	const regenBtn = getRequiredElement<HTMLButtonElement>("regenerateTokenBtn");
+	const closeBtn = getRequiredElement<HTMLButtonElement>(
 		"closeCalendarDialogBtn",
-	) as HTMLButtonElement | null;
-
-	if (!dialog || !urlInput || !copyBtn || !regenBtn || !closeBtn) {
-		console.error("Calendar dialog elements not found");
-		UI.emit("statusUpdate", {
-			message: "Could not open calendar dialog.",
-			isError: true,
-		});
-		return;
-	}
-
-	urlInput.value = "";
-	urlInput.placeholder = "Loading URL...";
-	copyBtn.disabled = true;
-	regenBtn.disabled = true;
+	);
 
 	const isDarkMode = document.documentElement.classList.contains("dark");
 	dialog.classList.toggle("dark", isDarkMode);
 	dialog.showModal();
 
-	const updateUrlDisplay = (url: string) => {
-		urlInput.value = url;
-		urlInput.placeholder = "Failed to load URL";
-		copyBtn.disabled = false;
-		regenBtn.disabled = false;
-		copyBtn.textContent = "📋";
-	};
-
-	try {
-		const calendarUrl = await API.getCalendarUrl();
-		updateUrlDisplay(calendarUrl);
-	} catch (error: any) {
-		console.error("Failed to get calendar URL:", error);
-		UI.emit("statusUpdate", {
-			message: error?.message || "Failed to load calendar URL",
-			isError: true,
-		});
-		urlInput.placeholder = "Error loading URL";
-		regenBtn.disabled = false;
-	}
+	updateCalendarUrlDisplay();
 
 	copyBtn.onclick = () => {
 		if (navigator.clipboard && urlInput.value) {
@@ -942,35 +854,14 @@ async function showCalendarDialog() {
 						isError: true,
 					});
 				});
-		} else {
-			UI.emit("statusUpdate", {
-				message: "Clipboard not available or no URL to copy.",
-				isError: true,
-			});
 		}
 	};
 
 	regenBtn.onclick = async () => {
-		if (!confirm("Regenerating the URL will invalidate the old one. Continue?"))
-			return;
-
-		copyBtn.disabled = true;
-		regenBtn.disabled = true;
-		urlInput.value = "";
-		urlInput.placeholder = "Regenerating URL...";
-
-		try {
-			const newUrl = await API.regenerateCalendarToken();
-			updateUrlDisplay(newUrl);
-			UI.emit("statusUpdate", { message: "Calendar URL regenerated" });
-		} catch (error: any) {
-			console.error("Failed to regenerate token:", error);
-			UI.emit("statusUpdate", {
-				message: error?.message || "Failed to regenerate URL",
-				isError: true,
-			});
-			urlInput.placeholder = "Error regenerating URL";
-			regenBtn.disabled = false;
+		if (
+			confirm("Regenerating the URL will invalidate the old one. Continue?")
+		) {
+			updateCalendarUrlDisplay(true);
 		}
 	};
 
@@ -978,44 +869,12 @@ async function showCalendarDialog() {
 	dialog.onclick = (e) => {
 		if (e.target === dialog) dialog.close();
 	};
-	dialog.oncancel = (e) => {
-		e.preventDefault();
-		dialog.close();
-	};
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-	ThemeManager.init();
-	UI.updateFavicon();
-	UI.initEventDelegation();
-
-	// Render cached entries immediately to avoid empty list on first paint
-	UI.renderList($localEntries.get());
-
-	initializeAppAuth().catch((error) => {
-		console.error("Critical error during app initialization:", error);
-		clearClientSessionState();
-		UI.emit("statusUpdate", {
-			message: "App failed to initialize properly.",
-			isError: true,
-		});
-	});
-
-	$currentUser.subscribe((user) => {
-		const userButton = document.getElementById(
-			"userButton",
-		) as HTMLButtonElement | null;
-		if (!userButton) return;
-
-		userButton.classList.toggle("hidden", !user.isAuthenticated);
-		userButton.classList.toggle("authenticated-user", user.isAuthenticated);
-
-		if (user.isAuthenticated) {
-			userButton.innerHTML = user.username.charAt(0).toUpperCase();
-			userButton.title = `Signed in as ${user.username}`;
-		}
-	});
-
+/**
+ * Sets up form-related event handlers.
+ */
+function setupFormHandlers() {
 	const linkInput = document.getElementById(
 		"linkInput",
 	) as HTMLInputElement | null;
@@ -1025,6 +884,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			await handleDirectPasteImage(event, handlePhotoUpload);
 		});
 		handleInputValidation();
+		linkInput.focus();
 	}
 
 	const linkForm = document.getElementById(
@@ -1048,7 +908,23 @@ document.addEventListener("DOMContentLoaded", () => {
 		"photoInput",
 	) as HTMLInputElement | null;
 
-	// Preload images on hover for faster opening
+	if (uploadPhotoButton && photoInput) {
+		uploadPhotoButton.addEventListener("click", () => photoInput.click());
+
+		photoInput.addEventListener("change", (event) => {
+			const files = (event.target as HTMLInputElement).files;
+			if (files && files.length > 0) {
+				handlePhotoUpload(files[0]);
+				photoInput.value = "";
+			}
+		});
+	}
+}
+
+/**
+ * Sets up image preloading on hover.
+ */
+function setupImagePreloading() {
 	document.addEventListener("mouseover", (e: MouseEvent) => {
 		const target = e.target as HTMLElement;
 		const previewBtn = target.closest(".preview-btn, .photo-link-text");
@@ -1062,40 +938,19 @@ document.addEventListener("DOMContentLoaded", () => {
 			}
 		}
 	});
+}
 
-	if (uploadPhotoButton && photoInput) {
-		uploadPhotoButton.addEventListener("click", () => {
-			photoInput.click();
-		});
-
-		photoInput.addEventListener("change", (event) => {
-			const files = (event.target as HTMLInputElement).files;
-			if (files && files.length > 0) {
-				handlePhotoUpload(files[0]);
-				photoInput.value = "";
-			}
-		});
-	}
-
-	setupAuthDialog();
-	setupDialog("infoDialog", "titleInfoButton");
-	setupImageDialog();
-	setupUserDialog();
-
+/**
+ * Sets up miscellaneous global event handlers.
+ */
+function setupGlobalEventHandlers() {
 	const signInPromptBtn = document.getElementById(
 		"signInPromptBtn",
 	) as HTMLButtonElement | null;
 	if (signInPromptBtn) {
 		signInPromptBtn.addEventListener("click", () => {
-			const authDialog = document.getElementById(
-				"authDialog",
-			) as HTMLDialogElement | null;
-			if (authDialog) {
-				const userButton = document.getElementById("userButton");
-				if (userButton) {
-					userButton.click();
-				}
-			}
+			const userButton = document.getElementById("userButton");
+			userButton?.click();
 		});
 	}
 
@@ -1105,4 +960,63 @@ document.addEventListener("DOMContentLoaded", () => {
 	if (calendarButton) {
 		calendarButton.addEventListener("click", showCalendarDialog);
 	}
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+	ThemeManager.init();
+	UI.updateFavicon();
+	UI.initEventDelegation();
+
+	// Seed API from State (already loaded from storage)
+	const localUser = $currentUser.get();
+	if (localUser.isAuthenticated) {
+		API.setUser(localUser as any);
+	}
+
+	// Render cached entries immediately to avoid empty list on first paint
+	// This now automatically hydrates icons for the list
+	UI.renderList($localEntries.get());
+
+	// Hydrate the rest of the static UI icons (header, forms, etc.)
+	initIcons();
+
+	initializeAppAuth().catch((error) => {
+		console.error("Critical error during app initialization:", error);
+		clearClientSessionState();
+		UI.emit("statusUpdate", {
+			message: "App failed to initialize properly.",
+			isError: true,
+		});
+	});
+
+	$currentUser.subscribe((user) => {
+		const userButton = document.getElementById(
+			"userButton",
+		) as HTMLButtonElement | null;
+		if (!userButton) return;
+
+		userButton.classList.toggle("hidden", !user.isAuthenticated);
+		userButton.classList.toggle("authenticated-user", user.isAuthenticated);
+
+		if (user.isAuthenticated) {
+			userButton.innerHTML = user.username.charAt(0).toUpperCase();
+			userButton.title = `Signed in as ${user.username}`;
+
+			// Focus the input when user becomes authenticated
+			const linkInput = document.getElementById(
+				"linkInput",
+			) as HTMLInputElement | null;
+			if (linkInput) {
+				setTimeout(() => linkInput.focus(), 0);
+			}
+		}
+	});
+
+	setupFormHandlers();
+	setupImagePreloading();
+	setupGlobalEventHandlers();
+	setupAuthDialog();
+	setupDialog("infoDialog", "titleInfoButton");
+	setupImageDialog();
+	setupUserDialog();
 });
