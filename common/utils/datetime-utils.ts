@@ -71,7 +71,7 @@ export function processDateInfo(dateData: DateInfo): {
 } {
 	let startDate: string | undefined;
 	let endDate: string | undefined;
-	let displayDate = EVENT_CONSTANTS.DATE_TBD;
+	let displayDate: string = EVENT_CONSTANTS.DATE_TBD;
 
 	if (!dateData) return { displayDate }; // Return default if no date data
 
@@ -139,7 +139,7 @@ export function processTimeInfo(timeData: TimeInfo): {
 } {
 	let startTime: string | undefined;
 	let endTime: string | undefined;
-	let displayTime = EVENT_CONSTANTS.TIME_TBD;
+	let displayTime: string = EVENT_CONSTANTS.TIME_TBD;
 
 	if (!timeData) return { displayTime }; // Return only used fields
 
@@ -243,7 +243,7 @@ export function parseDisplayDateTime(
 	let endDate: string | undefined;
 	let startTime: string | undefined;
 	let endTime: string | undefined;
-	let sortDateTime = EVENT_CONSTANTS.FALLBACK_DATE; // Default fallback
+	let sortDateTime: string = EVENT_CONSTANTS.FALLBACK_DATE; // Default fallback
 
 	// Parse date display string
 	if (displayDate && displayDate !== EVENT_CONSTANTS.DATE_TBD) {

@@ -115,7 +115,7 @@ export const determineReferer = (targetUrl: string): string | null => {
 		if (origin.startsWith("http")) {
 			return `${origin}/`;
 		}
-	} catch (e) {
+	} catch (_e) {
 		// Silent fail for malformed URLs
 	}
 	return null;

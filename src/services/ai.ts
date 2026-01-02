@@ -5,16 +5,16 @@ import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails } from "../../common/types";
-import { getMapLink } from "../../common/utils/event-utils";
-import { RetriableError, retry } from "../../common/utils/retry-utils";
-import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
-import type { AiProvider } from "../declarations";
 import {
 	calculateSortDateTime,
 	processDateInfo,
 	processTimeInfo,
 } from "../../common/utils/datetime-utils";
-import { getRandomUserAgent, networkRequest } from "../utils/network-utils";
+import { getMapLink } from "../../common/utils/event-utils";
+import { RetriableError, retry } from "../../common/utils/retry-utils";
+import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
+import type { AiProvider } from "../declarations";
+import { networkRequest } from "../utils/network-utils";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import { ParserRegistry } from "./parsers";
@@ -187,7 +187,7 @@ export class EventParserService {
 				return this.getFallback();
 			}
 
-			console.log("Photo URL Details:", details);
+			console.debug("Photo URL Details:", details);
 
 			return details;
 		} catch (error) {
@@ -457,7 +457,7 @@ ${textContent}`.slice(
 				return this.getFallback({ image });
 			}
 
-			console.log("Details:", details);
+			console.debug("Details:", details);
 
 			await this.kv.put(cacheKey, JSON.stringify(details));
 			return details;

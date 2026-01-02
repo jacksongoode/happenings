@@ -1,8 +1,8 @@
 import { onSet } from "nanostores";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
-import { isDateInPast } from "../../common/utils/event-utils";
 import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
+import { isDateInPast } from "../../common/utils/event-utils";
 import { API } from "./api";
 import { handleDeleteById } from "./app";
 import { initIcons } from "./icons";
@@ -728,7 +728,7 @@ const UI = {
 						message: `Error deleting past event(s): ${errorMessage}`,
 						isError: true,
 					});
-					this.refreshList();
+					this.refreshList(true);
 				} finally {
 					clearPastBtn.disabled = false;
 					clearPastBtn.textContent = "Clear All";

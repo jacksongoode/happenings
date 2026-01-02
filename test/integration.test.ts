@@ -52,7 +52,7 @@ describe("Integration: Real-world Scraper Validation", () => {
 
 			// Print snippet for human verification
 			console.log("Cleaned Snippet (First 300 chars):");
-			console.log(cleanedContent.substring(0, 300).replace(/\n/g, " ") + "...");
+			console.log(`${cleanedContent.substring(0, 300).replace(/\n/g, " ")}...`);
 		}, 30000); // 30s timeout for real network calls
 	}
 });

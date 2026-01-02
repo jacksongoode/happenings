@@ -104,7 +104,7 @@ export class InstagramParser {
 								og_data: ogData,
 							};
 						}
-					} catch (jsonParseError) {
+					} catch (_jsonParseError) {
 						// Not a JSON we are interested in, just ignore.
 					}
 				}
