@@ -9,6 +9,7 @@
 	--neutral-backdrop-dark: rgba(0, 0, 0, 0.7);
 	--transition-standard: 200ms ease-out;
 	--btn-transition: background-color 150ms;
+	interpolate-size: allow-keywords;
 }
 
 .dark {
@@ -164,21 +165,40 @@
 		max-height: 0.1px;
 	}
 
-	/* Expandable details transition */
+	/* Details expansion */
 	.expandedDetails {
-		max-height: 0;
+		display: grid;
+		grid-template-rows: 0fr;
 		opacity: 0;
 		visibility: hidden;
+		overflow: hidden;
 		transition:
-			max-height 300ms ease-out,
+			grid-template-rows 300ms ease-out,
 			opacity 300ms ease-out,
 			visibility 300ms ease-out;
-		overflow: hidden;
 	}
-
 	.expandedDetails.expanding {
+		grid-template-rows: 1fr;
 		opacity: 1;
 		visibility: visible;
+	}
+	@supports (height: calc-size(auto, 0)) or (interpolate-size: allow-keywords) {
+		.expandedDetails {
+			display: block;
+			grid-template-rows: none;
+			height: 0;
+			transition:
+				height 300ms ease-out,
+				opacity 300ms ease-out,
+				visibility 300ms ease-out;
+		}
+		.expandedDetails.expanding {
+			height: auto;
+		}
+	}
+
+	.expandedDetails-content {
+		min-height: 0;
 	}
 
 	/* Deleting state: quick fade and subtle shrink, without affecting API timing */

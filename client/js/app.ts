@@ -16,7 +16,6 @@ import {
 	mergeInitialEntries,
 	setAuthenticatedUser,
 	setLocalEntries,
-	trackRecentlyAdded,
 	USER_ENTRIES_STORAGE_KEY,
 } from "./state";
 import ThemeManager from "./theme";
@@ -183,7 +182,6 @@ async function handleSubmit(e: Event) {
 		(response, optimisticEntry) => {
 			const finalEntry = response;
 			if (finalEntry?.id) {
-				trackRecentlyAdded(finalEntry.id);
 				const currentEntries = $localEntries.get();
 				const updatedEntries = currentEntries.map((entry) =>
 					entry.id === optimisticEntry.id ? finalEntry : entry,
@@ -281,7 +279,6 @@ async function handlePhotoUpload(file: File) {
 			}
 			const currentEntries = $localEntries.get();
 			if (finalEntry?.id) {
-				trackRecentlyAdded(finalEntry.id);
 				const updatedEntries = currentEntries.map((entry) =>
 					entry.id === optimisticEntry.id ? finalEntry : entry,
 				);
