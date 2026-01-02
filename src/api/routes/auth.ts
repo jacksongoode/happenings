@@ -1,8 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import type { User as CommonUser } from "../../../common/types";
-import type { KVLinkService } from "../../services/links";
+import { D1LinkService } from "../../services/links";
 import {
-	createSessionValue,
 	isValidEmojiPassword,
 	isValidUsername,
 	type ServerUser,
@@ -23,18 +22,13 @@ interface UserCredentials {
 interface AuthRouteDeps {
 	router: Router;
 	env: Env;
-	linksService: KVLinkService;
 }
 
-export const registerAuthRoutes = ({
-	router,
-	env,
-	linksService,
-}: AuthRouteDeps) => {
+export const registerAuthRoutes = ({ router, env }: AuthRouteDeps) => {
 	router.add(
 		"POST",
 		"/api/register",
-		async (request) => {
+		async ({ request }) => {
 			try {
 				const { username, password } =
 					(await request.json()) as UserCredentials;
@@ -59,8 +53,12 @@ export const registerAuthRoutes = ({
 					);
 				}
 
-				const userKey = `user:${username}`;
-				const existingUser = await env.HAPPENINGS.get(userKey);
+				const existingUser = await env.DB.prepare(
+					"SELECT id FROM users WHERE username = ?",
+				)
+					.bind(username)
+					.first();
+
 				if (existingUser) {
 					return jsonResponse(
 						createErrorResponse("Username already taken", null, 409),
@@ -68,33 +66,36 @@ export const registerAuthRoutes = ({
 				}
 
 				const calendarToken = uuidv4();
-				const tokenKey = `token:${calendarToken}`;
+				const userId = username;
 
-				const newUser: ServerUser & {
-					password: string;
-					calendarToken: string;
-				} = {
-					id: username,
-					username,
-					password,
-					isAuthenticated: true,
-					calendarToken,
-				};
+				// Insert into D1
+				await env.DB.prepare(
+					"INSERT INTO users (id, username, password_text, calendar_token) VALUES (?, ?, ?, ?)",
+				)
+					.bind(userId, username, password, calendarToken)
+					.run();
 
-				await env.HAPPENINGS.put(userKey, JSON.stringify(newUser));
-				await env.HAPPENINGS.put(tokenKey, username);
+				// Create Session
+				const sessionId = uuidv4();
+				const expiresAt = new Date(
+					Date.now() + 30 * 24 * 60 * 60 * 1000,
+				).toISOString(); // 30 days
+				await env.DB.prepare(
+					"INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
+				)
+					.bind(sessionId, userId, expiresAt)
+					.run();
 
 				const sessionUser: ServerUser = {
-					id: newUser.id,
-					username: newUser.username,
+					id: userId,
+					username: username,
 					isAuthenticated: true,
 				};
-				const sessionValue = createSessionValue(sessionUser);
 
 				const response = jsonResponse(createSuccessResponse(sessionUser));
 				response.headers.set(
 					"Set-Cookie",
-					`happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
+					`happenings_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
 				);
 				return response;
 			} catch (error) {
@@ -107,7 +108,7 @@ export const registerAuthRoutes = ({
 	router.add(
 		"POST",
 		"/api/login",
-		async (request) => {
+		async ({ request }) => {
 			try {
 				const { username, password } =
 					(await request.json()) as UserCredentials;
@@ -121,33 +122,39 @@ export const registerAuthRoutes = ({
 					);
 				}
 
-				const userJson = await env.HAPPENINGS.get(`user:${username}`);
-				if (!userJson) {
+				const storedUser = await env.DB.prepare(
+					"SELECT id, username, password_text FROM users WHERE username = ?",
+				)
+					.bind(username)
+					.first<any>();
+
+				if (!storedUser || storedUser.password_text !== password) {
 					return jsonResponse(
 						createErrorResponse("Invalid credentials", null, 401),
 					);
 				}
 
-				const storedUser = JSON.parse(userJson) as ServerUser & {
-					password: string;
-				};
-				if (storedUser.password !== password) {
-					return jsonResponse(
-						createErrorResponse("Invalid credentials", null, 401),
-					);
-				}
+				// Create Session
+				const sessionId = uuidv4();
+				const expiresAt = new Date(
+					Date.now() + 30 * 24 * 60 * 60 * 1000,
+				).toISOString(); // 30 days
+				await env.DB.prepare(
+					"INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
+				)
+					.bind(sessionId, storedUser.id, expiresAt)
+					.run();
 
 				const sessionUser: ServerUser = {
 					id: storedUser.id,
 					username: storedUser.username,
 					isAuthenticated: true,
 				};
-				const sessionValue = createSessionValue(sessionUser);
 
 				const response = jsonResponse(createSuccessResponse(sessionUser));
 				response.headers.set(
 					"Set-Cookie",
-					`happenings_session=${sessionValue}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
+					`happenings_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
 				);
 				return response;
 			} catch (error) {
@@ -160,7 +167,19 @@ export const registerAuthRoutes = ({
 	router.add(
 		"POST",
 		"/api/logout",
-		async () => {
+		async ({ request }) => {
+			const cookies = request.headers.get("Cookie") || "";
+			const sessionId = cookies
+				.split(";")
+				.find((c) => c.trim().startsWith("happenings_session="))
+				?.split("=")[1];
+
+			if (sessionId) {
+				await env.DB.prepare("DELETE FROM sessions WHERE id = ?")
+					.bind(sessionId)
+					.run();
+			}
+
 			const response = jsonResponse(createSuccessResponse({ success: true }));
 			addSessionClearCookie(response);
 			return response;
@@ -171,11 +190,11 @@ export const registerAuthRoutes = ({
 	router.add(
 		"GET",
 		"/api/me",
-		async (_request: Request, _env: Env, currentUser: ServerUser) => {
+		async ({ user }) => {
 			const clientUser: CommonUser = {
-				username: currentUser.username,
-				isAuthenticated: currentUser.isAuthenticated,
-				id: currentUser.id,
+				username: user.username,
+				isAuthenticated: user.isAuthenticated,
+				id: user.id,
 			};
 
 			return jsonResponse(createSuccessResponse(clientUser));
@@ -186,29 +205,14 @@ export const registerAuthRoutes = ({
 	router.add(
 		"DELETE",
 		"/api/account",
-		async (_request, currentEnv, authenticatedUser) => {
+		async ({ user }) => {
 			try {
-				const userKey = `user:${authenticatedUser.username}`;
-				const userJson = await currentEnv.HAPPENINGS.get(userKey);
-				await currentEnv.HAPPENINGS.delete(userKey);
-				await linksService.clearAll();
-				if (userJson) {
-					try {
-						const storedUser = JSON.parse(userJson) as ServerUser & {
-							calendarToken?: string;
-						};
-						if (storedUser.calendarToken) {
-							await currentEnv.HAPPENINGS.delete(
-								`token:${storedUser.calendarToken}`,
-							);
-						}
-					} catch (parseError) {
-						console.error(
-							"Error parsing user data during account deletion:",
-							parseError,
-						);
-					}
-				}
+				const userLinks = D1LinkService.create(env, user);
+				await userLinks.clearAll();
+				await env.DB.prepare("DELETE FROM users WHERE id = ?")
+					.bind(user.id)
+					.run();
+
 				const response = jsonResponse(createSuccessResponse({ success: true }));
 				addSessionClearCookie(response);
 				return response;

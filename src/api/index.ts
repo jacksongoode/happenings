@@ -1,7 +1,7 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import { EventParserService } from "../services/ai";
 import { AiClientFactory } from "../services/ai-client";
-import { KVLinkService } from "../services/links";
+import { FaviconService } from "../services/links";
 import type { ServerUser } from "../utils/auth-utils";
 import { corsHeaders } from "./helpers";
 import { Router } from "./router";
@@ -11,9 +11,9 @@ import { registerDebugRoutes } from "./routes/debug";
 import { registerHappeningsRoutes } from "./routes/happenings";
 import { registerProxyRoutes } from "./routes/proxy";
 
-export function createApiRouter(env: Env, user: ServerUser): Router {
+export function createApiRouter(env: Env, _user: ServerUser): Router {
 	const router = new Router();
-	const linksService = new KVLinkService(env.HAPPENINGS as KVNamespace, user);
+	const faviconService = new FaviconService(env.HAPPENINGS as KVNamespace);
 
 	const textClient = AiClientFactory.createClient(
 		env.AI_PROVIDER,
@@ -39,11 +39,6 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 		env.VISION_MODEL || "meta-llama/llama-4-maverick-17b-128e-instruct",
 		env.RETRY_COUNT || 3,
 	);
-	const globalLinks = new KVLinkService(env.HAPPENINGS as KVNamespace, {
-		id: "anonymous",
-		username: "anonymous",
-		isAuthenticated: false,
-	});
 
 	router.add(
 		"OPTIONS",
@@ -55,12 +50,11 @@ export function createApiRouter(env: Env, user: ServerUser): Router {
 	registerHappeningsRoutes({
 		router,
 		env,
-		linksService,
 		eventParser: eventParserService,
 	});
-	registerAuthRoutes({ router, env, linksService });
+	registerAuthRoutes({ router, env });
 	registerCalendarRoutes({ router, env });
-	registerProxyRoutes({ router, globalLinks });
+	registerProxyRoutes({ router, faviconService });
 
 	registerDebugRoutes({ router, env, eventParser: eventParserService });
 

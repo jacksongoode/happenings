@@ -1,19 +1,19 @@
 import type { ServerUser } from "../utils/auth-utils";
 
 /**
- * Handler function for processing route requests.
- * @param request The incoming request object
- * @param env Environment variables and bindings
- * @param user The authenticated user information
- * @param params Optional route parameters extracted from the URL
- * @returns Promise resolving to a Response
+ * Context provided to every route handler.
  */
-type Handler = (
-	request: Request,
-	env: Env,
-	user: ServerUser,
-	params?: Record<string, string>,
-) => Promise<Response>;
+export interface RouteContext {
+	request: Request;
+	env: Env;
+	user: ServerUser;
+	params: Record<string, string>;
+}
+
+/**
+ * Handler function for processing route requests using destructured context.
+ */
+type Handler = (ctx: RouteContext) => Promise<Response>;
 
 /**
  * Represents a route configuration in the router.
@@ -111,17 +111,22 @@ export class Router {
 			}
 
 			// Check for a match and extract any parameters
-			const params = this.matchRoute(route, pathname);
+			const matchResult = this.matchRoute(route, pathname);
 
-			// If we have a match (params can be undefined for non-parameterized routes)
-			if (params !== null) {
+			// If we have a match (matchResult is non-null)
+			if (matchResult !== null) {
 				// Check authentication if required
 				if (route.authRequired && (!user || user.id === "anonymous")) {
 					return this.createAuthError();
 				}
 
-				// Execute the matched route's handler
-				return route.handler(request, env, user, params);
+				// Execute the matched route's handler with destructured context
+				return route.handler({
+					request,
+					env,
+					user,
+					params: matchResult || {},
+				});
 			}
 		}
 
@@ -138,10 +143,11 @@ export class Router {
 	private matchRoute(
 		route: Route,
 		pathname: string,
-	): Record<string, string> | undefined | null {
+	): Record<string, string> | null {
 		if (route.isWildcard) {
-			return pathname.startsWith(route.wildcardPrefix ?? "") ? undefined : null;
+			return pathname.startsWith(route.wildcardPrefix ?? "") ? {} : null;
 		}
+
 		// If the route has a regex pattern, try to match with it
 		if (route.regex && route.paramNames && route.paramNames.length > 0) {
 			const match = pathname.match(route.regex);
@@ -160,7 +166,7 @@ export class Router {
 
 		// Check for an exact path match (no parameters)
 		if (route.path === pathname) {
-			return undefined; // Match with no parameters
+			return {}; // Match with no parameters
 		}
 
 		// No match found

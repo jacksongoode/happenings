@@ -3,10 +3,10 @@ import { type ServerUser, verifySessionValue } from "./utils/auth-utils";
 
 /**
  * Extracts user information from the request's 'Cookie' header.
- * Verifies the session cookie value against the KV store and returns a ServerUser object.
+ * Verifies the session cookie value against the D1 store and returns a ServerUser object.
  * Defaults to an anonymous user if the cookie is missing, invalid, or the user doesn't exist in KV.
  * @param request The incoming Request object.
- * @param env The environment bindings, specifically needing `env.HAPPENINGS`.
+ * @param env The environment bindings, specifically needing `env.DB`.
  * @returns A Promise resolving to a ServerUser object representing the identified user.
  */
 async function getUserFromRequest(
@@ -26,8 +26,8 @@ async function getUserFromRequest(
 		return { id: "anonymous", username: "anonymous", isAuthenticated: false };
 	}
 
-	// Await the result from the async verification function, passing the KV namespace
-	const verifiedUser = await verifySessionValue(sessionValue, env.HAPPENINGS);
+	// Await the result from the async verification function, passing the D1 database
+	const verifiedUser = await verifySessionValue(sessionValue, env.DB as any);
 
 	// Return the verified user or a default anonymous user object
 	return verifiedUser

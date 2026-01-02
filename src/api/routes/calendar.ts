@@ -5,7 +5,7 @@ import utc from "dayjs/plugin/utc";
 import ical, { ICalCalendarMethod, type ICalEventData } from "ical-generator";
 import { v4 as uuidv4 } from "uuid";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
-import { KVLinkService } from "../../services/links";
+import { D1LinkService } from "../../services/links";
 import type { ServerUser } from "../../utils/auth-utils";
 import {
 	createErrorResponse,
@@ -110,19 +110,19 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 	router.add(
 		"GET",
 		"/api/me/calendar-url",
-		async (request, _env, authenticatedUser) => {
+		async ({ request, user }) => {
 			try {
-				const userJson = await env.HAPPENINGS.get(
-					`user:${authenticatedUser.username}`,
-				);
-				if (!userJson) {
+				const storedUser = await env.DB.prepare(
+					"SELECT calendar_token FROM users WHERE id = ?",
+				)
+					.bind(user.id)
+					.first<any>();
+
+				if (!storedUser) {
 					return jsonResponse(createErrorResponse("User not found", null, 404));
 				}
 
-				const storedUser = JSON.parse(userJson) as ServerUser & {
-					calendarToken?: string;
-				};
-				if (!storedUser.calendarToken) {
+				if (!storedUser.calendar_token) {
 					return jsonResponse(
 						createErrorResponse("Calendar token not found", null, 404),
 					);
@@ -130,7 +130,7 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 
 				const url = new URL(request.url);
 				const baseUrl = `${url.protocol}//${url.host}`;
-				const calendarUrl = `${baseUrl}/api/calendar/${storedUser.calendarToken}.ics`;
+				const calendarUrl = `${baseUrl}/api/calendar/${storedUser.calendar_token}.ics`;
 
 				return jsonResponse(createSuccessResponse({ calendarUrl }));
 			} catch (error) {
@@ -145,28 +145,13 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 	router.add(
 		"POST",
 		"/api/me/regenerate-calendar-token",
-		async (request, _env, authenticatedUser) => {
+		async ({ request, user }) => {
 			try {
-				const userKey = `user:${authenticatedUser.username}`;
-				const userJson = await env.HAPPENINGS.get(userKey);
-				if (!userJson) {
-					return jsonResponse(createErrorResponse("User not found", null, 404));
-				}
-
-				const storedUser = JSON.parse(userJson) as ServerUser & {
-					password?: string;
-					calendarToken?: string;
-				};
-				if (storedUser.calendarToken) {
-					await env.HAPPENINGS.delete(`token:${storedUser.calendarToken}`);
-				}
-
 				const newCalendarToken = uuidv4();
-				const newTokenKey = `token:${newCalendarToken}`;
-				const updatedUser = { ...storedUser, calendarToken: newCalendarToken };
 
-				await env.HAPPENINGS.put(userKey, JSON.stringify(updatedUser));
-				await env.HAPPENINGS.put(newTokenKey, authenticatedUser.username);
+				await env.DB.prepare("UPDATE users SET calendar_token = ? WHERE id = ?")
+					.bind(newCalendarToken, user.id)
+					.run();
 
 				const url = new URL(request.url);
 				const baseUrl = `${url.protocol}//${url.host}`;
@@ -187,10 +172,8 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 	router.add(
 		"GET",
 		"/api/calendar/:token.ics",
-		async (request, currentEnv) => {
-			const url = new URL(request.url);
-			const match = url.pathname.match(/^\/api\/calendar\/(.+)\.ics$/);
-			const token = match ? match[1] : null;
+		async ({ request, env: currentEnv, params }) => {
+			const token = params.token;
 
 			if (!token) {
 				return createResponse(
@@ -201,10 +184,14 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 			}
 
 			try {
-				const tokenKey = `token:${token}`;
-				const username = await currentEnv.HAPPENINGS.get(tokenKey);
+				// Lookup user by calendar_token directly in D1
+				const user = await currentEnv.DB.prepare(
+					"SELECT id, username FROM users WHERE calendar_token = ?",
+				)
+					.bind(token)
+					.first<any>();
 
-				if (!username) {
+				if (!user) {
 					return createResponse(
 						"Invalid or expired calendar token.",
 						404,
@@ -213,14 +200,11 @@ export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
 				}
 
 				const calendarUser: ServerUser = {
-					id: username,
-					username,
+					id: user.id,
+					username: user.username,
 					isAuthenticated: true,
 				};
-				const userLinks = new KVLinkService(
-					currentEnv.HAPPENINGS as any,
-					calendarUser,
-				);
+				const userLinks = D1LinkService.create(currentEnv, calendarUser);
 				const entries = await userLinks.getLinks();
 
 				const icsContent = generateICS(entries);
