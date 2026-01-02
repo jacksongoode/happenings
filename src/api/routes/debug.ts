@@ -1,7 +1,6 @@
 import type { EventParserService } from "../../services/ai";
 import {
 	createErrorResponse,
-	createResponse,
 	createSuccessResponse,
 	jsonResponse,
 } from "../helpers";
@@ -15,18 +14,30 @@ interface DebugRouteDeps {
 
 export const registerDebugRoutes = ({
 	router,
+	env,
 	eventParser,
 }: DebugRouteDeps) => {
 	router.add(
 		"GET",
-		"/api/debug/files",
-		async () => {
+		"/api/debug/content/:filename",
+		async ({ params }) => {
+			const filename = params?.filename;
+			if (!filename) {
+				return jsonResponse(createErrorResponse("Missing filename", null, 400));
+			}
+
 			try {
-				const files = await eventParser.listDebugFiles();
-				return jsonResponse(createSuccessResponse({ files }));
+				const content = await eventParser.getDebugContent(filename);
+				if (!content) {
+					return new Response("Debug content not found", { status: 404 });
+				}
+
+				return new Response(content, {
+					headers: { "Content-Type": "text/html; charset=utf-8" },
+				});
 			} catch (error) {
 				return jsonResponse(
-					createErrorResponse("Failed to list debug files", error),
+					createErrorResponse("Failed to fetch debug content", error),
 				);
 			}
 		},
@@ -35,28 +46,14 @@ export const registerDebugRoutes = ({
 
 	router.add(
 		"GET",
-		"/api/debug/content/:filename",
-		async (_request, _env, _user, params) => {
+		"/api/debug/list",
+		async () => {
 			try {
-				const filename = params?.filename;
-				if (!filename) {
-					return jsonResponse(
-						createErrorResponse("Missing filename parameter", null, 400),
-					);
-				}
-
-				const content = await eventParser.getDebugContent(filename);
-
-				if (!content) {
-					return jsonResponse(
-						createErrorResponse("Debug file not found", null, 404),
-					);
-				}
-
-				return createResponse(content, 200, "text/html");
+				const list = await eventParser.listDebugFiles();
+				return jsonResponse(createSuccessResponse(list));
 			} catch (error) {
 				return jsonResponse(
-					createErrorResponse("Failed to retrieve debug content", error),
+					createErrorResponse("Failed to list debug sessions", error),
 				);
 			}
 		},

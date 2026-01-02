@@ -1,132 +1,163 @@
-import type { KVNamespace } from "@cloudflare/workers-types";
+import type {
+	D1Database,
+	KVNamespace,
+	R2Bucket,
+} from "@cloudflare/workers-types";
 import { v4 as uuidv4 } from "uuid";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 import { getMapLink } from "../../common/utils/event-utils";
-import {
-	compareUrls,
-	isValidUrl,
-	normalizeEventUrl,
-} from "../../common/utils/url-utils";
+import { isValidUrl, normalizeEventUrl } from "../../common/utils/url-utils";
 import type { ServerUser } from "../utils/auth-utils";
 
 /**
- * Service class for managing LinkEntry data stored in Cloudflare KV Namespace.
- * Handles operations based on the authenticated user context.
+ * Service for managing user-scoped event data in Cloudflare D1 and associated assets in R2.
+ * Normalized for high-reliability sorting and display.
  */
-export class KVLinkService {
-	private kv: KVNamespace;
-	private user: ServerUser;
-	private linksKey: string;
-
-	private static readonly FAVICON_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
-
+export class D1LinkService {
 	/**
-	 * Creates an instance of KVLinkService.
-	 * @param kv The KVNamespace instance.
-	 * @param user The authenticated user (optional, defaults to anonymous).
+	 * Factory method to create a D1LinkService with all dependencies from the environment.
 	 */
-	constructor(kv: KVNamespace, user?: ServerUser) {
-		this.kv = kv;
-		this.user = user || {
+	static create(env: Env, user: ServerUser): D1LinkService {
+		return new D1LinkService(
+			env.DB as any,
+			user,
+			env.IMAGE_BUCKET as any,
+			env.PUBLIC_WORKER_URL,
+		);
+	}
+
+	constructor(
+		private db: D1Database,
+		private user: ServerUser = {
 			id: "anonymous",
 			username: "anonymous",
 			isAuthenticated: false,
-		}; // Default to anonymous
-		this.linksKey =
-			this.user.id === "anonymous"
-				? "links:anonymous"
-				: `links:${this.user.id}`;
-	}
+		},
+		private bucket?: R2Bucket,
+		private publicUrl?: string,
+	) {}
 
 	/**
-	 * Retrieves all link entries for the current user.
+	 * Retrieves all link entries for the current user, sorted by date.
+	 * Uses SQL columns for reliable ordering.
 	 * @returns A promise resolving to an array of LinkEntry objects.
 	 */
 	public async getLinks(): Promise<LinkEntry[]> {
-		return JSON.parse((await this.kv.get(this.linksKey)) || "[]");
+		const { results } = await this.db
+			.prepare(
+				"SELECT id, url, details_json, title, start_date, location_title FROM happenings WHERE user_id = ? ORDER BY start_date ASC, created_at DESC",
+			)
+			.bind(this.user.id)
+			.all();
+
+		return results.map((row: any) => {
+			const details = JSON.parse(row.details_json);
+			// Overlay normalized columns to ensure sync with SQL authority
+			return {
+				id: row.id,
+				url: row.url,
+				details: {
+					...details,
+					title: row.title || details.title,
+					startDate: row.start_date || details.startDate,
+					location_title: row.location_title || details.location_title,
+				},
+			};
+		});
 	}
 
 	/**
-	 * Adds a new link entry with pre-fetched details for the current user.
-	 * Checks for duplicates based on the normalized URL before adding.
-	 * Generates mapLink if location is present in details.
-	 * @param url The URL of the event.
-	 * @param details The pre-fetched event details.
-	 * @returns A promise resolving to the newly created LinkEntry.
-	 * @throws Error if the URL is invalid (and not a photo pseudo-URL) or if a link with the same normalized URL already exists.
+	 * Adds a new link entry.
+	 * Populates both normalized columns and the JSON blob.
 	 */
 	async addLink(url: string, details: EntryDetails): Promise<LinkEntry> {
-		// Standard URL validation
 		if (!isValidUrl(url)) {
 			throw new Error("Invalid URL provided");
 		}
 		const normalized = normalizeEventUrl(url);
-		const currentLinks = await this.getLinks();
 
-		// Check if a link with the same normalized URL already exists
-		const existingEntry = currentLinks.find((link) =>
-			compareUrls(link.url, normalized),
-		);
-		if (existingEntry) {
-			return existingEntry;
+		// Check for duplicate
+		const existing = await this.db
+			.prepare(
+				"SELECT id, url, details_json FROM happenings WHERE user_id = ? AND url = ?",
+			)
+			.bind(this.user.id, normalized)
+			.first<any>();
+
+		if (existing) {
+			return {
+				id: existing.id,
+				url: existing.url,
+				details: JSON.parse(existing.details_json),
+			};
 		}
 
 		const mapLink = getMapLink(details.location);
-
 		const completeDetails: EntryDetails = {
 			...details,
 			mapLink,
 		};
 
 		const newId = uuidv4();
-		const newEntry: LinkEntry = {
+		const locationTitle =
+			details.location_title || details.location?.split(",")[0] || "";
+
+		await this.db
+			.prepare(
+				"INSERT INTO happenings (id, user_id, url, title, start_date, location_title, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			)
+			.bind(
+				newId,
+				this.user.id,
+				normalized,
+				details.title || "",
+				details.startDate || "",
+				locationTitle,
+				JSON.stringify(completeDetails),
+			)
+			.run();
+
+		return {
 			id: newId,
 			url: normalized,
 			details: completeDetails,
 		};
-
-		const updatedLinks = [newEntry, ...currentLinks]; // Prepend new entry
-		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
-
-		return newEntry;
 	}
 
 	/**
-	 * Updates the details of an existing link entry by its ID.
-	 * Merges the provided partial details with the existing details.
-	 * Regenerates the mapLink if the location is updated.
-	 * @param id The ID of the link entry to update.
-	 * @param details A partial object containing the details to update.
-	 * @returns A promise resolving to the updated LinkEntry.
-	 * @throws Error if the link entry with the given ID is not found.
+	 * Updates the details of an existing link entry.
 	 */
 	async updateLinkDetails(
 		id: string,
 		details: Partial<EntryDetails>,
 	): Promise<LinkEntry> {
-		const currentLinks = await this.getLinks();
-		const linkIndex = currentLinks.findIndex((link) => link.id === id);
+		const existing = await this.db
+			.prepare(
+				"SELECT details_json, url FROM happenings WHERE id = ? AND user_id = ?",
+			)
+			.bind(id, this.user.id)
+			.first<any>();
 
-		if (linkIndex === -1) {
+		if (!existing) {
 			throw new Error(`Link with ID ${id} not found for update`);
 		}
 
-		const entryToUpdate = currentLinks[linkIndex];
+		const currentDetails = JSON.parse(existing.details_json);
 
-		// Regenerate mapLink if location is being updated
-		let mapLinkToUpdate: string | undefined = entryToUpdate.details?.mapLink;
+		// Regenerate mapLink if location is updated
+		let mapLinkToUpdate = currentDetails.mapLink;
 		if (Object.hasOwn(details, "location")) {
 			mapLinkToUpdate = getMapLink(details.location);
 		}
 
-		// Recalculate structured date/time fields if date or time is being updated
+		// Recalculate structured date/time fields if needed
 		let dateTimeUpdates: Partial<EntryDetails> = {};
 		if (Object.hasOwn(details, "date") || Object.hasOwn(details, "time")) {
 			const dateToRecalculate =
-				details.date !== undefined ? details.date : entryToUpdate.details?.date;
+				details.date !== undefined ? details.date : currentDetails.date;
 			const timeToRecalculate =
-				details.time !== undefined ? details.time : entryToUpdate.details?.time;
+				details.time !== undefined ? details.time : currentDetails.time;
 
 			const recalculated = parseDisplayDateTime(
 				dateToRecalculate,
@@ -142,111 +173,169 @@ export class KVLinkService {
 			};
 		}
 
-		// Merge existing details with new details
 		const updatedDetails: EntryDetails = {
-			...(entryToUpdate.details || {}),
+			...currentDetails,
 			...details,
-			...dateTimeUpdates, // Apply recalculated date/time fields
-			mapLink: mapLinkToUpdate, // Overwrite mapLink
+			...dateTimeUpdates,
+			mapLink: mapLinkToUpdate,
 		};
 
-		const updatedEntry: LinkEntry = {
-			...entryToUpdate,
+		const locationTitle =
+			updatedDetails.location_title ||
+			updatedDetails.location?.split(",")[0] ||
+			"";
+
+		await this.db
+			.prepare(
+				"UPDATE happenings SET title = ?, start_date = ?, location_title = ?, details_json = ? WHERE id = ? AND user_id = ?",
+			)
+			.bind(
+				updatedDetails.title || "",
+				updatedDetails.startDate || "",
+				locationTitle,
+				JSON.stringify(updatedDetails),
+				id,
+				this.user.id,
+			)
+			.run();
+
+		return {
+			id,
+			url: existing.url,
 			details: updatedDetails,
 		};
-
-		currentLinks[linkIndex] = updatedEntry;
-
-		await this.kv.put(this.linksKey, JSON.stringify(currentLinks));
-
-		return updatedEntry;
 	}
 
 	/**
-	 * Deletes a link entry by its ID for the current user.
-	 * Does nothing if the link entry is not found.
-	 * @param id The ID of the link entry to delete.
-	 * @returns A promise that resolves when the deletion is complete.
+	 * Deletes a link entry and its associated R2 image if applicable.
 	 */
 	async deleteLink(id: string): Promise<void> {
-		const currentLinks = await this.getLinks();
-		const initialLength = currentLinks.length;
-		const updatedLinks = currentLinks.filter((link) => link.id !== id);
+		const existing = await this.db
+			.prepare(
+				"SELECT details_json FROM happenings WHERE id = ? AND user_id = ?",
+			)
+			.bind(id, this.user.id)
+			.first<any>();
 
-		if (updatedLinks.length === initialLength) {
-			// Throw an error if the ID was not found
+		if (!existing) {
 			throw new Error(`Link with ID ${id} not found for deletion.`);
 		}
 
-		await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
+		// Cleanup R2 if needed
+		await this.deleteR2ImageIfPresent(existing.details_json);
+
+		await this.db
+			.prepare("DELETE FROM happenings WHERE id = ? AND user_id = ?")
+			.bind(id, this.user.id)
+			.run();
 	}
 
 	/**
-	 * Deletes multiple link entries by their IDs for the current user.
-	 * @param ids An array of IDs of the link entries to delete.
-	 * @returns A promise that resolves when the deletion is complete.
+	 * Deletes multiple link entries and their associated R2 images.
 	 */
 	async deleteLinks(ids: string[]): Promise<void> {
-		if (!ids || ids.length === 0) {
-			return;
-		}
-		const currentLinks = await this.getLinks();
-		const idsToDeleteSet = new Set(ids);
-		const updatedLinks = currentLinks.filter(
-			(link) => !idsToDeleteSet.has(link.id),
-		);
+		if (!ids || ids.length === 0) return;
 
-		if (updatedLinks.length !== currentLinks.length) {
-			await this.kv.put(this.linksKey, JSON.stringify(updatedLinks));
-		} else {
-			console.warn(
-				`None of the provided IDs found for deletion: ${ids.join(", ")}`,
-			); // Log if no IDs matched
+		const placeholders = ids.map(() => "?").join(",");
+
+		// Find all affected happenings to check for R2 images
+		const { results } = await this.db
+			.prepare(
+				`SELECT details_json FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
+			)
+			.bind(this.user.id, ...ids)
+			.all();
+
+		for (const row of results) {
+			await this.deleteR2ImageIfPresent(row.details_json as string);
 		}
+
+		await this.db
+			.prepare(
+				`DELETE FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
+			)
+			.bind(this.user.id, ...ids)
+			.run();
 	}
 
 	/**
-	 * Clears all link entries for the current user.
-	 * @returns A promise that resolves when all entries are cleared.
+	 * Clears all link entries and all associated R2 images for the current user.
 	 */
 	async clearAll(): Promise<void> {
-		await this.kv.delete(this.linksKey);
+		const { results } = await this.db
+			.prepare("SELECT details_json FROM happenings WHERE user_id = ?")
+			.bind(this.user.id)
+			.all();
+
+		for (const row of results) {
+			await this.deleteR2ImageIfPresent(row.details_json as string);
+		}
+
+		await this.db
+			.prepare("DELETE FROM happenings WHERE user_id = ?")
+			.bind(this.user.id)
+			.run();
 	}
 
 	/**
-	 * Gets the cache key for a favicon based on the user's ID and domain.
-	 * @param domain The domain name.
-	 * @returns The cache key for the favicon.
+	 * Internal helper to delete an R2 image if the details contains an R2 URL.
 	 */
-	private getFaviconKey(domain: string): string {
-		return `favicon:${domain}`;
+	private async deleteR2ImageIfPresent(detailsJson: string): Promise<void> {
+		if (!this.bucket) return;
+
+		try {
+			const details = JSON.parse(detailsJson) as EntryDetails;
+			const imageUrl = details.image || details.url;
+			if (!imageUrl) return;
+
+			// Logic: Verify if URL is hosted on our worker or is a relative path
+			const isOurWorkerUrl =
+				this.publicUrl && imageUrl.startsWith(this.publicUrl);
+			const isRelativeImagePath =
+				!imageUrl.startsWith("http") && imageUrl.includes("/images/uploads/");
+			const containsUploadPath = imageUrl.includes("/images/uploads/");
+
+			if ((isOurWorkerUrl || isRelativeImagePath) && containsUploadPath) {
+				const key = imageUrl.split("/images/")[1];
+				if (key) {
+					console.debug(`Deleting orphaned R2 image: ${key}`);
+					await this.bucket.delete(key);
+				}
+			}
+		} catch (e) {
+			console.error("Failed to cleanup R2 image during deletion:", e);
+		}
 	}
+}
+
+/**
+ * Service for caching favicons in KV.
+ */
+export class FaviconService {
+	private static readonly CACHE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
+	constructor(private kv: KVNamespace) {}
 
 	/**
 	 * Retrieves a cached favicon for a domain.
 	 * @param domain The domain name.
-	 * @returns A promise resolving to the base64 data URL of the favicon, or null if not found.
+	 * @returns The base64 favicon or null.
 	 */
 	public async getFavicon(domain: string): Promise<string | null> {
-		const key = this.getFaviconKey(domain);
-		return this.kv.get(key);
+		return this.kv.get(`favicon:${domain}`);
 	}
 
 	/**
 	 * Stores a favicon in the cache.
 	 * @param domain The domain name.
-	 * @param faviconDataUrl The base64 data URL of the favicon.
-	 * @returns A promise that resolves when the favicon is stored.
+	 * @param faviconDataUrl The base64 favicon data.
 	 */
 	public async setFavicon(
 		domain: string,
 		faviconDataUrl: string,
 	): Promise<void> {
-		const key = this.getFaviconKey(domain);
-		// Store favicons with a TTL, e.g., 30 days, to allow for updates
-		// Expiration TTL is in seconds. 30 days = 30 * 24 * 60 * 60 = 2,592,000 seconds.
-		await this.kv.put(key, faviconDataUrl, {
-			expirationTtl: KVLinkService.FAVICON_CACHE_TTL_SECONDS,
+		await this.kv.put(`favicon:${domain}`, faviconDataUrl, {
+			expirationTtl: FaviconService.CACHE_TTL_SECONDS,
 		});
 	}
 }

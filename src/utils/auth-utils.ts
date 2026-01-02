@@ -1,14 +1,13 @@
-import type { User as CommonUser } from "../../common/types";
+import type { D1Database } from "@cloudflare/workers-types";
 
 // Define the User type specific to the server-side context
-// (potentially including fields not sent to the client)
 export type User = {
-	id: string; // e.g., username or a UUID
+	id: string;
 	username: string;
 	isAuthenticated: boolean;
 };
 
-// Alias for clarity in api.ts
+// Alias for clarity
 export type ServerUser = User;
 
 /**
@@ -22,68 +21,47 @@ export const isValidUsername = (username: string): boolean => {
 /**
  * Validates the password format.
  * Allows exactly 1 emoji character.
- * Note: This is a basic check and might need refinement based on actual emoji range.
  */
 export const isValidEmojiPassword = (password: string): boolean => {
-	// This is a simplified check. A more robust check might involve Unicode ranges.
-	// Checks if the string contains exactly 1 character that is likely an emoji.
 	const emojiRegex =
 		/^(?:[\p{Emoji_Presentation}\p{Emoji_Modifier_Base}\p{Emoji_Component}\u{200D}]){1}$/u;
 	return emojiRegex.test(password);
 };
 
 /**
- * Creates a simple session value (e.g., the username).
- * This value will be stored directly in the cookie.
- */
-export const createSessionValue = (user: CommonUser | ServerUser): string => {
-	// Simple approach: Use the username as the session identifier in the cookie
-	return user.username;
-};
-
-/**
- * Verifies a session value by checking if the username exists in the KV store.
- * Requires KV access.
- * @param value The session value (username) from the cookie.
- * @param kv The KVNamespace instance (env.HAPPENINGS).
- * @returns A Promise resolving to the User object if valid and found, otherwise null.
+ * Verifies a session value by checking the D1 sessions table.
+ * @param sessionId The secure session ID from the cookie
+ * @param db The Cloudflare D1 database instance
+ * @returns A Promise resolving to the User object if valid, otherwise null.
  */
 export const verifySessionValue = async (
-	value: string | null | undefined,
-	kv: KVNamespace,
+	sessionId: string | null | undefined,
+	db: D1Database,
 ): Promise<ServerUser | null> => {
-	if (!value) {
-		console.debug("No session cookie");
+	if (!sessionId) {
 		return null;
 	}
-
-	// Check if the value has a valid username format
-	if (!isValidUsername(value)) {
-		console.debug(`Invalid username format in session value: ${value}`);
-		return null;
-	}
-
-	const username = value;
-	const userKey = `user:${username}`;
 
 	try {
-		// Check if the user actually exists in the KV store
-		const userData = await kv.get(userKey);
-		if (userData) {
-			// User exists, construct and return the authenticated user object
-			// We assume the stored data is just a marker or basic info,
-			// so we construct the ServerUser object based on the verified username.
+		const session = await db
+			.prepare(
+				`SELECT s.user_id, u.username
+         FROM sessions s
+         JOIN users u ON s.user_id = u.id
+         WHERE s.id = ? AND s.expires_at > CURRENT_TIMESTAMP`,
+			)
+			.bind(sessionId)
+			.first<any>();
+
+		if (session) {
 			return {
-				id: username, // Use username as ID for consistency
-				username: username,
+				id: session.user_id,
+				username: session.username,
 				isAuthenticated: true,
 			};
-		} else {
-			console.debug(`User NOT found in KV for session value: ${username}`);
-			return null;
 		}
 	} catch (error) {
-		console.error(`Error accessing KV for user ${username}:`, error);
-		return null;
+		console.error(`Error verifying session ${sessionId}:`, error);
 	}
+	return null;
 };

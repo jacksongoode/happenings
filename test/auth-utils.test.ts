@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-	createSessionValue,
 	isValidEmojiPassword,
 	isValidUsername,
-	type ServerUser,
 	verifySessionValue,
 } from "../src/utils/auth-utils";
-import { createMockKV } from "./helpers/mock-kv";
-
-// Using shared test/helpers/mock-kv
+import { createMockD1 } from "./helpers/mock-d1";
 
 describe("unit/utils/auth-utils: isValidUsername", () => {
 	it("accepts valid usernames", () => {
@@ -28,7 +24,6 @@ describe("unit/utils/auth-utils: isValidUsername", () => {
 describe("unit/utils/auth-utils: isValidEmojiPassword", () => {
 	it("accepts exactly one emoji", () => {
 		expect(isValidEmojiPassword("😀")).toBe(true);
-		// Some composite emojis (skin tone, ZWJ) might fail this simplified regex; test just a basic one.
 	});
 
 	it("rejects multiple emojis or non-emoji", () => {
@@ -39,38 +34,29 @@ describe("unit/utils/auth-utils: isValidEmojiPassword", () => {
 	});
 });
 
-describe("unit/utils/auth-utils: createSessionValue", () => {
-	it("returns username from both ServerUser / CommonUser shapes", () => {
-		const userA: ServerUser = {
-			id: "john-doe",
-			username: "john-doe",
-			isAuthenticated: true,
-		};
-		// Casting to mimic common user shape minimal
-		const userB = { username: "alice" } as any;
-		expect(createSessionValue(userA)).toBe("john-doe");
-		expect(createSessionValue(userB)).toBe("alice");
-	});
-});
-
 describe("unit/utils/auth-utils: verifySessionValue", () => {
-	it("rejects null / undefined / invalid format", async () => {
-		const kv = createMockKV({ "user:john-doe": "{}" });
-		expect(await verifySessionValue(null, kv)).toBeNull();
-		expect(await verifySessionValue(undefined, kv)).toBeNull();
-		expect(await verifySessionValue("BAD_USER!", kv)).toBeNull();
+	it("rejects null / undefined", async () => {
+		const db = createMockD1([]);
+		expect(await verifySessionValue(null, db)).toBeNull();
+		expect(await verifySessionValue(undefined, db)).toBeNull();
 	});
 
-	it("rejects non-existent user", async () => {
-		const kv = createMockKV({ "user:john-doe": "{}" });
-		expect(await verifySessionValue("alice", kv)).toBeNull();
+	it("rejects non-existent session", async () => {
+		const db = createMockD1([]); // Returns null for first()
+		expect(await verifySessionValue("session-id", db)).toBeNull();
 	});
 
-	it("returns authenticated user when present", async () => {
-		const kv = createMockKV({ "user:john-doe": "{}" });
-		const result = await verifySessionValue("john-doe", kv);
+	it("returns authenticated user when session is valid", async () => {
+		const mockSession = {
+			user_id: "user-123",
+			username: "john-doe",
+		};
+		const db = createMockD1([mockSession]);
+		const result = await verifySessionValue("valid-session", db);
+
 		expect(result).toBeTruthy();
 		expect(result?.username).toBe("john-doe");
+		expect(result?.id).toBe("user-123");
 		expect(result?.isAuthenticated).toBe(true);
 	});
 });

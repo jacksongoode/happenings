@@ -1,23 +1,14 @@
-import type { KVNamespace } from "@cloudflare/workers-types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EntryDetails } from "../common/types";
-import { KVLinkService } from "../src/services/links";
+import { D1LinkService } from "../src/services/links";
+import { createMockD1 } from "./helpers/mock-d1";
 
-// Mock KVNamespace
-const mockKV: KVNamespace = {
-	get: vi.fn(),
-	put: vi.fn(),
-	delete: vi.fn(),
-	list: vi.fn(),
-	getWithMetadata: vi.fn(),
-} as unknown as KVNamespace;
-
-describe("KVLinkService", () => {
-	let service: KVLinkService;
+describe("D1LinkService", () => {
+	let service: D1LinkService;
+	let mockDB: any;
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		service = new KVLinkService(mockKV);
 	});
 
 	const mockDetails: EntryDetails = {
@@ -29,25 +20,33 @@ describe("KVLinkService", () => {
 		const existingEntry = {
 			id: "existing-id",
 			url: "https://example.com",
-			details: mockDetails,
+			details_json: JSON.stringify(mockDetails),
 		};
 
-		// Mock get to return an existing list containing our URL
-		(mockKV.get as any).mockResolvedValue(JSON.stringify([existingEntry]));
+		mockDB = createMockD1([existingEntry]);
+		service = new D1LinkService(mockDB);
 
 		const result = await service.addLink("https://example.com", mockDetails);
 
-		expect(result).toEqual(existingEntry);
-		expect(mockKV.put).not.toHaveBeenCalled(); // Should not write if existing
+		expect(result.id).toBe("existing-id");
+		expect(mockDB.prepare).toHaveBeenCalledWith(
+			expect.stringContaining("SELECT"),
+		);
+		// Should NOT call INSERT (run)
+		const lastStmt = mockDB.prepare.mock.results[0].value;
+		expect(lastStmt.run).not.toHaveBeenCalled();
 	});
 
 	it("should add new entry if link does not exist", async () => {
-		// Mock get to return empty list
-		(mockKV.get as any).mockResolvedValue(JSON.stringify([]));
+		// Mock first() to return null (no existing link)
+		mockDB = createMockD1([]);
+		service = new D1LinkService(mockDB);
 
 		const result = await service.addLink("https://new.com", mockDetails);
 
 		expect(result.url).toBe("https://new.com");
-		expect(mockKV.put).toHaveBeenCalled();
+		expect(mockDB.prepare).toHaveBeenCalledWith(
+			expect.stringContaining("INSERT INTO happenings"),
+		);
 	});
 });

@@ -4,8 +4,7 @@ import {
 	isDirectImageUrl,
 } from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
-import type { KVLinkService } from "../../services/links";
-import type { ServerUser } from "../../utils/auth-utils";
+import { D1LinkService } from "../../services/links";
 import {
 	createErrorResponse,
 	createResponse,
@@ -32,7 +31,6 @@ interface UpdateRequest {
 interface HappeningsRouteDeps {
 	router: Router;
 	env: Env;
-	linksService: KVLinkService;
 	eventParser: EventParserService;
 }
 
@@ -76,15 +74,15 @@ async function getRequestMetadata(request: Request) {
 export const registerHappeningsRoutes = ({
 	router,
 	env,
-	linksService,
 	eventParser,
 }: HappeningsRouteDeps) => {
 	router.add(
 		"GET",
 		"/api/happenings",
-		async () => {
+		async ({ user }) => {
 			const cacheHeaders = createCacheHeaders();
 			try {
+				const linksService = D1LinkService.create(env, user);
 				const entries: LinkEntry[] = await linksService.getLinks();
 				return jsonResponse(createSuccessResponse(entries), {
 					headers: cacheHeaders,
@@ -99,7 +97,7 @@ export const registerHappeningsRoutes = ({
 	router.add(
 		"POST",
 		"/api/happenings/upload-image",
-		async (request, currentEnv) => {
+		async ({ request, env: currentEnv }) => {
 			try {
 				if (!request.body) {
 					return jsonResponse(
@@ -146,7 +144,7 @@ export const registerHappeningsRoutes = ({
 	router.add(
 		"POST",
 		"/api/happenings/analyze-photo",
-		async (request, currentEnv) => {
+		async ({ request, env: currentEnv, user }) => {
 			try {
 				const { body, visitorTimezone, visitorLanguage, requestOrigin } =
 					await getRequestMetadata(request);
@@ -158,6 +156,7 @@ export const registerHappeningsRoutes = ({
 					);
 				}
 
+				const linksService = D1LinkService.create(currentEnv, user);
 				const newEntry = await processSourceAndCreateEntry(
 					eventParser,
 					linksService,
@@ -183,7 +182,7 @@ export const registerHappeningsRoutes = ({
 	router.add(
 		"POST",
 		"/api/happenings/analyze",
-		async (request) => {
+		async ({ request, user }) => {
 			try {
 				const { body, visitorTimezone, visitorLanguage, requestOrigin } =
 					await getRequestMetadata(request);
@@ -193,6 +192,7 @@ export const registerHappeningsRoutes = ({
 					? { type: "directPhotoUrl", photoUrl: validatedUrl }
 					: { type: "url", url: validatedUrl };
 
+				const linksService = D1LinkService.create(env, user);
 				const newEntry = await processSourceAndCreateEntry(
 					eventParser,
 					linksService,
@@ -215,7 +215,7 @@ export const registerHappeningsRoutes = ({
 	router.add(
 		"DELETE",
 		"/api/happenings",
-		async (request: Request) => {
+		async ({ request, user }) => {
 			try {
 				const body = (await request.json()) as BatchDeleteRequest;
 				const ids = body.ids;
@@ -230,6 +230,7 @@ export const registerHappeningsRoutes = ({
 					);
 				}
 
+				const linksService = D1LinkService.create(env, user);
 				await linksService.deleteLinks(ids);
 				return createResponse(null, 204, undefined);
 			} catch (error) {
@@ -242,8 +243,9 @@ export const registerHappeningsRoutes = ({
 	router.add(
 		"POST",
 		"/api/happenings/clear",
-		async () => {
+		async ({ user }) => {
 			try {
+				const linksService = D1LinkService.create(env, user);
 				await linksService.clearAll();
 				return createResponse(null, 204, undefined);
 			} catch (error) {
@@ -256,12 +258,7 @@ export const registerHappeningsRoutes = ({
 	router.add(
 		"PATCH",
 		"/api/happenings/:id",
-		async (
-			request: Request,
-			_env: Env,
-			_user: ServerUser,
-			params: { id?: string } | undefined,
-		) => {
+		async ({ request, params, user }) => {
 			const id = params?.id;
 			if (!id) {
 				return jsonResponse(
@@ -277,6 +274,7 @@ export const registerHappeningsRoutes = ({
 					);
 				}
 
+				const linksService = D1LinkService.create(env, user);
 				const updatedEntry = await linksService.updateLinkDetails(
 					id,
 					body.updates,

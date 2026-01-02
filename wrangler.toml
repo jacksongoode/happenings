@@ -8,6 +8,11 @@ kv_namespaces = [
   { binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4", preview_id = "22350bfd054640ac9efb880b14fb4461" },
 ]
 
+[[d1_databases]]
+binding = "DB"
+database_name = "happenings"
+database_id = "633a1515-bdb3-48c6-b0f6-2bdeb52298d5"
+
 [vars]
 PUBLIC_WORKER_URL = "https://happenings.now" # Replace with your actual deployed worker URL
 MAX_AI_CONTENT_LENGTH = 15000

@@ -2,7 +2,7 @@ import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { RetriableError, retry } from "../../../common/utils/retry-utils";
 import { isValidUrl, normalizeEventUrl } from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
-import type { KVLinkService } from "../../services/links";
+import type { D1LinkService } from "../../services/links";
 import { ValidationError } from "../helpers";
 
 export interface UrlRequest {
@@ -40,7 +40,7 @@ export const validateAddRequest = (body: UrlRequest): string => {
 
 export const processSourceAndCreateEntry = async (
 	eventParser: EventParserService,
-	links: KVLinkService,
+	links: D1LinkService,
 	env: Env,
 	sourceInput: SourceInput,
 	requestOrigin: string,

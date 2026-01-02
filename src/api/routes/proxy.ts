@@ -1,6 +1,6 @@
 import { decodeHTML } from "entities";
 import { isValidUrl } from "../../../common/utils/url-utils";
-import type { KVLinkService } from "../../services/links";
+import type { FaviconService } from "../../services/links";
 import { getRandomUserAgent, networkRequest } from "../../utils/network-utils";
 import {
 	corsHeaders,
@@ -12,7 +12,7 @@ import type { Router } from "../router";
 
 interface ProxyRouteDeps {
 	router: Router;
-	globalLinks: KVLinkService;
+	faviconService: FaviconService;
 }
 
 const handleProxyError = (error: unknown, targetUrl: string): Response => {
@@ -31,10 +31,10 @@ const handleProxyError = (error: unknown, targetUrl: string): Response => {
 };
 
 const handleFaviconCache = async (
-	links: KVLinkService,
+	favicons: FaviconService,
 	domain: string,
 ): Promise<Response | null> => {
-	const cachedUrl = await links.getFavicon(domain);
+	const cachedUrl = await favicons.getFavicon(domain);
 	if (!cachedUrl) return null;
 
 	const match = cachedUrl.match(/^data:(image\/[^;]+);base64,(.+)$/);
@@ -83,12 +83,12 @@ const createFallbackFaviconResponse = (): Response => {
 
 export const registerProxyRoutes = ({
 	router,
-	globalLinks,
+	faviconService,
 }: ProxyRouteDeps) => {
 	router.add(
 		"GET",
 		"/api/proxy",
-		async (request) => {
+		async ({ request }) => {
 			const requestUrl = new URL(request.url);
 			const targetUrlParam = requestUrl.searchParams.get("url");
 
@@ -131,7 +131,7 @@ export const registerProxyRoutes = ({
 	router.add(
 		"GET",
 		"/api/favicon",
-		async (request) => {
+		async ({ request }) => {
 			try {
 				const url = new URL(request.url);
 				const domain = url.searchParams.get("domain");
@@ -141,7 +141,10 @@ export const registerProxyRoutes = ({
 				const decDomain = decodeURIComponent(domain);
 
 				// 1. Try to serve from cache first
-				const cachedResponse = await handleFaviconCache(globalLinks, decDomain);
+				const cachedResponse = await handleFaviconCache(
+					faviconService,
+					decDomain,
+				);
 				if (cachedResponse) return cachedResponse;
 
 				// 2. If not cached, fetch from upstream providers
@@ -155,7 +158,7 @@ export const registerProxyRoutes = ({
 				const contentType =
 					upstreamResponse.headers.get("Content-Type") || "image/x-icon";
 				const dataUrl = `data:${contentType};base64,${Buffer.from(buffer).toString("base64")}`;
-				await globalLinks.setFavicon(decDomain, dataUrl);
+				await faviconService.setFavicon(decDomain, dataUrl);
 
 				return createResponse(buffer, 200, contentType, {
 					"Cache-Control": "public, max-age=2592000",
