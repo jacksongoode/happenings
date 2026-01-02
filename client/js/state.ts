@@ -34,53 +34,17 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
 };
 
 /**
- * Set of IDs that were recently added via API and might not be in KV list yet.
- * Used to prevent "flicker" or temporary disappearance due to eventual consistency.
- * We store them with a timestamp to expire them after a few seconds.
- */
-const recentlyAdded = new Map<string, number>();
-const RECENT_ADD_EXPIRY_MS = 10000; // 10 seconds is plenty for KV replication
-
-/**
- * Tracks an ID as recently added to protect it from stale server syncs.
- */
-export const trackRecentlyAdded = (id: string) => {
-	if (id.startsWith("temp-")) return;
-	recentlyAdded.set(id, Date.now());
-};
-
-/**
  * Merges new entries from the server with existing local entries.
- * This function handles additions, updates, and deletions while respecting
- * temporary entries and recently added entries (KV consistency protection).
+ * This function handles additions, updates, and deletions.
  * @param serverEntries The fresh array of LinkEntry objects from the server.
  */
 export const mergeInitialEntries = (serverEntries: LinkEntry[]) => {
 	const localEntries = $localEntries.get();
-	const now = Date.now();
-
-	// Clean up expired entries from the recentlyAdded map
-	for (const [id, timestamp] of recentlyAdded.entries()) {
-		if (now - timestamp > RECENT_ADD_EXPIRY_MS) {
-			recentlyAdded.delete(id);
-		}
-	}
-
-	const serverIds = new Set(serverEntries.map((e) => e.id));
 	const finalEntries = new Map(serverEntries.map((e) => [e.id, e]));
 
 	for (const localEntry of localEntries) {
-		const isTemp = localEntry.id.startsWith("temp-");
-		const isRecentlyAdded = recentlyAdded.has(localEntry.id);
-
-		// If it's a temp entry or was recently added, keep it even if not on server yet
-		if ((isTemp || isRecentlyAdded) && !serverIds.has(localEntry.id)) {
+		if (localEntry.id.startsWith("temp-") && !finalEntries.has(localEntry.id)) {
 			finalEntries.set(localEntry.id, localEntry);
-		}
-
-		// If it WAS recently added but is now ON the server, we can stop tracking it
-		if (isRecentlyAdded && serverIds.has(localEntry.id)) {
-			recentlyAdded.delete(localEntry.id);
 		}
 	}
 

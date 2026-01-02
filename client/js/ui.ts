@@ -49,8 +49,6 @@ function isInPast(dateStr: string | undefined): boolean {
 	return isDateInPast(dateStr);
 }
 
-const pendingTruncations = new WeakMap<HTMLElement, () => void>();
-
 /**
  * UI management object.
  */
@@ -180,6 +178,7 @@ const UI = {
 				</div>
 			</div>
 			<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
+				<div class="expandedDetails-content">
 				${
 					!isLoading
 						? `
@@ -217,6 +216,7 @@ const UI = {
 					</div>
 				`
 				}
+				</div>
 			</div>
 		`;
 
@@ -268,46 +268,13 @@ const UI = {
 		if (!details) return;
 		const title = item.querySelector(".event-title") as HTMLElement;
 
-		// Always cancel any pending truncation from a previous collapse.
-		const pendingTruncate = pendingTruncations.get(item);
-		if (pendingTruncate) {
-			details.removeEventListener("transitionend", pendingTruncate);
-			pendingTruncations.delete(item);
-		}
-
 		item.setAttribute("aria-expanded", String(expand));
 		details.classList.toggle("expanding", expand);
 
 		if (expand) {
 			title?.classList.remove("truncate");
-			details.style.maxHeight = `${details.scrollHeight}px`;
-			details.addEventListener(
-				"transitionend",
-				() => {
-					// Check if still expanded before setting maxHeight to 'none'
-					if (item.getAttribute("aria-expanded") === "true") {
-						details.style.maxHeight = "none";
-					}
-				},
-				{ once: true },
-			);
 		} else {
-			// Collapse
-			// To animate from 'none', we must first set an explicit height.
-			if (details.style.maxHeight === "none") {
-				details.style.maxHeight = `${details.scrollHeight}px`;
-				details.offsetHeight; // Force reflow
-			}
-			details.style.maxHeight = "0";
-
-			// After collapse, add truncate class back.
-			const addTruncate = () => {
-				title?.classList.add("truncate");
-				pendingTruncations.delete(item);
-			};
-			pendingTruncations.set(item, addTruncate);
-			details.addEventListener("transitionend", addTruncate, { once: true });
-
+			title?.classList.add("truncate");
 			if (item.classList.contains("editing")) {
 				this._restoreFields(item);
 			}
@@ -618,6 +585,10 @@ const UI = {
 		const detailsDiv = document.createElement("div");
 		detailsDiv.className =
 			"expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700";
+		if (isExpanded) detailsDiv.classList.add("expanding");
+
+		const contentDiv = document.createElement("div");
+		contentDiv.className = "expandedDetails-content";
 
 		const innerUl = document.createElement("ul");
 		innerUl.className =
@@ -632,7 +603,8 @@ const UI = {
 			}
 		});
 
-		detailsDiv.appendChild(innerUl);
+		contentDiv.appendChild(innerUl);
+		detailsDiv.appendChild(contentDiv);
 		sectionLi.appendChild(headerDiv);
 		sectionLi.appendChild(detailsDiv);
 
