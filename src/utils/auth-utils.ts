@@ -59,7 +59,7 @@ export const verifySessionValue = async (
 
 	// Check if the value has a valid username format
 	if (!isValidUsername(value)) {
-		console.log(`Invalid username format in session value: ${value}`);
+		console.debug(`Invalid username format in session value: ${value}`);
 		return null;
 	}
 
@@ -79,7 +79,7 @@ export const verifySessionValue = async (
 				isAuthenticated: true,
 			};
 		} else {
-			console.log(`User NOT found in KV for session value: ${username}`);
+			console.debug(`User NOT found in KV for session value: ${username}`);
 			return null;
 		}
 	} catch (error) {

@@ -16,6 +16,7 @@ import {
 	mergeInitialEntries,
 	setAuthenticatedUser,
 	setLocalEntries,
+	trackRecentlyAdded,
 	USER_ENTRIES_STORAGE_KEY,
 } from "./state";
 import ThemeManager from "./theme";
@@ -27,7 +28,6 @@ import {
 	isValidUrl,
 	normalizeEventUrl,
 } from "./utils";
-import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 
 /**
  * Helper to get a DOM element and throw a clear error if not found.
@@ -183,6 +183,7 @@ async function handleSubmit(e: Event) {
 		(response, optimisticEntry) => {
 			const finalEntry = response;
 			if (finalEntry?.id) {
+				trackRecentlyAdded(finalEntry.id);
 				const currentEntries = $localEntries.get();
 				const updatedEntries = currentEntries.map((entry) =>
 					entry.id === optimisticEntry.id ? finalEntry : entry,
@@ -280,6 +281,7 @@ async function handlePhotoUpload(file: File) {
 			}
 			const currentEntries = $localEntries.get();
 			if (finalEntry?.id) {
+				trackRecentlyAdded(finalEntry.id);
 				const updatedEntries = currentEntries.map((entry) =>
 					entry.id === optimisticEntry.id ? finalEntry : entry,
 				);
@@ -637,7 +639,7 @@ function setupAuthDialog() {
 /**
  * Hides any validation error messages on the authentication form.
  */
-function hideAuthError() {
+function _hideAuthError() {
 	const usernameInput = document.getElementById(
 		"username",
 	) as HTMLInputElement | null;

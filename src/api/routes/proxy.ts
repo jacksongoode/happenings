@@ -1,5 +1,5 @@
 import { decodeHTML } from "entities";
-import { determineReferer, isValidUrl } from "../../../common/utils/url-utils";
+import { isValidUrl } from "../../../common/utils/url-utils";
 import type { KVLinkService } from "../../services/links";
 import { getRandomUserAgent, networkRequest } from "../../utils/network-utils";
 import {
