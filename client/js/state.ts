@@ -39,16 +39,7 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
  * @param serverEntries The fresh array of LinkEntry objects from the server.
  */
 export const mergeInitialEntries = (serverEntries: LinkEntry[]) => {
-	const localEntries = $localEntries.get();
-	const finalEntries = new Map(serverEntries.map((e) => [e.id, e]));
-
-	for (const localEntry of localEntries) {
-		if (localEntry.id.startsWith("temp-") && !finalEntries.has(localEntry.id)) {
-			finalEntries.set(localEntry.id, localEntry);
-		}
-	}
-
-	setLocalEntries(Array.from(finalEntries.values()));
+	setLocalEntries(serverEntries);
 };
 
 /**
@@ -92,7 +83,13 @@ onSet($localEntries, ({ newValue }) => {
 	const user = $currentUser.get();
 	if (user?.isAuthenticated) {
 		try {
-			localStorage.setItem(USER_ENTRIES_STORAGE_KEY, JSON.stringify(newValue));
+			const persistentEntries = newValue.filter(
+				(entry) => !entry.id.startsWith("temp-"),
+			);
+			localStorage.setItem(
+				USER_ENTRIES_STORAGE_KEY,
+				JSON.stringify(persistentEntries),
+			);
 		} catch (e) {
 			console.error("Error saving user entries to storage:", e);
 		}

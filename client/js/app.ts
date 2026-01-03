@@ -277,16 +277,12 @@ async function handlePhotoUpload(file: File) {
 			if (optimisticEntry.tempPreviewUrl) {
 				URL.revokeObjectURL(optimisticEntry.tempPreviewUrl);
 			}
-			const currentEntries = $localEntries.get();
 			if (finalEntry?.id) {
+				const currentEntries = $localEntries.get();
 				const updatedEntries = currentEntries.map((entry) =>
 					entry.id === optimisticEntry.id ? finalEntry : entry,
 				);
 				setLocalEntries(updatedEntries);
-			} else {
-				setLocalEntries(
-					currentEntries.filter((entry) => entry.id !== optimisticEntry.id),
-				);
 			}
 		},
 		"Photo added successfully",
