@@ -15,6 +15,7 @@ import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
 import type { AiProvider } from "../declarations";
 import { networkRequest } from "../utils/network-utils";
+import { generateImageHash } from "../utils/crypto-utils";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import { ParserRegistry } from "./parsers";
@@ -230,13 +231,7 @@ export class EventParserService {
 			const contentType = response.headers.get("Content-Type");
 			const imageBuffer = await response.arrayBuffer();
 
-			// Generate hash for filename
-			const hashBuffer = await crypto.subtle.digest("MD5", imageBuffer);
-			const hashArray = Array.from(new Uint8Array(hashBuffer));
-			const fullHashHex = hashArray
-				.map((b) => b.toString(16).padStart(2, "0"))
-				.join("");
-			const shortHashHex = fullHashHex.substring(0, 16);
+			const shortHashHex = await generateImageHash(imageBuffer);
 			const fileExtension = getMimeTypeExtension(contentType);
 
 			const hashBasedFilename = `${shortHashHex}.${fileExtension}`;

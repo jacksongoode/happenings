@@ -66,7 +66,7 @@ export const registerAuthRoutes = ({ router, env }: AuthRouteDeps) => {
 				}
 
 				const calendarToken = uuidv4();
-				const userId = username;
+				const userId = uuidv4();
 
 				// Insert into D1
 				await env.DB.prepare(
