@@ -5,6 +5,7 @@ import {
 } from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
 import { D1LinkService } from "../../services/links";
+import { generateImageHash } from "../../utils/crypto-utils";
 import {
 	createErrorResponse,
 	createResponse,
@@ -113,13 +114,7 @@ export const registerHappeningsRoutes = ({
 				const fileExtension = getMimeTypeExtension(contentType);
 				const imageBuffer = await request.arrayBuffer();
 
-				const hashBuffer = await crypto.subtle.digest("MD5", imageBuffer);
-				const hashArray = Array.from(new Uint8Array(hashBuffer));
-				const fullHashHex = hashArray
-					.map((b) => b.toString(16).padStart(2, "0"))
-					.join("");
-				const shortHashHex = fullHashHex.substring(0, 16);
-
+				const shortHashHex = await generateImageHash(imageBuffer);
 				const hashBasedFilename = `${shortHashHex}.${fileExtension}`;
 				const objectKey = `uploads/${hashBasedFilename}`;
 

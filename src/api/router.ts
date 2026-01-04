@@ -1,3 +1,4 @@
+import { AUTH_CONSTANTS } from "../../common/constants";
 import type { ServerUser } from "../utils/auth-utils";
 
 /**
@@ -116,7 +117,10 @@ export class Router {
 			// If we have a match (matchResult is non-null)
 			if (matchResult !== null) {
 				// Check authentication if required
-				if (route.authRequired && (!user || user.id === "anonymous")) {
+				if (
+					route.authRequired &&
+					(!user || user.id === AUTH_CONSTANTS.ANONYMOUS_ID)
+				) {
 					return this.createAuthError();
 				}
 

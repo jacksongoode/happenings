@@ -4,6 +4,7 @@ import type {
 	R2Bucket,
 } from "@cloudflare/workers-types";
 import { v4 as uuidv4 } from "uuid";
+import { AUTH_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 import { getMapLink } from "../../common/utils/event-utils";
@@ -30,8 +31,8 @@ export class D1LinkService {
 	constructor(
 		private db: D1Database,
 		private user: ServerUser = {
-			id: "anonymous",
-			username: "anonymous",
+			id: AUTH_CONSTANTS.ANONYMOUS_ID,
+			username: AUTH_CONSTANTS.ANONYMOUS_USER,
 			isAuthenticated: false,
 		},
 		private bucket?: R2Bucket,

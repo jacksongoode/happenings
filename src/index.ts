@@ -1,3 +1,4 @@
+import { AUTH_CONSTANTS } from "../common/constants";
 import { createApiRouter } from "./api/index";
 import { type ServerUser, verifySessionValue } from "./utils/auth-utils";
 
@@ -23,7 +24,11 @@ async function getUserFromRequest(
 
 	// If no session cookie, return anonymous user without verification to avoid noisy logs
 	if (!sessionValue) {
-		return { id: "anonymous", username: "anonymous", isAuthenticated: false };
+		return {
+			id: AUTH_CONSTANTS.ANONYMOUS_ID,
+			username: AUTH_CONSTANTS.ANONYMOUS_USER,
+			isAuthenticated: false,
+		};
 	}
 
 	// Await the result from the async verification function, passing the D1 database
@@ -32,7 +37,11 @@ async function getUserFromRequest(
 	// Return the verified user or a default anonymous user object
 	return verifiedUser
 		? verifiedUser
-		: { id: "anonymous", username: "anonymous", isAuthenticated: false };
+		: {
+				id: AUTH_CONSTANTS.ANONYMOUS_ID,
+				username: AUTH_CONSTANTS.ANONYMOUS_USER,
+				isAuthenticated: false,
+			};
 }
 
 export default {

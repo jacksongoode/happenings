@@ -12,3 +12,8 @@ export const EVENT_CONSTANTS = {
 } as const;
 
 export const MAPS_BASE_URL = "https://www.google.com/maps/search/?api=1&query=";
+
+export const AUTH_CONSTANTS = {
+	ANONYMOUS_ID: "anonymous",
+	ANONYMOUS_USER: "anonymous",
+} as const;
