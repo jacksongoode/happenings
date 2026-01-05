@@ -16,15 +16,20 @@ export function getMapLink(location?: string): string | undefined {
 
 /**
  * Checks if a date string represents a date in the past.
- * Expects YYYY-MM-DD or a format parsable by Date.
+ * Handles ranges (e.g. "Jan 1 - Jan 5") by checking the END date.
  */
 export function isDateInPast(dateStr: string | undefined): boolean {
 	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) return false;
 
+	// For ranges "Start - End", we only care if the END date is in the past.
+	// Splitting by " - " is a simple heuristic that matches our format.
+	const parts = dateStr.split(" - ");
+	const dateToCheck = parts[parts.length - 1].trim();
+
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
 
-	const eventDate = new Date(dateStr);
+	const eventDate = new Date(dateToCheck);
 	if (Number.isNaN(eventDate.getTime())) return false;
 
 	eventDate.setHours(0, 0, 0, 0);

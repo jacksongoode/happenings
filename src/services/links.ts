@@ -53,16 +53,24 @@ export class D1LinkService {
 			.all();
 
 		return results.map((row: any) => {
-			const details = JSON.parse(row.details_json);
+			let details: any = {};
+			try {
+				if (row.details_json) {
+					details = JSON.parse(row.details_json);
+				}
+			} catch (e) {
+				console.error(`Failed to parse details for event ${row.id}`, e);
+			}
+
 			// Overlay normalized columns to ensure sync with SQL authority
 			return {
 				id: row.id,
 				url: row.url,
 				details: {
 					...details,
-					title: row.title || details.title,
-					startDate: row.start_date || details.startDate,
-					location_title: row.location_title || details.location_title,
+					title: row.title || details?.title,
+					startDate: row.start_date || details?.startDate,
+					location_title: row.location_title || details?.location_title,
 				},
 			};
 		});
