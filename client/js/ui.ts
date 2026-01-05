@@ -338,7 +338,14 @@ const UI = {
 		const pastEvents: LinkEntry[] = [];
 		const futureEvents: LinkEntry[] = [];
 		datedEntries.forEach((entry) => {
-			if (entry.details?.date && isInPast(entry.details.date)) {
+			// Prioritize structured data for accurate past/future check
+			// "Senior Dev" approach: Use the normalized data (YYYY-MM-DD), not the display string.
+			const dateToCheck =
+				entry.details?.endDate ||
+				entry.details?.startDate ||
+				entry.details?.date;
+
+			if (dateToCheck && isInPast(dateToCheck)) {
 				pastEvents.push(entry);
 			} else {
 				futureEvents.push(entry);
