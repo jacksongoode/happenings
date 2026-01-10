@@ -132,37 +132,53 @@
 	/* --- Event cards & details --- */
 	.event-card {
 		@apply bg-neutral-200/40 dark:bg-neutral-800/40 border border-neutral-300/60 dark:border-neutral-700/60 rounded-md overflow-hidden hover:bg-black/[0.05] dark:hover:bg-white/[0.05] focus:outline-none focus:bg-black/[0.03] dark:focus:bg-white/[0.03] focus-visible:ring-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500;
-		transition:
-			background-color 300ms ease-out,;
+		transition: background-color 300ms ease-out;
+	}
+
+	.event-text-container {
+		min-height: 40px;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
 	}
 
 	.event-title {
 		transition:
-			max-height 300ms ease-out,
-			margin-bottom 300ms ease-out;
-		max-height: 1.25rem; /* Corresponds to line-height for text-sm */
-		margin-bottom: 0.25rem; /* Default margin */
+			max-height 300ms ease-in-out,
+			margin-bottom 300ms ease-in-out;
+		max-height: 20px;
+		line-height: 20px;
+		margin: 0 0 4px 0;
+		padding: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		@apply select-none;
 	}
 
 	.event-subtext {
 		transition:
-			opacity 300ms ease-out,
-			max-height 300ms ease-out;
-		max-height: 2.5rem; /* 1.25rem * 2 */
-		overflow: hidden;
-		@apply select-none line-clamp-2;
+			opacity 300ms ease-in-out,
+			max-height 300ms ease-in-out;
+		max-height: 16px;
+		line-height: 16px;
+		margin: 0;
+		padding: 0;
+		@apply select-none line-clamp-1;
 	}
 
-	.event-card[aria-expanded="true"] .event-title {
-		max-height: 2.5rem; /* Allow for two lines */
+	.event-card[aria-expanded="true"] > .event-card-header .event-title {
+		max-height: 40px;
+		line-height: 20px;
 		margin-bottom: 0;
+		white-space: normal;
 		@apply line-clamp-2;
 	}
 
-	.event-card[aria-expanded="true"] .event-subtext {
+	.event-card[aria-expanded="true"] > .event-card-header .event-subtext {
 		opacity: 0;
-		max-height: 0.1px;
+		max-height: 0;
+		pointer-events: none;
 	}
 
 	/* Details expansion */
@@ -182,7 +198,7 @@
 		opacity: 1;
 		visibility: visible;
 	}
-	@supports (height: calc-size(auto, 0)) or (interpolate-size: allow-keywords) {
+	@supports (height: calc-size(auto, 0)) {
 		.expandedDetails {
 			display: block;
 			grid-template-rows: none;
@@ -203,7 +219,7 @@
 
 	/* Deleting state: quick fade and subtle shrink, without affecting API timing */
 	.event-card.removing {
-		animation: fadeScale 100ms ease-out reverse forwards;
+		animation: fadeScale 150ms ease-out reverse forwards;
 		will-change: opacity, transform;
 		pointer-events: none;
 	}

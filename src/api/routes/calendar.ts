@@ -2,18 +2,13 @@ import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import timezonePlugin from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
+import type { Hono } from "hono";
 import ical, { ICalCalendarMethod, type ICalEventData } from "ical-generator";
 import { v4 as uuidv4 } from "uuid";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
 import type { ServerUser } from "../../utils/auth-utils";
-import {
-	createErrorResponse,
-	createResponse,
-	createSuccessResponse,
-	jsonResponse,
-} from "../helpers";
-import type { Router } from "../router";
+import { createErrorResponse, createSuccessResponse } from "../helpers";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
@@ -101,131 +96,91 @@ const generateICS = (entries: LinkEntry[]): string => {
 	return calendar.toString();
 };
 
-interface CalendarRouteDeps {
-	router: Router;
-	env: Env;
-}
-
-export const registerCalendarRoutes = ({ router, env }: CalendarRouteDeps) => {
-	router.add(
-		"GET",
-		"/api/me/calendar-url",
-		async ({ request, user }) => {
-			try {
-				const storedUser = await env.DB.prepare(
-					"SELECT calendar_token FROM users WHERE id = ?",
-				)
-					.bind(user.id)
-					.first<any>();
-
-				if (!storedUser) {
-					return jsonResponse(createErrorResponse("User not found", null, 404));
-				}
-
-				if (!storedUser.calendar_token) {
-					return jsonResponse(
-						createErrorResponse("Calendar token not found", null, 404),
-					);
-				}
-
-				const url = new URL(request.url);
-				const baseUrl = `${url.protocol}//${url.host}`;
-				const calendarUrl = `${baseUrl}/api/calendar/${storedUser.calendar_token}.ics`;
-
-				return jsonResponse(createSuccessResponse({ calendarUrl }));
-			} catch (error) {
-				return jsonResponse(
-					createErrorResponse("Failed to retrieve calendar URL", error),
-				);
-			}
-		},
-		true,
-	);
-
-	router.add(
-		"POST",
-		"/api/me/regenerate-calendar-token",
-		async ({ request, user }) => {
-			try {
-				const newCalendarToken = uuidv4();
-
-				await env.DB.prepare("UPDATE users SET calendar_token = ? WHERE id = ?")
-					.bind(newCalendarToken, user.id)
-					.run();
-
-				const url = new URL(request.url);
-				const baseUrl = `${url.protocol}//${url.host}`;
-				const newCalendarUrl = `${baseUrl}/api/calendar/${newCalendarToken}.ics`;
-
-				return jsonResponse(
-					createSuccessResponse({ calendarUrl: newCalendarUrl }),
-				);
-			} catch (error) {
-				return jsonResponse(
-					createErrorResponse("Failed to regenerate calendar token", error),
-				);
-			}
-		},
-		true,
-	);
-
-	router.add(
-		"GET",
-		"/api/calendar/:token.ics",
-		async ({ request, env: currentEnv, params }) => {
-			const token = params.token;
-
-			if (!token) {
-				return createResponse(
-					"Invalid calendar URL format.",
-					400,
-					"text/plain",
+export const registerCalendarRoutes = (
+	api: Hono<{ Bindings: Env; Variables: { user: ServerUser } }>,
+) => {
+	api.get("/me/calendar-url", async (c) => {
+		const user = c.get("user");
+		try {
+			const storedUser = await c.env.DB.prepare(
+				"SELECT calendar_token FROM users WHERE id = ?",
+			)
+				.bind(user.id)
+				.first<any>();
+			if (!storedUser?.calendar_token) {
+				return c.json(
+					createErrorResponse("Calendar token not found", null, 404),
+					404,
 				);
 			}
 
-			try {
-				// Lookup user by calendar_token directly in D1
-				const user = await currentEnv.DB.prepare(
-					"SELECT id, username FROM users WHERE calendar_token = ?",
-				)
-					.bind(token)
-					.first<any>();
+			const url = new URL(c.req.url);
+			const baseUrl = `${url.protocol}//${url.host}`;
+			const calendarUrl = `${baseUrl}/api/calendar/${storedUser.calendar_token}.ics`;
 
-				if (!user) {
-					return createResponse(
-						"Invalid or expired calendar token.",
-						404,
-						"text/plain",
-					);
-				}
+			return c.json(createSuccessResponse({ calendarUrl }));
+		} catch (error) {
+			return c.json(
+				createErrorResponse("Failed to retrieve calendar URL", error),
+				500,
+			);
+		}
+	});
 
-				const calendarUser: ServerUser = {
-					id: user.id,
-					username: user.username,
-					isAuthenticated: true,
-				};
-				const userLinks = D1LinkService.create(currentEnv, calendarUser);
-				const entries = await userLinks.getLinks();
+	api.post("/me/regenerate-calendar-token", async (c) => {
+		const user = c.get("user");
+		try {
+			const newCalendarToken = uuidv4();
+			await c.env.DB.prepare("UPDATE users SET calendar_token = ? WHERE id = ?")
+				.bind(newCalendarToken, user.id)
+				.run();
 
-				const icsContent = generateICS(entries);
-				return createResponse(icsContent, 200, "text/calendar; charset=utf-8", {
+			const url = new URL(c.req.url);
+			const baseUrl = `${url.protocol}//${url.host}`;
+			const newCalendarUrl = `${baseUrl}/api/calendar/${newCalendarToken}.ics`;
+
+			return c.json(createSuccessResponse({ calendarUrl: newCalendarUrl }));
+		} catch (error) {
+			return c.json(
+				createErrorResponse("Failed to regenerate calendar token", error),
+				500,
+			);
+		}
+	});
+
+	api.get("/calendar/:token.ics", async (c) => {
+		const token = c.req.param("token");
+		if (!token) return c.text("Invalid calendar URL format.", 400);
+
+		try {
+			const user = await c.env.DB.prepare(
+				"SELECT id, username FROM users WHERE calendar_token = ?",
+			)
+				.bind(token)
+				.first<any>();
+			if (!user) return c.text("Invalid or expired calendar token.", 404);
+
+			const calendarUser: ServerUser = {
+				id: user.id,
+				username: user.username,
+				isAuthenticated: true,
+			};
+			const userLinks = D1LinkService.create(c.env, calendarUser);
+			const entries = await userLinks.getLinks();
+
+			const icsContent = generateICS(entries);
+			return new Response(icsContent, {
+				status: 200,
+				headers: {
+					"Content-Type": "text/calendar; charset=utf-8",
 					"Cache-Control": "no-cache, no-store, must-revalidate",
 					Pragma: "no-cache",
 					Expires: "0",
-				});
-			} catch (error) {
-				console.error(`Token: ${token}`, error);
-				const errorMessage =
-					error instanceof Error
-						? error.message
-						: "Unknown error during ICS generation";
-				return createResponse(
-					`Failed to generate calendar file: ${errorMessage}`,
-					500,
-					"text/plain; charset=utf-8",
-				);
-			}
-		},
-		false,
-	);
+				},
+			});
+		} catch (error) {
+			console.error(`Token: ${token}`, error);
+			return c.text("Failed to generate calendar file", 500);
+		}
+	});
 };

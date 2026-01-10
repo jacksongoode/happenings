@@ -16,12 +16,6 @@ export interface ApiSuccess<T> {
 
 export type ApiResponse<T> = ApiError | ApiSuccess<T>;
 
-export const corsHeaders = {
-	"Access-Control-Allow-Origin": "*",
-	"Access-Control-Allow-Methods": "GET,POST,DELETE,PATCH,OPTIONS",
-	"Access-Control-Allow-Headers": "Content-Type",
-};
-
 export class ValidationError extends Error {
 	status: number;
 
@@ -55,41 +49,3 @@ export const createSuccessResponse = <T>(data: T): ApiSuccess<T> => ({
 	success: true,
 	data,
 });
-
-export const createResponse = (
-	body: string | null | ArrayBuffer,
-	status = 200,
-	contentType = "application/json",
-	extraHeaders: Record<string, string> = {},
-) =>
-	new Response(body, {
-		status,
-		headers: {
-			...corsHeaders,
-			...(contentType && { "Content-Type": contentType }),
-			...extraHeaders,
-		},
-	});
-
-interface JsonResponseOptions {
-	headers?: Record<string, string>;
-	status?: number;
-}
-
-export const jsonResponse = <T>(
-	response: ApiResponse<T>,
-	options: JsonResponseOptions = {},
-) =>
-	createResponse(
-		JSON.stringify(response),
-		options.status ?? ("status" in response ? response.status : 200),
-		"application/json",
-		options.headers ?? {},
-	);
-
-export const addSessionClearCookie = (response: Response): void => {
-	response.headers.set(
-		"Set-Cookie",
-		"happenings_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
-	);
-};
