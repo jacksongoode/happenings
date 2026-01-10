@@ -84,10 +84,9 @@ const UI = {
 	/**
 	 * Renders a single event card
 	 * @param {LinkEntry} entry - The event entry data
-	 * @param {boolean} isPast - Whether this is a past event
 	 * @returns {HTMLElement} The rendered event card element
 	 */
-	renderEventCard(entry: LinkEntry, isPast = false): HTMLElement {
+	renderEventCard(entry: LinkEntry): HTMLElement {
 		const url = entry.url;
 		if (!url) return document.createElement("li");
 
@@ -95,10 +94,8 @@ const UI = {
 		const details = entry.details || {};
 		const isLoading = !entry.details;
 
-		const isPastEvent = !isLoading && isPast;
-
 		const li = document.createElement("li");
-		li.className = `event-card ${isPastEvent ? "past-event" : ""}`;
+		li.className = "event-card";
 		li.dataset.url = encodeURIComponent(url);
 		li.dataset.id = entry.id;
 		li.tabIndex = 0;
@@ -112,7 +109,7 @@ const UI = {
 		const placeholderClass = "loading-placeholder";
 
 		li.innerHTML = `
-			<div class="flex justify-between items-center p-4 cursor-pointer">
+			<div class="event-card-header flex justify-between items-center p-4 cursor-pointer">
 				<div class="flex items-center gap-4 min-w-0">
 					${
 						isLoading && entry.tempPreviewUrl
@@ -131,14 +128,14 @@ const UI = {
 									: `<div class="w-6 h-6 shrink-0 ${placeholderClass}"></div>`
 					}
 					<div class="min-w-0 event-text-container">
-						<h3 class="text-sm truncate event-title">
+						<h3 class="text-sm event-title">
 							${
 								isLoading
 									? `<div class="h-5 w-48 ${placeholderClass}"></div>`
 									: `<span class="editable" data-field="title">${details.title || new URL(url).hostname}</span>`
 							}
 						</h3>
-						<div class="text-xs text-neutral-500 dark:text-neutral-400 mt-1 event-subtext">
+						<div class="text-xs text-neutral-500 dark:text-neutral-400 event-subtext">
 							${
 								isLoading
 									? `<div class="h-4 w-32 ${placeholderClass}"></div>`
@@ -264,20 +261,19 @@ const UI = {
 	 * @returns {void}
 	 */
 	_setExpansionState(item: HTMLElement, expand: boolean): void {
-		const details = item.querySelector(".expandedDetails") as HTMLElement;
+		// Use :scope to only find the IMMEDIATE child .expandedDetails
+		// This prevents parent expansion state from accidentally finding and toggling nested children details
+		const details = item.querySelector(
+			":scope > .expandedDetails",
+		) as HTMLElement;
 		if (!details) return;
-		const title = item.querySelector(".event-title") as HTMLElement;
 
+		// The title and subtext styles are now handled purely by CSS using [aria-expanded="true"]
 		item.setAttribute("aria-expanded", String(expand));
 		details.classList.toggle("expanding", expand);
 
-		if (expand) {
-			title?.classList.remove("truncate");
-		} else {
-			title?.classList.add("truncate");
-			if (item.classList.contains("editing")) {
-				this._restoreFields(item);
-			}
+		if (!expand && item.classList.contains("editing")) {
+			this._restoreFields(item);
 		}
 	},
 
@@ -524,7 +520,7 @@ const UI = {
 				// For now, we assume if the ID is the same, the content is the same.
 				existingCardsMap.delete(entry.id);
 			} else {
-				cardEl = this.renderEventCard(entry, sectionData.type === "past");
+				cardEl = this.renderEventCard(entry);
 				const entryUrl = entry.url;
 				if (entryUrl && expandedUrls.has(entryUrl)) {
 					this._setExpansionState(cardEl, true);
@@ -572,7 +568,7 @@ const UI = {
 
 		const headerDiv = document.createElement("div");
 		headerDiv.className =
-			"flex justify-between items-center py-2 px-4 cursor-pointer";
+			"event-card-header flex justify-between items-center py-2 px-4 cursor-pointer";
 		headerDiv.innerHTML = `
             <div class="flex items-center gap-4 min-w-0">
                 <div class="min-w-0">
@@ -599,10 +595,10 @@ const UI = {
 
 		const innerUl = document.createElement("ul");
 		innerUl.className =
-			"past-events-list space-y-3 p-4 max-h-[1000px] overflow-y-auto";
+			"past-events-list space-y-3 px-2 py-4 max-h-[1000px] overflow-y-auto";
 
 		pastEvents.forEach((entry) => {
-			const card = this.renderEventCard(entry, true);
+			const card = this.renderEventCard(entry);
 			innerUl.appendChild(card);
 			const entryUrl = entry.url;
 			if (entryUrl && expandedUrls.has(entryUrl)) {
@@ -647,6 +643,15 @@ const UI = {
 
 		sectionLi.addEventListener("click", (e) => {
 			const target = e.target as HTMLElement;
+
+			// CRITICAL FIX: If the user clicked on a nested event card, don't toggle the parent section.
+			// We identify a nested card by checking if the closest .event-card is NOT this section.
+			const closestCard = target.closest(".event-card");
+			if (closestCard && closestCard !== sectionLi) {
+				return;
+			}
+
+			// Don't toggle if clicking buttons or already inside the expanded content area
 			if (!target.closest("button") && !target.closest(".expandedDetails")) {
 				toggleSection();
 			}
@@ -1023,6 +1028,9 @@ const UI = {
 				headerDiv?.contains(target) &&
 				!target.closest("button, a, input, textarea")
 			) {
+				// Prevent the click from bubbling up to structural containers (like 'Past Events')
+				// which might have their own toggle logic.
+				e.stopPropagation();
 				this._toggleItemExpansion(listItem);
 			}
 		});

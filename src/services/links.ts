@@ -30,11 +30,7 @@ export class D1LinkService {
 
 	constructor(
 		private db: D1Database,
-		private user: ServerUser = {
-			id: AUTH_CONSTANTS.ANONYMOUS_ID,
-			username: AUTH_CONSTANTS.ANONYMOUS_USER,
-			isAuthenticated: false,
-		},
+		private user: ServerUser,
 		private bucket?: R2Bucket,
 		private publicUrl?: string,
 	) {}

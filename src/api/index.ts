@@ -1,62 +1,95 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
+import { Hono } from "hono";
 import { EventParserService } from "../services/ai";
 import { AiClientFactory } from "../services/ai-client";
 import { FaviconService } from "../services/links";
 import type { ServerUser } from "../utils/auth-utils";
-import { corsHeaders } from "./helpers";
-import { Router } from "./router";
 import { registerAuthRoutes } from "./routes/auth";
 import { registerCalendarRoutes } from "./routes/calendar";
 import { registerDebugRoutes } from "./routes/debug";
 import { registerHappeningsRoutes } from "./routes/happenings";
 import { registerProxyRoutes } from "./routes/proxy";
 
-export function createApiRouter(env: Env, _user: ServerUser): Router {
-	const router = new Router();
-	const faviconService = new FaviconService(env.HAPPENINGS as KVNamespace);
+/**
+ * Creates and configures the Hono API router.
+ * All routes registered here are prefixed with /api (from src/index.ts).
+ */
+export function createApiRouter(): Hono<{
+	Bindings: Env;
+	Variables: { user: ServerUser };
+}> {
+	const api = new Hono<{
+		Bindings: Env;
+		Variables: { user: ServerUser; services: any };
+	}>();
 
-	const textClient = AiClientFactory.createClient(
-		env.AI_PROVIDER,
-		env.GROQ_API_KEY,
-		env.CEREBRAS_API_KEY,
-	);
-	const visionClient = AiClientFactory.createClient(
-		"groq", // Vision is always Groq for now
-		env.GROQ_API_KEY,
-		env.CEREBRAS_API_KEY,
-	);
+	/**
+	 * API Authentication Gate
+	 * Blocks unauthorized access to all API routes except login, register, and logout.
+	 */
+	api.use("*", async (c, next) => {
+		const user = c.get("user");
+		const isAuthRoute =
+			c.req.path.endsWith("/login") ||
+			c.req.path.endsWith("/register") ||
+			c.req.path.endsWith("/logout");
 
-	const eventParserService = new EventParserService(
-		env.AI_PROVIDER,
-		textClient,
-		visionClient,
-		env.HAPPENINGS as KVNamespace,
-		env.IMAGE_BUCKET as any,
-		env.PUBLIC_WORKER_URL,
-		env.MAX_AI_CONTENT_LENGTH,
-		env.TEXT_MODEL ||
-			(env.AI_PROVIDER === "cerebras" ? "gpt-oss-120b" : "openai/gpt-oss-20b"),
-		env.VISION_MODEL || "meta-llama/llama-4-maverick-17b-128e-instruct",
-		env.RETRY_COUNT || 3,
-	);
-
-	router.add(
-		"OPTIONS",
-		"/api/*",
-		async () => new Response(null, { headers: corsHeaders }),
-		false,
-	);
-
-	registerHappeningsRoutes({
-		router,
-		env,
-		eventParser: eventParserService,
+		if (!isAuthRoute && (!user || !user.isAuthenticated)) {
+			return c.json(
+				{
+					success: false,
+					message: "Unauthorized. Please log in to access this resource.",
+				},
+				401,
+			);
+		}
+		await next();
 	});
-	registerAuthRoutes({ router, env });
-	registerCalendarRoutes({ router, env });
-	registerProxyRoutes({ router, faviconService });
 
-	registerDebugRoutes({ router, env, eventParser: eventParserService });
+	// Initialize services and register routes on the 'api' instance
+	api.use("*", async (c, next) => {
+		const env = c.env;
+		const faviconService = new FaviconService(env.HAPPENINGS as KVNamespace);
 
-	return router;
+		const textClient = AiClientFactory.createClient(
+			env.AI_PROVIDER,
+			env.GROQ_API_KEY,
+			env.CEREBRAS_API_KEY,
+		);
+		const visionClient = AiClientFactory.createClient(
+			"groq", // Vision is always Groq for now
+			env.GROQ_API_KEY,
+			env.CEREBRAS_API_KEY,
+		);
+
+		const eventParserService = new EventParserService(
+			env.AI_PROVIDER,
+			textClient,
+			visionClient,
+			env.HAPPENINGS as KVNamespace,
+			env.IMAGE_BUCKET as any,
+			env.PUBLIC_WORKER_URL,
+			env.MAX_AI_CONTENT_LENGTH,
+			env.TEXT_MODEL ||
+				(env.AI_PROVIDER === "cerebras"
+					? "gpt-oss-120b"
+					: "openai/gpt-oss-20b"),
+			env.VISION_MODEL || "meta-llama/llama-4-maverick-17b-128e-instruct",
+			env.RETRY_COUNT || 3,
+		);
+
+		// Attach services to the context if needed, or pass via registration
+		// For now, we'll stick to your pattern of passing deps to registration functions
+		c.set("services" as any, { faviconService, eventParserService });
+		await next();
+	});
+
+	// The route registration functions will be updated to accept Hono instead of Router
+	registerHappeningsRoutes(api);
+	registerAuthRoutes(api);
+	registerCalendarRoutes(api);
+	registerProxyRoutes(api);
+	registerDebugRoutes(api);
+
+	return api;
 }

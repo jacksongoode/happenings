@@ -140,7 +140,9 @@ export const isDirectImageUrl = (url: string): boolean => {
  * @param mimeType The MIME type string (e.g., "image/jpeg").
  * @returns The corresponding file extension (e.g., "jpg") or "bin" if not recognized or null.
  */
-export const getMimeTypeExtension = (mimeType: string | null): string => {
+export const getMimeTypeExtension = (
+	mimeType: string | null | undefined,
+): string => {
 	if (!mimeType) return "bin";
 	const parts = mimeType.split("/");
 	if (parts.length === 2 && parts[0] === "image") {

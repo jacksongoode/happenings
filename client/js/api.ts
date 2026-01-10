@@ -251,9 +251,7 @@ const API = {
 	 * Uses an in-memory cache to minimize redundant network requests.
 	 * @returns {Promise<UserCacheData | { username: string, isAuthenticated: false }>} User info.
 	 */
-	getUser: async (): Promise<
-		UserCacheData | { username: string; isAuthenticated: false }
-	> => {
+	getUser: async (): Promise<UserCacheData | null> => {
 		if (userCache) {
 			return userCache;
 		}
@@ -270,11 +268,11 @@ const API = {
 				return userCache;
 			}
 		} catch (_error: any) {
-			// Fail silently and return anonymous state
+			// Fail silently and return null state
 		}
 
 		userCache = null;
-		return { username: "anonymous", isAuthenticated: false };
+		return null;
 	},
 
 	/**

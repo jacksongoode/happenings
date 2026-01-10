@@ -1,121 +1,73 @@
+import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
+import { cors } from "hono/cors";
 import { AUTH_CONSTANTS } from "../common/constants";
 import { createApiRouter } from "./api/index";
 import { type ServerUser, verifySessionValue } from "./utils/auth-utils";
 
 /**
- * Extracts user information from the request's 'Cookie' header.
- * Verifies the session cookie value against the D1 store and returns a ServerUser object.
- * Defaults to an anonymous user if the cookie is missing, invalid, or the user doesn't exist in KV.
- * @param request The incoming Request object.
- * @param env The environment bindings, specifically needing `env.DB`.
- * @returns A Promise resolving to a ServerUser object representing the identified user.
+ * Hono app instance with Bindings type safety.
  */
-async function getUserFromRequest(
-	request: Request,
-	env: Env,
-): Promise<ServerUser> {
-	const cookieHeader = request.headers.get("Cookie");
-	const cookies = cookieHeader
-		? Object.fromEntries(
-				cookieHeader.split(";").map((c) => c.trim().split("=")),
-			)
-		: {};
-	const sessionValue = cookies.happenings_session;
+const app = new Hono<{ Bindings: Env; Variables: { user: ServerUser } }>();
 
-	// If no session cookie, return anonymous user without verification to avoid noisy logs
+// Enable CORS for all API routes
+app.use("/api/*", cors());
+
+/**
+ * Authentication Middleware
+ * Extracts and verifies the session cookie, attaching the user to the context.
+ */
+app.use("*", async (c, next) => {
+	const sessionValue = getCookie(c, "happenings_session");
+
 	if (!sessionValue) {
-		return {
-			id: AUTH_CONSTANTS.ANONYMOUS_ID,
-			username: AUTH_CONSTANTS.ANONYMOUS_USER,
-			isAuthenticated: false,
-		};
+		c.set("user", null as any);
+		return await next();
 	}
 
-	// Await the result from the async verification function, passing the D1 database
-	const verifiedUser = await verifySessionValue(sessionValue, env.DB as any);
+	const verifiedUser = await verifySessionValue(sessionValue, c.env.DB as any);
+	c.set("user", verifiedUser || (null as any));
 
-	// Return the verified user or a default anonymous user object
-	return verifiedUser
-		? verifiedUser
-		: {
-				id: AUTH_CONSTANTS.ANONYMOUS_ID,
-				username: AUTH_CONSTANTS.ANONYMOUS_USER,
-				isAuthenticated: false,
-			};
-}
+	await next();
+});
 
-export default {
-	/**
-	 * The main fetch handler for the Cloudflare Worker.
-	 * Routes requests starting with '/api/' to the API router.
-	 * Serves static assets for all other requests via the ASSETS fetcher.
-	 * Extracts user information for API routes.
-	 * @param request The incoming request.
-	 * @param env The environment bindings.
-	 * @param ctx The execution context.
-	 * @returns A Promise resolving to the Response.
-	 */
-	async fetch(
-		request: Request,
-		env: Env,
-		_ctx: ExecutionContext,
-	): Promise<Response> {
-		const url = new URL(request.url);
-		// Await the user verification since it's now async
-		const user = await getUserFromRequest(request, env);
+// Image serving from R2
+app.get("/images/:key{.+$}", async (c) => {
+	const key = c.req.param("key");
 
-		try {
-			// Handle API routes
-			if (url.pathname.startsWith("/api/")) {
-				const apiRouter = createApiRouter(env, user);
-				const response = await apiRouter.handle(request, env, user);
+	try {
+		const object = await c.env.IMAGE_BUCKET.get(key);
 
-				// If the router didn't handle the route, return 404
-				if (response === null) {
-					return new Response("API endpoint not found.", { status: 404 });
-				}
-				return response; // Return the API response
-			}
-
-			// Handle image serving from R2
-			const imageMatch = url.pathname.match(/^\/images\/(.+)/);
-			if (imageMatch?.[1]) {
-				const objectKey = imageMatch[1];
-				try {
-					const object = await env.IMAGE_BUCKET.get(objectKey);
-
-					if (object === null) {
-						return new Response("Image not found", { status: 404 });
-					}
-
-					// Set appropriate headers
-					const headers = new Headers();
-					object.writeHttpMetadata(headers); // Copies metadata like Content-Type, Cache-Control etc.
-					headers.set("etag", object.httpEtag); // Set ETag for caching
-
-					// Return the image data
-					return new Response(object.body, {
-						headers,
-					});
-				} catch (r2Error: any) {
-					console.error(
-						`R2 Get Error for key ${objectKey}: ${r2Error.message}`,
-					);
-					return new Response("Error retrieving image", { status: 500 });
-				}
-			}
-
-			// Fallback to serving static assets for non-API routes
-			if (!env.ASSETS) {
-				return new Response("Static assets not configured.", { status: 500 });
-			}
-			return env.ASSETS.fetch(request);
-		} catch (err: any) {
-			// Log any errors that occur during API handling, R2 fetching, or asset fetching
-			console.error(
-				`Fetch Error: ${err instanceof Error ? err.stack : String(err)}`,
-			);
-			return new Response("Internal Server Error", { status: 500 });
+		if (object === null) {
+			return c.text("Image not found", 404);
 		}
-	},
-} satisfies ExportedHandler<Env>;
+
+		const headers = new Headers();
+		object.writeHttpMetadata(headers);
+		headers.set("etag", object.httpEtag);
+		headers.set("Cache-Control", "public, max-age=31536000, immutable");
+
+		return new Response(object.body, { headers });
+	} catch (e: any) {
+		return c.text("Error retrieving image", 500);
+	}
+});
+
+/**
+ * API Routing
+ * Delegate /api/* requests to our refactored API handler.
+ */
+app.route("/api", createApiRouter());
+
+/**
+ * Static Assets Fallback
+ * For any route not matched by Hono, serve from Cloudflare Assets.
+ */
+app.all("*", async (c) => {
+	if (!c.env.ASSETS) {
+		return c.text("Static assets not configured.", 500);
+	}
+	return await c.env.ASSETS.fetch(c.req.raw);
+});
+
+export default app;
