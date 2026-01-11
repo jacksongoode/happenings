@@ -9,6 +9,7 @@ import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
 import type { ServerUser } from "../../utils/auth-utils";
 import { createErrorResponse, createSuccessResponse } from "../helpers";
+import type { AuthenticatedEnv, HonoEnv } from "../index";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
@@ -96,10 +97,10 @@ const generateICS = (entries: LinkEntry[]): string => {
 	return calendar.toString();
 };
 
-export const registerCalendarRoutes = (
-	api: Hono<{ Bindings: Env; Variables: { user: ServerUser } }>,
-) => {
-	api.get("/me/calendar-url", async (c) => {
+export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
+	const authApi = api as any as Hono<AuthenticatedEnv>;
+
+	authApi.get("/me/calendar-url", async (c) => {
 		const user = c.get("user");
 		try {
 			const storedUser = await c.env.DB.prepare(
@@ -127,7 +128,7 @@ export const registerCalendarRoutes = (
 		}
 	});
 
-	api.post("/me/regenerate-calendar-token", async (c) => {
+	authApi.post("/me/regenerate-calendar-token", async (c) => {
 		const user = c.get("user");
 		try {
 			const newCalendarToken = uuidv4();

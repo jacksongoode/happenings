@@ -5,13 +5,13 @@ import {
 	isDirectImageUrl,
 } from "../../../common/utils/url-utils";
 import { D1LinkService } from "../../services/links";
-import type { ServerUser } from "../../utils/auth-utils";
 import { generateImageHash } from "../../utils/crypto-utils";
 import {
 	createErrorResponse,
 	createSuccessResponse,
 	ValidationError,
 } from "../helpers";
+import type { AuthenticatedEnv } from "../index";
 import {
 	processSourceAndCreateEntry,
 	type SourceInput,
@@ -50,9 +50,7 @@ const handleCommonErrors = (c: any, error: unknown, defaultMessage: string) => {
 	return c.json(createErrorResponse(defaultMessage, error), 500);
 };
 
-export const registerHappeningsRoutes = (
-	api: Hono<{ Bindings: Env; Variables: { user: ServerUser } }>,
-) => {
+export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 	api.get("/happenings", async (c) => {
 		const user = c.get("user");
 		try {
@@ -103,7 +101,7 @@ export const registerHappeningsRoutes = (
 
 	api.post("/happenings/analyze-photo", async (c) => {
 		const user = c.get("user");
-		const { eventParserService } = c.get("services" as any);
+		const { eventParserService } = c.get("services");
 		try {
 			const body = (await c.req.json()) as UrlRequest;
 			const { key, timezone, language } = body;
@@ -141,7 +139,7 @@ export const registerHappeningsRoutes = (
 
 	api.post("/happenings/analyze", async (c) => {
 		const user = c.get("user");
-		const { eventParserService } = c.get("services" as any);
+		const { eventParserService } = c.get("services");
 		try {
 			const body = (await c.req.json()) as UrlRequest;
 			const { timezone, language } = body;

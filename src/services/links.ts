@@ -4,7 +4,6 @@ import type {
 	R2Bucket,
 } from "@cloudflare/workers-types";
 import { v4 as uuidv4 } from "uuid";
-import { AUTH_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 import { getMapLink } from "../../common/utils/event-utils";

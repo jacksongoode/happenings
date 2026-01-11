@@ -16,6 +16,12 @@ describe("D1LinkService", () => {
 		date: "tomorrow",
 	};
 
+	const mockUser = {
+		id: "user-123",
+		username: "test-user",
+		isAuthenticated: true,
+	};
+
 	it("should return existing entry if link already exists", async () => {
 		const existingEntry = {
 			id: "existing-id",
@@ -24,7 +30,7 @@ describe("D1LinkService", () => {
 		};
 
 		mockDB = createMockD1([existingEntry]);
-		service = new D1LinkService(mockDB);
+		service = new D1LinkService(mockDB, mockUser);
 
 		const result = await service.addLink("https://example.com", mockDetails);
 
@@ -40,7 +46,7 @@ describe("D1LinkService", () => {
 	it("should add new entry if link does not exist", async () => {
 		// Mock first() to return null (no existing link)
 		mockDB = createMockD1([]);
-		service = new D1LinkService(mockDB);
+		service = new D1LinkService(mockDB, mockUser);
 
 		const result = await service.addLink("https://new.com", mockDetails);
 
