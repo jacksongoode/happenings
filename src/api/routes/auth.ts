@@ -2,16 +2,11 @@ import type { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { v4 as uuidv4 } from "uuid";
 import { D1LinkService } from "../../services/links";
-import {
-	isValidEmojiPassword,
-	isValidUsername,
-	type ServerUser,
-} from "../../utils/auth-utils";
+import { isValidEmojiPassword, isValidUsername } from "../../utils/auth-utils";
 import { createErrorResponse, createSuccessResponse } from "../helpers";
+import type { AuthenticatedEnv, HonoEnv } from "../index";
 
-export const registerAuthRoutes = (
-	api: Hono<{ Bindings: Env; Variables: { user: ServerUser } }>,
-) => {
+export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 	api.post("/register", async (c) => {
 		try {
 			const { username, password } = await c.req.json();
@@ -47,13 +42,11 @@ export const registerAuthRoutes = (
 				);
 			}
 
-			const calendarToken = uuidv4();
 			const userId = uuidv4();
-
 			await c.env.DB.prepare(
 				"INSERT INTO users (id, username, password_text, calendar_token) VALUES (?, ?, ?, ?)",
 			)
-				.bind(userId, username, password, calendarToken)
+				.bind(userId, username, password, uuidv4())
 				.run();
 
 			const sessionId = uuidv4();
@@ -84,13 +77,6 @@ export const registerAuthRoutes = (
 	api.post("/login", async (c) => {
 		try {
 			const { username, password } = await c.req.json();
-			if (!username || !password) {
-				return c.json(
-					createErrorResponse("Username and password are required", null, 400),
-					400,
-				);
-			}
-
 			const storedUser = await c.env.DB.prepare(
 				"SELECT id, username, password_text FROM users WHERE username = ?",
 			)
@@ -144,22 +130,23 @@ export const registerAuthRoutes = (
 		return c.json(createSuccessResponse({ success: true }));
 	});
 
-	api.get("/me", async (c) => {
+	const authApi = api as any as Hono<AuthenticatedEnv>;
+
+	authApi.get("/me", async (c) => {
 		const user = c.get("user");
 		return c.json(
 			createSuccessResponse({
 				username: user.username,
-				isAuthenticated: user.isAuthenticated,
+				isAuthenticated: true,
 				id: user.id,
 			}),
 		);
 	});
 
-	api.delete("/account", async (c) => {
+	authApi.delete("/account", async (c) => {
 		const user = c.get("user");
 		try {
-			const userLinks = D1LinkService.create(c.env, user);
-			await userLinks.clearAll();
+			await D1LinkService.create(c.env, user).clearAll();
 			await c.env.DB.prepare("DELETE FROM users WHERE id = ?")
 				.bind(user.id)
 				.run();

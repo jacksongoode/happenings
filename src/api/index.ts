@@ -11,17 +11,34 @@ import { registerHappeningsRoutes } from "./routes/happenings";
 import { registerProxyRoutes } from "./routes/proxy";
 
 /**
+ * Unified Environment type for the Hono API.
+ */
+export type HonoEnv = {
+	Bindings: Env;
+	Variables: {
+		user?: ServerUser;
+		services: {
+			faviconService: FaviconService;
+			eventParserService: EventParserService;
+		};
+	};
+};
+
+/**
+ * Environment type for routes that require authentication.
+ */
+export type AuthenticatedEnv = HonoEnv & {
+	Variables: {
+		user: ServerUser;
+	};
+};
+
+/**
  * Creates and configures the Hono API router.
  * All routes registered here are prefixed with /api (from src/index.ts).
  */
-export function createApiRouter(): Hono<{
-	Bindings: Env;
-	Variables: { user: ServerUser };
-}> {
-	const api = new Hono<{
-		Bindings: Env;
-		Variables: { user: ServerUser; services: any };
-	}>();
+export function createApiRouter(): Hono<HonoEnv> {
+	const api = new Hono<HonoEnv>();
 
 	/**
 	 * API Authentication Gate
@@ -78,18 +95,19 @@ export function createApiRouter(): Hono<{
 			env.RETRY_COUNT || 3,
 		);
 
-		// Attach services to the context if needed, or pass via registration
-		// For now, we'll stick to your pattern of passing deps to registration functions
-		c.set("services" as any, { faviconService, eventParserService });
+		c.set("services", { faviconService, eventParserService });
 		await next();
 	});
 
+	// Initialize auth-aware sub-api for protected routes
+	const authApi = api as unknown as Hono<AuthenticatedEnv>;
+
 	// The route registration functions will be updated to accept Hono instead of Router
-	registerHappeningsRoutes(api);
+	registerHappeningsRoutes(authApi);
 	registerAuthRoutes(api);
 	registerCalendarRoutes(api);
 	registerProxyRoutes(api);
-	registerDebugRoutes(api);
+	registerDebugRoutes(authApi);
 
 	return api;
 }
