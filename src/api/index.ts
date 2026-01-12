@@ -9,6 +9,7 @@ import { registerCalendarRoutes } from "./routes/calendar";
 import { registerDebugRoutes } from "./routes/debug";
 import { registerHappeningsRoutes } from "./routes/happenings";
 import { registerProxyRoutes } from "./routes/proxy";
+import { checkRateLimit } from "../utils/rate-limit";
 
 /**
  * Unified Environment type for the Hono API.
@@ -60,6 +61,37 @@ export function createApiRouter(): Hono<HonoEnv> {
 				401,
 			);
 		}
+
+		// Rate Limit: 60 analysis requests per hour per user
+		const isAnalysisRoute =
+			c.req.path.endsWith("/happenings/analyze") ||
+			c.req.path.endsWith("/happenings/analyze-photo");
+
+		if (user?.id && isAnalysisRoute) {
+			const rl = await checkRateLimit(
+				c.env.HAPPENINGS as any,
+				`analyze:${user.id}`,
+				60,
+				3600,
+			);
+			if (!rl.success) {
+				return c.json(
+					{
+						success: false,
+						message: "Analysis limit exceeded. Please try again in an hour.",
+						error: {
+							message: "Too many requests",
+							details: "Analysis rate limit (60/hr) reached",
+						},
+					},
+					429,
+					{
+						"Retry-After": (rl.reset - Math.floor(Date.now() / 1000)).toString(),
+					},
+				);
+			}
+		}
+
 		await next();
 	});
 

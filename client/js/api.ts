@@ -101,15 +101,6 @@ const API = {
 					mergedOptions,
 				);
 
-				if (res.status === 429) {
-					const retryAfter = parseInt(
-						res.headers.get("Retry-After") || "1",
-						10,
-					);
-					await sleep(retryAfter * 1000);
-					throw new Error("Rate limited");
-				}
-
 				return handleApiResponse(res);
 			} catch (error: any) {
 				// Don't wrap if it's already an API error message

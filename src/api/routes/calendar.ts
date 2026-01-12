@@ -8,7 +8,12 @@ import { v4 as uuidv4 } from "uuid";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
 import type { ServerUser } from "../../utils/auth-utils";
-import { createErrorResponse, createSuccessResponse } from "../helpers";
+import {
+	createErrorResponse,
+	createSuccessResponse,
+	handleApiError,
+	NO_CACHE_HEADERS,
+} from "../helpers";
 import type { AuthenticatedEnv, HonoEnv } from "../index";
 
 dayjs.extend(customParseFormat);
@@ -121,10 +126,7 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 
 			return c.json(createSuccessResponse({ calendarUrl }));
 		} catch (error) {
-			return c.json(
-				createErrorResponse("Failed to retrieve calendar URL", error),
-				500,
-			);
+			return handleApiError(c, error, "Failed to retrieve calendar URL");
 		}
 	});
 
@@ -142,10 +144,7 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 
 			return c.json(createSuccessResponse({ calendarUrl: newCalendarUrl }));
 		} catch (error) {
-			return c.json(
-				createErrorResponse("Failed to regenerate calendar token", error),
-				500,
-			);
+			return handleApiError(c, error, "Failed to regenerate calendar token");
 		}
 	});
 
@@ -174,9 +173,7 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 				status: 200,
 				headers: {
 					"Content-Type": "text/calendar; charset=utf-8",
-					"Cache-Control": "no-cache, no-store, must-revalidate",
-					Pragma: "no-cache",
-					Expires: "0",
+					...NO_CACHE_HEADERS,
 				},
 			});
 		} catch (error) {

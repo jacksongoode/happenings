@@ -2,8 +2,17 @@ import type { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { v4 as uuidv4 } from "uuid";
 import { D1LinkService } from "../../services/links";
-import { isValidEmojiPassword, isValidUsername } from "../../utils/auth-utils";
-import { createErrorResponse, createSuccessResponse } from "../helpers";
+import {
+	hashPassword,
+	isValidEmojiPassword,
+	isValidUsername,
+	verifyPassword,
+} from "../../utils/auth-utils";
+import {
+	createErrorResponse,
+	createSuccessResponse,
+	handleApiError,
+} from "../helpers";
 import type { AuthenticatedEnv, HonoEnv } from "../index";
 
 export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
@@ -43,10 +52,11 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 			}
 
 			const userId = uuidv4();
+			const hashedPassword = await hashPassword(password);
 			await c.env.DB.prepare(
-				"INSERT INTO users (id, username, password_text, calendar_token) VALUES (?, ?, ?, ?)",
+				"INSERT INTO users (id, username, password_hash, calendar_token) VALUES (?, ?, ?, ?)",
 			)
-				.bind(userId, username, password, uuidv4())
+				.bind(userId, username, hashedPassword, uuidv4())
 				.run();
 
 			const sessionId = uuidv4();
@@ -70,7 +80,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				createSuccessResponse({ id: userId, username, isAuthenticated: true }),
 			);
 		} catch (error) {
-			return c.json(createErrorResponse("Registration failed", error), 500);
+			return handleApiError(c, error, "Registration failed");
 		}
 	});
 
@@ -78,12 +88,21 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 		try {
 			const { username, password } = await c.req.json();
 			const storedUser = await c.env.DB.prepare(
-				"SELECT id, username, password_text FROM users WHERE username = ?",
+				"SELECT id, username, password_hash FROM users WHERE username = ?",
 			)
 				.bind(username)
 				.first<any>();
 
-			if (!storedUser || storedUser.password_text !== password) {
+			if (!storedUser || !storedUser.password_hash) {
+				return c.json(
+					createErrorResponse("Invalid credentials", null, 401),
+					401,
+				);
+			}
+
+			const isValid = await verifyPassword(password, storedUser.password_hash);
+
+			if (!isValid) {
 				return c.json(
 					createErrorResponse("Invalid credentials", null, 401),
 					401,
@@ -115,7 +134,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				}),
 			);
 		} catch (error) {
-			return c.json(createErrorResponse("Login failed", error), 500);
+			return handleApiError(c, error, "Login failed");
 		}
 	});
 
@@ -145,6 +164,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 
 	authApi.delete("/account", async (c) => {
 		const user = c.get("user");
+
 		try {
 			await D1LinkService.create(c.env, user).clearAll();
 			await c.env.DB.prepare("DELETE FROM users WHERE id = ?")
@@ -153,10 +173,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 			setCookie(c, "happenings_session", "", { path: "/", maxAge: 0 });
 			return c.json(createSuccessResponse({ success: true }));
 		} catch (error) {
-			return c.json(
-				createErrorResponse("Failed to delete account", error),
-				500,
-			);
+			return handleApiError(c, error, "Failed to delete account");
 		}
 	});
 };

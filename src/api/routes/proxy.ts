@@ -1,22 +1,9 @@
 import { decodeHTML } from "entities";
 import type { Hono } from "hono";
-import { isValidUrl } from "../../../common/utils/url-utils";
+import { isSafeUrl } from "../../../common/utils/url-utils";
 import { getRandomUserAgent, networkRequest } from "../../utils/network-utils";
-import { createErrorResponse } from "../helpers";
+import { createErrorResponse, handleApiError } from "../helpers";
 import type { HonoEnv } from "../index";
-
-const handleProxyError = (c: any, error: unknown, targetUrl: string) => {
-	console.error(`Network error fetching ${targetUrl}:`, error);
-	let status = 500;
-	if (error instanceof Error && error.message.includes("status:")) {
-		const match = error.message.match(/status: (\d+)/);
-		if (match) status = parseInt(match[1], 10);
-	}
-	return c.json(
-		createErrorResponse("Proxy fetch network error", error, status),
-		status,
-	);
-};
 
 const fetchAndProcessFavicon = async (domain: string) => {
 	const fetchOptions = { headers: { "User-Agent": getRandomUserAgent() } };
@@ -46,8 +33,11 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 			);
 
 		const targetUrl = decodeHTML(targetUrlParam);
-		if (!isValidUrl(targetUrl))
-			return c.json(createErrorResponse("Invalid URL format", null, 400), 400);
+		if (!isSafeUrl(targetUrl))
+			return c.json(
+				createErrorResponse("Invalid or unsafe URL", null, 400),
+				400,
+			);
 
 		try {
 			const response = await networkRequest(targetUrl);
@@ -59,7 +49,7 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 
 			return new Response(response.body, { status: response.status, headers });
 		} catch (error) {
-			return handleProxyError(c, error, targetUrl);
+			return handleApiError(c, error, "Proxy fetch network error");
 		}
 	});
 

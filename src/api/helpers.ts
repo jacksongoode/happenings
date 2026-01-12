@@ -49,3 +49,37 @@ export const createSuccessResponse = <T>(data: T): ApiSuccess<T> => ({
 	success: true,
 	data,
 });
+
+/**
+ * Standardized API error handler to reduce boilerplate in routes.
+ */
+export const handleApiError = (
+	c: any,
+	error: unknown,
+	defaultMessage: string,
+) => {
+	const errorMessage = error instanceof Error ? error.message : String(error);
+	let status = 500;
+
+	if (error instanceof ValidationError) {
+		status = error.status;
+	} else if (errorMessage === "Link already exists") {
+		status = 409;
+		defaultMessage =
+			"This content appears to be a duplicate or already exists.";
+	} else if (errorMessage.toLowerCase().includes("not found")) {
+		status = 404;
+	}
+
+	return c.json(createErrorResponse(defaultMessage, error, status), status);
+};
+
+/**
+ * Standardized non-caching headers for sensitive or dynamic API responses.
+ */
+export const NO_CACHE_HEADERS = {
+	"Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+	Pragma: "no-cache",
+	Expires: "0",
+	"Surrogate-Control": "no-store",
+};
