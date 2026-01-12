@@ -302,8 +302,22 @@ export class D1LinkService {
 			if ((isOurWorkerUrl || isRelativeImagePath) && containsUploadPath) {
 				const key = imageUrl.split("/images/")[1];
 				if (key) {
-					console.debug(`Deleting orphaned R2 image: ${key}`);
-					await this.bucket.delete(key);
+					// Check if any other happening still references this image URL
+					const otherReference = await this.db
+						.prepare(
+							"SELECT id FROM happenings WHERE details_json LIKE ? LIMIT 1",
+						)
+						.bind(`%${imageUrl}%`)
+						.first();
+
+					if (!otherReference) {
+						console.debug(`Deleting orphaned R2 image: ${key}`);
+						await this.bucket.delete(key);
+					} else {
+						console.debug(
+							`Skipping R2 deletion; image still referenced: ${key}`,
+						);
+					}
 				}
 			}
 		} catch (e) {

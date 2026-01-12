@@ -442,9 +442,9 @@ export const renderList = (entries: LinkEntry[]): void => {
 		});
 	}
 
-	requestAnimationFrame(() =>
-		list.classList.toggle("list-visible", entries.length > 0),
-	);
+	requestAnimationFrame(() => {
+		list.classList.toggle("list-visible", entries.length > 0);
+	});
 	initIcons(list);
 };
 

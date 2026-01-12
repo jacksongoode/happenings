@@ -1,27 +1,17 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
-// Define the User type specific to the server-side context
 export type User = {
 	id: string;
 	username: string;
 	isAuthenticated: boolean;
 };
 
-// Alias for clarity
 export type ServerUser = User;
 
-/**
- * Validates the username format.
- * Allows 3-20 lowercase alphanumeric characters or hyphens.
- */
 export const isValidUsername = (username: string): boolean => {
 	return /^[a-z0-9-]{3,20}$/.test(username);
 };
 
-/**
- * Validates the password format.
- * Allows exactly 1 emoji character.
- */
 export const isValidEmojiPassword = (password: string): boolean => {
 	const emojiRegex =
 		/^(?:[\p{Emoji_Presentation}\p{Emoji_Modifier_Base}\p{Emoji_Component}\u{200D}]){1}$/u;
@@ -29,26 +19,70 @@ export const isValidEmojiPassword = (password: string): boolean => {
 };
 
 /**
- * Verifies a session value by checking the D1 sessions table.
- * @param sessionId The secure session ID from the cookie
- * @param db The Cloudflare D1 database instance
- * @returns A Promise resolving to the User object if valid, otherwise null.
+ * Shared PBKDF2 derivation logic
  */
+const derivePbkdf2 = async (
+	password: string,
+	salt: Uint8Array,
+	iterations: number,
+) => {
+	const encoder = new TextEncoder();
+	const baseKey = await crypto.subtle.importKey(
+		"raw",
+		encoder.encode(password),
+		"PBKDF2",
+		false,
+		["deriveBits"],
+	);
+
+	return await crypto.subtle.deriveBits(
+		{ name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+		baseKey,
+		256,
+	);
+};
+
+const bufToHex = (buf: ArrayBuffer) =>
+	Array.from(new Uint8Array(buf))
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+
+/**
+ * Hashes a password using PBKDF2.
+ */
+export const hashPassword = async (password: string): Promise<string> => {
+	const salt = crypto.getRandomValues(new Uint8Array(16));
+	const iterations = 100000;
+	const derivedBits = await derivePbkdf2(password, salt, iterations);
+	return `pbkdf2:${iterations}:${bufToHex(salt.buffer)}:${bufToHex(derivedBits)}`;
+};
+
+/**
+ * Verifies a password against a PBKDF2 hash string.
+ */
+export const verifyPassword = async (
+	password: string,
+	storedHash: string,
+): Promise<boolean> => {
+	const [type, iterStr, saltHex, hash] = storedHash.split(":");
+	if (type !== "pbkdf2") return false;
+
+	const salt = new Uint8Array(
+		(saltHex.match(/.{1,2}/g) ?? []).map((byte) => parseInt(byte, 16)),
+	);
+	const derivedBits = await derivePbkdf2(password, salt, parseInt(iterStr, 10));
+	return bufToHex(derivedBits) === hash;
+};
+
 export const verifySessionValue = async (
 	sessionId: string | null | undefined,
 	db: D1Database,
 ): Promise<ServerUser | null> => {
-	if (!sessionId) {
-		return null;
-	}
-
+	if (!sessionId) return null;
 	try {
 		const session = await db
 			.prepare(
-				`SELECT s.user_id, u.username
-         FROM sessions s
-         JOIN users u ON s.user_id = u.id
-         WHERE s.id = ? AND s.expires_at > CURRENT_TIMESTAMP`,
+				`SELECT s.user_id, u.username FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.id = ? AND s.expires_at > CURRENT_TIMESTAMP`,
 			)
 			.bind(sessionId)
 			.first<any>();

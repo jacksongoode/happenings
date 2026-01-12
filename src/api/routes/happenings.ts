@@ -9,7 +9,8 @@ import { generateImageHash } from "../../utils/crypto-utils";
 import {
 	createErrorResponse,
 	createSuccessResponse,
-	ValidationError,
+	handleApiError,
+	NO_CACHE_HEADERS,
 } from "../helpers";
 import type { AuthenticatedEnv } from "../index";
 import {
@@ -19,46 +20,15 @@ import {
 	validateAddRequest,
 } from "./happenings-utils";
 
-const createCacheHeaders = () => ({
-	"Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
-	Pragma: "no-cache",
-	Expires: "0",
-	"Surrogate-Control": "no-store",
-});
-
-const handleCommonErrors = (c: any, error: unknown, defaultMessage: string) => {
-	const errorMessage = error instanceof Error ? error.message : String(error);
-	if (error instanceof ValidationError) {
-		return c.json(
-			createErrorResponse(errorMessage, error, error.status),
-			error.status,
-		);
-	}
-	if (errorMessage === "Link already exists") {
-		return c.json(
-			createErrorResponse(
-				"This content appears to be a duplicate or already exists.",
-				error,
-				409,
-			),
-			409,
-		);
-	}
-	if (errorMessage.toLowerCase().includes("not found")) {
-		return c.json(createErrorResponse(errorMessage, error, 404), 404);
-	}
-	return c.json(createErrorResponse(defaultMessage, error), 500);
-};
-
 export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 	api.get("/happenings", async (c) => {
 		const user = c.get("user");
 		try {
 			const linksService = D1LinkService.create(c.env, user);
 			const entries: LinkEntry[] = await linksService.getLinks();
-			return c.json(createSuccessResponse(entries), 200, createCacheHeaders());
+			return c.json(createSuccessResponse(entries), 200, NO_CACHE_HEADERS);
 		} catch (error) {
-			return handleCommonErrors(c, error, "Failed to fetch events");
+			return handleApiError(c, error, "Failed to fetch events");
 		}
 	});
 
@@ -95,13 +65,31 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			);
 		} catch (error: unknown) {
 			console.error("Upload image failed.", error);
-			return handleCommonErrors(c, error, "Failed to upload image");
+			return handleApiError(c, error, "Failed to upload image");
 		}
 	});
 
 	api.post("/happenings/analyze-photo", async (c) => {
 		const user = c.get("user");
 		const { eventParserService } = c.get("services");
+
+		// Rate limit: 20 AI analyses per hour per user
+		const rl = await checkRateLimit(
+			c.env.HAPPENINGS as any,
+			`ai:${user.id}`,
+			20,
+			3600,
+		);
+		if (!rl.success) {
+			return c.json(
+				createErrorResponse("Rate limit exceeded for AI analysis", null, 429),
+				429,
+				{
+					"Retry-After": (rl.reset - Math.floor(Date.now() / 1000)).toString(),
+				},
+			);
+		}
+
 		try {
 			const body = (await c.req.json()) as UrlRequest;
 			const { key, timezone, language } = body;
@@ -129,7 +117,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			);
 			return c.json(createSuccessResponse(newEntry), 201);
 		} catch (error) {
-			return handleCommonErrors(
+			return handleApiError(
 				c,
 				error,
 				"R2 Photo analysis or event creation failed",
@@ -140,6 +128,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 	api.post("/happenings/analyze", async (c) => {
 		const user = c.get("user");
 		const { eventParserService } = c.get("services");
+
 		try {
 			const body = (await c.req.json()) as UrlRequest;
 			const { timezone, language } = body;
@@ -165,7 +154,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			);
 			return c.json(createSuccessResponse(newEntry), 201);
 		} catch (error) {
-			return handleCommonErrors(c, error, "Analysis or event creation failed");
+			return handleApiError(c, error, "Analysis or event creation failed");
 		}
 	});
 
@@ -190,7 +179,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			await linksService.deleteLinks(ids);
 			return c.body(null, 204);
 		} catch (error) {
-			return handleCommonErrors(c, error, "Failed to delete happenings");
+			return handleApiError(c, error, "Failed to delete happenings");
 		}
 	});
 
@@ -201,7 +190,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			await linksService.clearAll();
 			return c.body(null, 204);
 		} catch (error) {
-			return handleCommonErrors(c, error, "Failed to clear events");
+			return handleApiError(c, error, "Failed to clear events");
 		}
 	});
 
@@ -231,7 +220,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			);
 			return c.json(createSuccessResponse(updatedEntry));
 		} catch (error) {
-			return handleCommonErrors(c, error, "Failed to update event");
+			return handleApiError(c, error, "Failed to update event");
 		}
 	});
 };

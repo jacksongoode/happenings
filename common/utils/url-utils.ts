@@ -154,3 +154,27 @@ export const getMimeTypeExtension = (
 	}
 	return "bin";
 };
+
+/**
+ * Check if a URL is safe to fetch from our infrastructure.
+ * Prevents SSRF by blocking local/internal addresses.
+ */
+export const isSafeUrl = (url: string): boolean => {
+	try {
+		const u = new URL(url);
+		if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+		const h = u.hostname.toLowerCase();
+		return !(
+			h === "localhost" ||
+			h === "127.0.0.1" ||
+			h === "0.0.0.0" ||
+			h.startsWith("192.168.") ||
+			h.startsWith("10.") ||
+			h.startsWith("172.16.") ||
+			h.endsWith(".local") ||
+			h.endsWith(".internal")
+		);
+	} catch {
+		return false;
+	}
+};
