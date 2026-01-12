@@ -565,6 +565,13 @@ export const updateFavicon = (): void => {
 // --- Store Connection ---
 onSet($localEntries, ({ newValue }) => renderList(newValue));
 
+export const closeImageDialog = (): void => {
+	if (!imageDialog || !imageDialogImg) return;
+	imageDialog.classList.remove("loading");
+	imageDialog.close();
+	imageDialogImg.src = "";
+};
+
 // For backward compatibility (legacy UI object export)
 export const UI = {
 	renderList,
@@ -576,4 +583,5 @@ export const UI = {
 	on,
 	emit,
 	refreshList,
+	closeImageDialog,
 };

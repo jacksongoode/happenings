@@ -670,20 +670,17 @@ function setupImageDialog() {
 	) as HTMLDialogElement | null;
 	if (!imageDialog) return;
 
-	UI._imageDialog = imageDialog;
-	UI._imageDialogImg = imageDialog.querySelector("img") || null;
-
 	const closeBtn = imageDialog.querySelector(".image-dialog-close");
 	closeBtn?.addEventListener("click", (e: Event) => {
 		e.stopPropagation();
-		UI._closeImageDialog();
+		UI.closeImageDialog();
 	});
 
 	imageDialog.addEventListener("click", (e: MouseEvent) => {
-		if (!(e.target as Element).closest("img")) UI._closeImageDialog();
+		if (!(e.target as Element).closest("img")) UI.closeImageDialog();
 	});
 
-	imageDialog.addEventListener("cancel", () => UI._closeImageDialog());
+	imageDialog.addEventListener("cancel", () => UI.closeImageDialog());
 }
 
 /**

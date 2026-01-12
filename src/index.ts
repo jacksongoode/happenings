@@ -31,8 +31,8 @@ app.use("*", async (c, next) => {
 });
 
 // Image serving from R2
-app.get("/images/:key{.+$}", async (c) => {
-	const key = c.req.param("key");
+app.get("/images/*", async (c) => {
+	const key = c.req.path.substring("/images/".length);
 
 	try {
 		const object = await c.env.IMAGE_BUCKET.get(key);
