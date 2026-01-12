@@ -40,14 +40,36 @@ watch(srcDir, (event, filename) => {
  * We use Bun.spawn for native performance and better process management.
  */
 const processes = [
-	spawn(["bunx", "@tailwindcss/cli", "-i", "./client/styles/main.css", "-o", "./dist/client/styles.css", "--watch"], {
-		stdout: "inherit",
-		stderr: "inherit",
-	}),
-	spawn(["bun", "build", "./client/js/app.ts", "--watch", "--splitting", "--outdir=./dist/client", "--format=esm"], {
-		stdout: "inherit",
-		stderr: "inherit",
-	}),
+	spawn(
+		[
+			"bunx",
+			"@tailwindcss/cli",
+			"-i",
+			"./client/styles/main.css",
+			"-o",
+			"./dist/client/styles.css",
+			"--watch",
+		],
+		{
+			stdout: "inherit",
+			stderr: "inherit",
+		},
+	),
+	spawn(
+		[
+			"bun",
+			"build",
+			"./client/js/app.ts",
+			"--watch",
+			"--splitting",
+			"--outdir=./dist/client",
+			"--format=esm",
+		],
+		{
+			stdout: "inherit",
+			stderr: "inherit",
+		},
+	),
 	spawn(["wrangler", "dev", "--show-interactive-dev-session=false"], {
 		stdout: "inherit",
 		stderr: "inherit",

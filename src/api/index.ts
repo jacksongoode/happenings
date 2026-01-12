@@ -86,7 +86,9 @@ export function createApiRouter(): Hono<HonoEnv> {
 					},
 					429,
 					{
-						"Retry-After": (rl.reset - Math.floor(Date.now() / 1000)).toString(),
+						"Retry-After": (
+							rl.reset - Math.floor(Date.now() / 1000)
+						).toString(),
 					},
 				);
 			}

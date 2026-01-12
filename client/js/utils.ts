@@ -33,10 +33,12 @@ export const sleep = (ms: number): Promise<void> =>
 export const getImageProxyUrl = (imageUrl: string): string => {
 	if (!imageUrl) return "";
 
+	// Don't proxy if it's already a relative path, blob, data URL, or our own domain
 	if (
 		imageUrl.startsWith("/") ||
 		imageUrl.startsWith("blob:") ||
-		imageUrl.startsWith("data:")
+		imageUrl.startsWith("data:") ||
+		imageUrl.startsWith(window.location.origin)
 	) {
 		return imageUrl;
 	}

@@ -73,23 +73,6 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 		const user = c.get("user");
 		const { eventParserService } = c.get("services");
 
-		// Rate limit: 20 AI analyses per hour per user
-		const rl = await checkRateLimit(
-			c.env.HAPPENINGS as any,
-			`ai:${user.id}`,
-			20,
-			3600,
-		);
-		if (!rl.success) {
-			return c.json(
-				createErrorResponse("Rate limit exceeded for AI analysis", null, 429),
-				429,
-				{
-					"Retry-After": (rl.reset - Math.floor(Date.now() / 1000)).toString(),
-				},
-			);
-		}
-
 		try {
 			const body = (await c.req.json()) as UrlRequest;
 			const { key, timezone, language } = body;
