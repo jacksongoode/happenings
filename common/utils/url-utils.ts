@@ -163,17 +163,51 @@ export const isSafeUrl = (url: string): boolean => {
 	try {
 		const u = new URL(url);
 		if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+
 		const h = u.hostname.toLowerCase();
-		return !(
+
+		// Basic blocklist for local/internal hostnames
+		if (
 			h === "localhost" ||
-			h === "127.0.0.1" ||
 			h === "0.0.0.0" ||
-			h.startsWith("192.168.") ||
-			h.startsWith("10.") ||
-			h.startsWith("172.16.") ||
 			h.endsWith(".local") ||
 			h.endsWith(".internal")
-		);
+		) {
+			return false;
+		}
+
+		// IPv4 Private & Reserved Ranges
+		// 127.0.0.0/8 (Loopback)
+		if (h === "127.0.0.1" || h.startsWith("127.")) return false;
+
+		// 10.0.0.0/8 (Private)
+		if (h.startsWith("10.")) return false;
+
+		// 172.16.0.0/12 (Private)
+		if (h.startsWith("172.")) {
+			const parts = h.split(".");
+			const secondOctet = Number.parseInt(parts[1], 10);
+			if (secondOctet >= 16 && secondOctet <= 31) return false;
+		}
+
+		// 192.168.0.0/16 (Private)
+		if (h.startsWith("192.168.")) return false;
+
+		// 169.254.0.0/16 (Link-local)
+		if (h.startsWith("169.254.")) return false;
+
+		// 100.64.0.0/10 (CGNAT)
+		if (h.startsWith("100.")) {
+			const parts = h.split(".");
+			const secondOctet = Number.parseInt(parts[1], 10);
+			if (secondOctet >= 64 && secondOctet <= 127) return false;
+		}
+
+		// IPv6 Local/Private
+		if (h === "::1" || h.startsWith("fe80:") || h.startsWith("fd"))
+			return false;
+
+		return true;
 	} catch {
 		return false;
 	}

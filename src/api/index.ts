@@ -4,12 +4,12 @@ import { EventParserService } from "../services/ai";
 import { AiClientFactory } from "../services/ai-client";
 import { FaviconService } from "../services/links";
 import type { ServerUser } from "../utils/auth-utils";
+import { checkRateLimit } from "../utils/rate-limit";
 import { registerAuthRoutes } from "./routes/auth";
 import { registerCalendarRoutes } from "./routes/calendar";
 import { registerDebugRoutes } from "./routes/debug";
 import { registerHappeningsRoutes } from "./routes/happenings";
 import { registerProxyRoutes } from "./routes/proxy";
-import { checkRateLimit } from "../utils/rate-limit";
 
 /**
  * Unified Environment type for the Hono API.
@@ -47,12 +47,15 @@ export function createApiRouter(): Hono<HonoEnv> {
 	 */
 	api.use("*", async (c, next) => {
 		const user = c.get("user");
-		const isAuthRoute =
-			c.req.path.endsWith("/login") ||
-			c.req.path.endsWith("/register") ||
-			c.req.path.endsWith("/logout");
+		const path = c.req.path;
 
-		if (!isAuthRoute && (!user || !user.isAuthenticated)) {
+		const isPublicRoute =
+			path.endsWith("/login") ||
+			path.endsWith("/register") ||
+			path.endsWith("/logout") ||
+			path.includes("/calendar/");
+
+		if (!isPublicRoute && (!user || !user.isAuthenticated)) {
 			return c.json(
 				{
 					success: false,

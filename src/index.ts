@@ -14,9 +14,9 @@ app.use("/api/*", cors());
 
 /**
  * Authentication Middleware
- * Extracts and verifies the session cookie, attaching the user to the context.
+ * Only applies to /api/* to avoid unnecessary DB hits on static assets and images.
  */
-app.use("*", async (c, next) => {
+app.use("/api/*", async (c, next) => {
 	const sessionValue = getCookie(c, "happenings_session");
 
 	if (!sessionValue) {
@@ -30,7 +30,7 @@ app.use("*", async (c, next) => {
 	await next();
 });
 
-// Image serving from R2
+// Image serving from R2 (public, no auth needed)
 app.get("/images/*", async (c) => {
 	const key = c.req.path.substring("/images/".length);
 
