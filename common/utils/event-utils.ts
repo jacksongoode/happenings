@@ -1,3 +1,4 @@
+import dayjs from "dayjs";
 import { EVENT_CONSTANTS, MAPS_BASE_URL } from "../constants";
 
 /**
@@ -22,16 +23,13 @@ export function isDateInPast(dateStr: string | undefined): boolean {
 	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) return false;
 
 	// For ranges "Start - End", we only care if the END date is in the past.
-	// Splitting by " - " is a simple heuristic that matches our format.
 	const parts = dateStr.split(" - ");
 	const dateToCheck = parts[parts.length - 1].trim();
 
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
+	const today = dayjs().startOf("day");
+	const eventDate = dayjs(dateToCheck);
 
-	const eventDate = new Date(dateToCheck);
-	if (Number.isNaN(eventDate.getTime())) return false;
+	if (!eventDate.isValid()) return false;
 
-	eventDate.setHours(0, 0, 0, 0);
-	return eventDate.getTime() < today.getTime();
+	return eventDate.startOf("day").isBefore(today);
 }
