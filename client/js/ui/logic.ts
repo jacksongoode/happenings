@@ -48,17 +48,8 @@ export const groupEntriesByDate = (
 
 export const sortEntries = (entries: LinkEntry[]): LinkEntry[] => {
 	return [...entries].sort((a, b) => {
-		if (!a.details?.date || a.details.date === EVENT_CONSTANTS.DATE_TBD)
-			return 1;
-		if (!b.details?.date || b.details.date === EVENT_CONSTANTS.DATE_TBD)
-			return -1;
-
-		const dateA = createLocalDate(a.details.date);
-		const dateB = createLocalDate(b.details.date);
-
-		if (Number.isNaN(dateA.getTime())) return 1;
-		if (Number.isNaN(dateB.getTime())) return -1;
-
-		return dateA.getTime() - dateB.getTime();
+		const dateA = a.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE;
+		const dateB = b.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE;
+		return dateA.localeCompare(dateB);
 	});
 };
