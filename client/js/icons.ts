@@ -4,6 +4,7 @@ import {
 	ClipboardPaste,
 	createIcons,
 	Image,
+	Info,
 	ListPlus,
 	LogIn,
 	Minimize2,
@@ -32,6 +33,7 @@ export function initIcons(root?: HTMLElement) {
 			Sun,
 			Image,
 			Trash2,
+			Info,
 		},
 	});
 }

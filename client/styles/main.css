@@ -441,7 +441,7 @@
 }
 
 #statusBar {
-	@apply fixed bottom-16 left-1/2 z-50 backdrop-blur-sm text-center bg-black/90 text-white dark:bg-white/90 dark:text-black px-6 py-3 rounded-full text-base max-w-[90%];
+	@apply fixed bottom-16 left-1/2 z-50 backdrop-blur-sm bg-black/90 text-white dark:bg-white/90 dark:text-black px-4 py-2 rounded-full text-sm font-medium max-w-[90%];
 
 	@apply opacity-0 pointer-events-none;
 	transform: translateX(-50%) translateY(2rem);
