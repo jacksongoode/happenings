@@ -485,7 +485,13 @@ export const initEventDelegation = (): void => {
 		const statusBar = document.getElementById("statusBar");
 		if (!statusBar) return;
 		clearTimeout(statusTimeout as NodeJS.Timeout);
-		statusBar.textContent = data.message;
+		statusBar.innerHTML = `
+			<div class="flex items-center gap-3">
+				<i data-lucide="info"></i>
+				<span>${data.message}</span>
+			</div>
+		`.trim();
+		initIcons(statusBar);
 		statusBar.classList.toggle("error", data.isError || false);
 		statusBar.classList.add("visible");
 		statusTimeout = setTimeout(
