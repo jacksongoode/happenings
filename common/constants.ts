@@ -4,6 +4,8 @@
 
 export const EVENT_CONSTANTS = {
 	FALLBACK_DATE: "9999-12-31T23:59:59",
+	SQL_FALLBACK_DATE: "9999-12-31",
+	TITLE_UNABLE_TO_PARSE: "Unable to parse event",
 	DATE_TBD: "Date TBD",
 	TIME_TBD: "No specific time",
 	LOCATION_TBD: "Location TBD",

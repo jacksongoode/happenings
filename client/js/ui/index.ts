@@ -7,7 +7,12 @@ import { initIcons } from "../icons";
 import { $localEntries, setLocalEntries } from "../state";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
 import { groupEntriesByDate, isInPast, sortEntries } from "./logic";
-import { CardExpanded, CardHeader, PastEventsHeader } from "./templates";
+import {
+	CardExpanded,
+	CardHeader,
+	PastEventsHeader,
+	SectionDivider,
+} from "./templates";
 
 const _createCalendarSvg = (day: number): string =>
 	`
@@ -148,18 +153,16 @@ const updateSectionChildren = (
 };
 
 const createSection = (
-	title: string,
+	sectionId: string,
+	label: string,
 	entries: LinkEntry[],
 	dateObj: Date | null,
 	expandedUrls: Set<string> | null,
 ): HTMLElement => {
 	const section = document.createElement("li");
 	section.className = "day-section";
-	section.dataset.sectionId = dateObj
-		? `date-${dateObj.toISOString().split("T")[0]}`
-		: title === "Fetching details"
-			? "undated"
-			: "unknown";
+	section.dataset.sectionId = sectionId;
+
 	const dateLabel = dateObj
 		? dateObj.toLocaleDateString(undefined, {
 				weekday: "long",
@@ -170,14 +173,10 @@ const createSection = (
 						? "numeric"
 						: undefined,
 			})
-		: title;
+		: label;
 
 	section.innerHTML = `
-		<div class="flex items-center my-6">
-			<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
-			<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400 select-none">${dateLabel}</span>
-			<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
-		</div>
+		${SectionDivider(dateLabel)}
 		<ul class="events-container space-y-3"></ul>
 	`;
 
@@ -319,133 +318,139 @@ export const renderList = (entries: LinkEntry[]): void => {
 	const list = document.getElementById("linkList");
 	if (!list) return;
 
+	// 1. Preserve State
 	const expandedUrls = new Set<string>();
-	document
-		.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]')
-		.forEach((expandedLi) => {
-			const listItem = expandedLi as HTMLElement;
-			if (listItem?.dataset.url) {
-				expandedUrls.add(decodeURIComponent(listItem.dataset.url));
-			}
-		});
+	list.querySelectorAll('li[data-url][aria-expanded="true"]').forEach((el) => {
+		const url = (el as HTMLElement).dataset.url;
+		if (url) expandedUrls.add(decodeURIComponent(url));
+	});
 
-	const wasPastEventsExpanded =
+	const wasPastExpanded =
 		list
 			.querySelector('li[data-role="past-events-container"]')
 			?.getAttribute("aria-expanded") === "true";
 
-	const datedEntries = entries.filter(
-		(e) => e.details?.date && e.details.date !== EVENT_CONSTANTS.DATE_TBD,
-	);
-	const undatedEntries = entries.filter(
-		(e) => !e.details?.date || e.details.date === EVENT_CONSTANTS.DATE_TBD,
-	);
+	// 2. Categorize & Sort
+	const loading: LinkEntry[] = [];
+	const failed: LinkEntry[] = [];
+	const undated: LinkEntry[] = [];
+	const future: LinkEntry[] = [];
+	const past: LinkEntry[] = [];
 
-	const sortedDated = sortEntries(datedEntries);
-	const pastEvents = sortedDated.filter((e) => {
-		const dateToCheck =
-			e.details?.endDate || e.details?.startDate || e.details?.date;
-		return dateToCheck && isInPast(dateToCheck);
-	});
-	const futureEvents = sortedDated.filter((e) => {
-		const dateToCheck =
-			e.details?.endDate || e.details?.startDate || e.details?.date;
-		return !dateToCheck || !isInPast(dateToCheck);
-	});
-
-	const futureGroups = groupEntriesByDate(futureEvents);
-
-	const newSectionsData: any[] = [];
-	if (pastEvents.length > 0)
-		newSectionsData.push({ id: "past-events", data: pastEvents, type: "past" });
-	if (undatedEntries.length > 0)
-		newSectionsData.push({
-			id: "undated",
-			data: undatedEntries,
-			type: "undated",
-		});
-	futureGroups.forEach((group) => {
-		newSectionsData.push({
-			id: `date-${group.date.toISOString().split("T")[0]}`,
-			data: group.entries,
-			date: group.date,
-			type: "future",
-		});
-	});
-
-	const existingSectionsMap = new Map<string, HTMLElement>();
-	list.querySelectorAll("[data-section-id]").forEach((el) => {
-		const htmlEl = el as HTMLElement;
-		if (htmlEl.dataset.sectionId)
-			existingSectionsMap.set(htmlEl.dataset.sectionId, htmlEl);
-	});
-
-	const newSectionElements = newSectionsData.map((sectionData) => {
-		let sectionEl = existingSectionsMap.get(sectionData.id);
-		if (sectionEl) {
-			updateSectionChildren(sectionEl, sectionData, expandedUrls);
-			existingSectionsMap.delete(sectionData.id);
+	entries.forEach((e) => {
+		if (!e.details) {
+			loading.push(e);
 		} else {
-			if (sectionData.type === "past") {
-				sectionEl = createPastEventsSection(
-					sectionData.data,
-					expandedUrls,
-					wasPastEventsExpanded,
-				);
-			} else if (sectionData.type === "undated") {
-				sectionEl = createSection(
-					"Fetching details",
-					sectionData.data,
-					null,
-					expandedUrls,
-				);
+			const d = e.details;
+			if (d.title === EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE) {
+				failed.push(e);
+				return;
+			}
+
+			const isTBD = !d.date || d.date === EVENT_CONSTANTS.DATE_TBD;
+			if (isTBD) {
+				undated.push(e);
 			} else {
-				sectionEl = createSection(
-					"",
-					sectionData.data,
-					sectionData.date,
-					expandedUrls,
-				);
+				const dateToCheck = d.endDate || d.startDate || d.date;
+				if (isInPast(dateToCheck)) past.push(e);
+				else future.push(e);
 			}
 		}
-		return sectionEl;
 	});
 
-	existingSectionsMap.forEach((el) => {
-		el.remove();
-	});
+	const sortFn = (a: LinkEntry, b: LinkEntry) =>
+		(a.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE).localeCompare(
+			b.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE,
+		);
 
-	newSectionElements.forEach((el, index) => {
-		if (el && list.children[index] !== el)
-			list.insertBefore(el, list.children[index] || null);
-	});
+	past.sort(sortFn);
+	future.sort(sortFn);
 
-	const newPastEventsContainer = list.querySelector(
-		'li[data-role="past-events-container"]',
-	) as HTMLElement | null;
-	if (
-		newPastEventsContainer &&
-		wasPastEventsExpanded &&
-		newPastEventsContainer.getAttribute("aria-expanded") === "false"
-	) {
-		requestAnimationFrame(() => {
-			const details = newPastEventsContainer.querySelector(
-				".expandedDetails",
-			) as HTMLElement | null;
-			if (details) {
-				details.style.transition = "none";
-				setExpansionState(newPastEventsContainer, true);
-				requestAnimationFrame(() => {
-					details.style.transition = "";
-				});
-			}
+	// 3. Section Config
+	const sections: {
+		id: string;
+		type: "past" | "loading" | "failed" | "undated" | "future";
+		data: LinkEntry[];
+		label: string;
+		date?: Date;
+	}[] = [];
+	if (past.length > 0)
+		sections.push({
+			id: "past-events",
+			type: "past",
+			data: past,
+			label: "Past Events",
 		});
+	if (loading.length > 0)
+		sections.push({
+			id: "loading",
+			type: "loading",
+			data: loading,
+			label: "Fetching details",
+		});
+	if (failed.length > 0)
+		sections.push({
+			id: "failed",
+			type: "failed",
+			data: failed,
+			label: "Unknown details",
+		});
+	if (undated.length > 0)
+		sections.push({
+			id: "undated",
+			type: "undated",
+			data: undated,
+			label: "Upcoming",
+		});
+
+	groupEntriesByDate(future).forEach((g) => {
+		sections.push({
+			id: `date-${g.date.toISOString().split("T")[0]}`,
+			type: "future",
+			data: g.entries,
+			label: "",
+			date: g.date,
+		});
+	});
+
+	// 4. Render
+	const existing = new Map<string, HTMLElement>();
+	list.querySelectorAll("[data-section-id]").forEach((el) => {
+		const sid = (el as HTMLElement).dataset.sectionId;
+		if (sid) existing.set(sid, el as HTMLElement);
+	});
+
+	const newEls = sections.map((s) => {
+		let el = existing.get(s.id);
+		if (el) {
+			updateSectionChildren(el, s, expandedUrls);
+			existing.delete(s.id);
+		} else {
+			el =
+				s.type === "past"
+					? createPastEventsSection(s.data, expandedUrls, wasPastExpanded)
+					: createSection(s.id, s.label, s.data, s.date || null, expandedUrls);
+		}
+		return el;
+	});
+
+	existing.forEach((el) => el.remove());
+	newEls.forEach((el, i) => {
+		if (el && list.children[i] !== el)
+			list.insertBefore(el, list.children[i] || null);
+	});
+
+	// 5. Restore Expansion
+	if (wasPastExpanded) {
+		const pastEl = list.querySelector('li[data-role="past-events-container"]');
+		if (pastEl?.getAttribute("aria-expanded") === "false")
+			setExpansionState(pastEl as HTMLElement, true);
 	}
 
 	requestAnimationFrame(() => {
 		list.classList.toggle("list-visible", entries.length > 0);
+		initIcons(list);
 	});
-	initIcons(list);
 };
 
 export const initEventDelegation = (): void => {

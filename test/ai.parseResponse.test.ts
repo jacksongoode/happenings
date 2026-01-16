@@ -17,7 +17,7 @@ describe("EventParserService", () => {
 				undefined,
 				"https://example.com/original/page",
 			);
-			expect(result.title).toBe("Unable to parse event");
+			expect(result.title).toBe(EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE);
 			expect(result.sortDateTime).toBe(EVENT_CONSTANTS.FALLBACK_DATE);
 			// image should be undefined (not null)
 			expect(result.image).toBeUndefined();
@@ -128,6 +128,26 @@ describe("EventParserService", () => {
 			);
 			expect(result.image).toBe("https://cdn.site.com/a.png");
 		});
+
+		it("handles null date and time gracefully", () => {
+			const json = JSON.stringify({
+				title: "Undated Event",
+				date: null,
+				time: null,
+				location: "Unknown",
+				is_physical_location: false,
+			});
+			const result = service.parseResponse(
+				json,
+				undefined,
+				"https://host/undated",
+			);
+			expect(result.title).toBe("Undated Event");
+			expect(result.date).toBe(EVENT_CONSTANTS.DATE_TBD);
+			expect(result.time).toBe(EVENT_CONSTANTS.TIME_TBD);
+			expect(result.startDate).toBeUndefined();
+			expect(result.sortDateTime).toBe(EVENT_CONSTANTS.FALLBACK_DATE);
+		});
 	});
 
 	describe("getFallback", () => {
@@ -135,8 +155,7 @@ describe("EventParserService", () => {
 			// Passing empty JSON or invalid structure that causes parseResponse to fail/fallback
 			const result = service.parseResponse("", undefined, "http://example.com");
 
-			expect(result.title).toBe("Unable to parse event");
-			// Check that the error property we added earlier is present
+			expect(result.title).toBe(EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE); // Check that the error property we added earlier is present
 			// Note: The error message might vary based on how parseResponse handles empty input
 			expect(result).toHaveProperty("description");
 		});
