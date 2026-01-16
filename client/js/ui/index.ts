@@ -157,7 +157,7 @@ const createSection = (
 	label: string,
 	entries: LinkEntry[],
 	dateObj: Date | null,
-	expandedUrls: Set<string> | null,
+	expandedUrls: Set<string>,
 ): HTMLElement => {
 	const section = document.createElement("li");
 	section.className = "day-section";
@@ -185,7 +185,7 @@ const createSection = (
 		entries.forEach((entry) => {
 			const card = renderEventCard(entry);
 			container.appendChild(card);
-			if (entry.url && expandedUrls?.has(entry.url))
+			if (entry.url && expandedUrls.has(entry.url))
 				setExpansionState(card, true);
 		});
 	}
