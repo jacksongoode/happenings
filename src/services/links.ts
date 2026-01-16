@@ -1,8 +1,4 @@
-import type {
-	D1Database,
-	KVNamespace,
-	R2Bucket,
-} from "@cloudflare/workers-types";
+import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { v4 as uuidv4 } from "uuid";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
@@ -324,37 +320,5 @@ export class D1LinkService {
 		} catch (e) {
 			console.error("Failed to cleanup R2 image during deletion:", e);
 		}
-	}
-}
-
-/**
- * Service for caching favicons in KV.
- */
-export class FaviconService {
-	private static readonly CACHE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
-
-	constructor(private kv: KVNamespace) {}
-
-	/**
-	 * Retrieves a cached favicon for a domain.
-	 * @param domain The domain name.
-	 * @returns The base64 favicon or null.
-	 */
-	public async getFavicon(domain: string): Promise<string | null> {
-		return this.kv.get(`favicon:${domain}`);
-	}
-
-	/**
-	 * Stores a favicon in the cache.
-	 * @param domain The domain name.
-	 * @param faviconDataUrl The base64 favicon data.
-	 */
-	public async setFavicon(
-		domain: string,
-		faviconDataUrl: string,
-	): Promise<void> {
-		await this.kv.put(`favicon:${domain}`, faviconDataUrl, {
-			expirationTtl: FaviconService.CACHE_TTL_SECONDS,
-		});
 	}
 }

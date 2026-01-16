@@ -23,6 +23,11 @@ const fetchAndProcessFavicon = async (domain: string) => {
 	return null;
 };
 
+const FALLBACK_PIXEL = Uint8Array.from(
+	atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"),
+	(m) => m.charCodeAt(0),
+);
+
 export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 	api.get("/proxy", async (c) => {
 		const targetUrlParam = c.req.query("url");
@@ -54,55 +59,32 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 	});
 
 	api.get("/favicon", async (c) => {
-		const { faviconService } = c.get("services");
 		const domain = c.req.query("domain");
 		if (!domain)
 			return c.json(createErrorResponse("Missing domain", null, 400), 400);
 
-		const decDomain = decodeURIComponent(domain);
-		const cachedUrl = await faviconService.getFavicon(decDomain);
+		const cache = caches.default;
+		const cacheKey = new Request(c.req.url);
 
-		if (cachedUrl) {
-			const match = cachedUrl.match(/^data:(image\/[^;]+);base64,(.+)$/);
-			if (match) {
-				const buffer = Uint8Array.from(atob(match[2]), (m) => m.charCodeAt(0));
-				return new Response(buffer, {
-					headers: {
-						"Content-Type": match[1],
-						"Cache-Control": "public, max-age=2592000",
-					},
-				});
-			}
-		}
+		const cached = await cache.match(cacheKey);
+		if (cached) return cached;
 
-		const upstreamResponse = await fetchAndProcessFavicon(decDomain);
-		if (!upstreamResponse) {
-			const fallbackPixel = Uint8Array.from(
-				atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"),
-				(m) => m.charCodeAt(0),
-			);
-			return new Response(fallbackPixel, {
+		const res = await fetchAndProcessFavicon(decodeURIComponent(domain));
+		const notFound = !res;
+
+		const response = new Response(
+			notFound ? FALLBACK_PIXEL : await res.arrayBuffer(),
+			{
 				headers: {
-					"Content-Type": "image/gif",
-					"Cache-Control": "public, max-age=86400",
+					"Content-Type": notFound
+						? "image/gif"
+						: res.headers.get("Content-Type") || "image/x-icon",
+					"Cache-Control": `public, max-age=${notFound ? 86400 : 2592000}, immutable`,
 				},
-			});
-		}
-
-		const buffer = await upstreamResponse.arrayBuffer();
-		const contentType =
-			upstreamResponse.headers.get("Content-Type") || "image/x-icon";
-		const base64 = btoa(String.fromCharCode(...new Uint8Array(buffer)));
-		await faviconService.setFavicon(
-			decDomain,
-			`data:${contentType};base64,${base64}`,
+			},
 		);
 
-		return new Response(buffer, {
-			headers: {
-				"Content-Type": contentType,
-				"Cache-Control": "public, max-age=2592000",
-			},
-		});
+		c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()));
+		return response;
 	});
 };
