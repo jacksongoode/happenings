@@ -1,4 +1,4 @@
-import { EVENT_CONSTANTS } from "../../../common/constants";
+import { EVENT_CONSTANTS, FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { getFavicon } from "../utils";
 
@@ -39,14 +39,19 @@ export const DetailRow = (
 	label: string,
 ) => {
 	const value = details[field];
-	if (!value) return "";
+	const displayValue = value || FIELD_FALLBACKS[field] || "";
 
 	let valueHtml: string;
-	if (field === "location" && details.mapLink) {
+	if (
+		field === "location" &&
+		details.mapLink &&
+		value &&
+		value !== EVENT_CONSTANTS.LOCATION_TBD
+	) {
 		const displayText = details.location_title || value;
 		valueHtml = `<a href="${details.mapLink}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline editable select-none" data-field="location">${displayText}</a>`;
 	} else {
-		valueHtml = `<span class="editable" data-field="${field}">${value}</span>`;
+		valueHtml = `<span class="editable" data-field="${field}">${displayValue}</span>`;
 	}
 
 	return `
@@ -64,6 +69,15 @@ export const CardHeader = (
 	details: EntryDetails,
 ) => {
 	const faviconUrl = getFavicon(url);
+
+	const displayDate = details.date || EVENT_CONSTANTS.DATE_TBD;
+	const displayTime = details.time || EVENT_CONSTANTS.TIME_TBD;
+	const displayLocation =
+		details.location_title ||
+		(details.location && details.location !== EVENT_CONSTANTS.LOCATION_TBD
+			? details.location.split(",")[0]
+			: EVENT_CONSTANTS.LOCATION_TBD);
+
 	return `
 		<div class="event-card-header flex justify-between items-center p-4 cursor-pointer">
 			<div class="flex items-center gap-4 min-w-0">
@@ -80,9 +94,9 @@ export const CardHeader = (
 						${
 							isLoading
 								? Placeholder("h-4 w-32")
-								: `${details.date !== EVENT_CONSTANTS.DATE_TBD ? `<span>${details.date}</span> • ` : ""}
-									${details.time !== EVENT_CONSTANTS.TIME_TBD ? `<span>${details.time}</span> • ` : ""}
-									<span>${details.location_title || details.location?.split(",")[0] || EVENT_CONSTANTS.LOCATION_TBD}</span>`
+								: `${displayDate !== EVENT_CONSTANTS.DATE_TBD ? `<span>${displayDate}</span> • ` : ""}
+									${displayTime !== EVENT_CONSTANTS.TIME_TBD ? `<span>${displayTime}</span> • ` : ""}
+									<span>${displayLocation}</span>`
 						}
 					</div>
 				</div>

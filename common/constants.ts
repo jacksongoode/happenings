@@ -13,6 +13,16 @@ export const EVENT_CONSTANTS = {
 	ORGANIZER_TBD: "Organizer not specified",
 } as const;
 
+export const FIELD_FALLBACKS: Record<string, string> = {
+	title: "Untitled Event",
+	date: EVENT_CONSTANTS.DATE_TBD,
+	time: EVENT_CONSTANTS.TIME_TBD,
+	location: EVENT_CONSTANTS.LOCATION_TBD,
+	price: EVENT_CONSTANTS.PRICE_TBD,
+	organizer: EVENT_CONSTANTS.ORGANIZER_TBD,
+	description: "No description available",
+} as const;
+
 export const MAPS_BASE_URL = "https://www.google.com/maps/search/?api=1&query=";
 
 export const AUTH_CONSTANTS = {

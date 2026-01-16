@@ -1,3 +1,4 @@
+import { EVENT_CONSTANTS, FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails } from "../../../common/types";
 import { API } from "../api";
 import { $localEntries, setLocalEntries } from "../state";
@@ -72,8 +73,10 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 		const updates: Record<string, string> = {};
 		listItem.querySelectorAll(".edit-input").forEach((input) => {
 			const inputElement = input as HTMLTextAreaElement;
-			if (inputElement.dataset.field) {
-				updates[inputElement.dataset.field] = inputElement.value.trim();
+			const field = inputElement.dataset.field;
+			if (field) {
+				const val = inputElement.value.trim() || FIELD_FALLBACKS[field] || "";
+				updates[field] = val;
 			}
 		});
 
