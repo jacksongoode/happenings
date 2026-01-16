@@ -169,7 +169,7 @@ export class EventParserService {
 
 			const details = this.parseResponse(text, photoUrl, photoUrl);
 
-			if (!details.title || !details.startDate) {
+			if (!details.title) {
 				console.warn("Missing required fields after photo URL parsing");
 				return this.getFallback();
 			}
@@ -396,7 +396,7 @@ export class EventParserService {
 
 			const details = this.parseResponse(text, image, decodedUrl);
 
-			if (!details.title || !details.startDate) {
+			if (!details.title) {
 				console.error("Missing required fields after parsing");
 				return this.getFallback({ image });
 			}
@@ -497,7 +497,7 @@ export class EventParserService {
 	/** Returns a default fallback object when parsing fails. */
 	private getFallback(fallbackData?: Partial<EntryDetails>): EntryDetails {
 		const defaults: EntryDetails = {
-			title: "Unable to parse event",
+			title: EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE,
 			description: "No description available.",
 			date: EVENT_CONSTANTS.DATE_TBD,
 			time: EVENT_CONSTANTS.TIME_TBD,

@@ -4,6 +4,7 @@ import type {
 	R2Bucket,
 } from "@cloudflare/workers-types";
 import { v4 as uuidv4 } from "uuid";
+import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
 import { getMapLink } from "../../common/utils/event-utils";
@@ -116,7 +117,7 @@ export class D1LinkService {
 				this.user.id,
 				normalized,
 				details.title || "",
-				details.startDate || "",
+				details.startDate || EVENT_CONSTANTS.SQL_FALLBACK_DATE,
 				locationTitle,
 				JSON.stringify(completeDetails),
 			)
@@ -195,7 +196,7 @@ export class D1LinkService {
 			)
 			.bind(
 				updatedDetails.title || "",
-				updatedDetails.startDate || "",
+				updatedDetails.startDate || EVENT_CONSTANTS.SQL_FALLBACK_DATE,
 				locationTitle,
 				JSON.stringify(updatedDetails),
 				id,
