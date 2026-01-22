@@ -85,6 +85,26 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 		// The new findValueByKey will find the first 'user' object and extract its username.
 		expect(details.user?.username).toBe("primary_user");
 	});
+
+	it("extracts location and timestamp if available", () => {
+		const jsonData = {
+			taken_at_timestamp: 1736726400, // Jan 13, 2025
+			location: {
+				name: "Venue Name",
+				address: "123 Street St",
+				city: "Cityville",
+			},
+			image_versions2: {
+				candidates: [{ url: "https://cdn.example.com/a.jpg" }],
+			},
+			caption: { text: "Caption here" },
+		};
+
+		const details = parser.parseContent(jsonData, "json");
+		expect(details?.location_title).toBe("Venue Name");
+		expect(details?.location).toBe("123 Street St, Cityville");
+		expect(details?.startDate).toBe("2025-01-13");
+	});
 });
 
 describe("unit/services/instagram-parser: parseContent (HTML path)", () => {
