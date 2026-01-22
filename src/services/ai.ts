@@ -98,6 +98,7 @@ export class EventParserService {
 		promptTemplate: string,
 		visitorTimezone?: string,
 		visitorLanguage?: string,
+		postDate?: string,
 	) {
 		const currentYear = new Date().getFullYear();
 		const currentTimezone =
@@ -109,10 +110,14 @@ export class EventParserService {
 			Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
 			"en";
 
-		const processedPrompt = promptTemplate
+		let processedPrompt = promptTemplate
 			.replace("{{CURRENT_YEAR}}", currentYear.toString())
 			.replace("{{TIMEZONE}}", currentTimezone)
 			.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
+
+		if (postDate) {
+			processedPrompt += `\n\nContext: The content being analyzed was posted on ${postDate}. Use this to resolve relative dates like "this Saturday" or "tomorrow".`;
+		}
 
 		return processedPrompt;
 	}
@@ -273,15 +278,21 @@ export class EventParserService {
 
 			let contentForAI: string;
 			let imageUploadPromise: Promise<string | null> = Promise.resolve(null);
+			let postDateHint: string | undefined;
 
 			if (parser instanceof InstagramParser) {
-				const details = parser.parseContent(initialContent, contentType);
+				const details = parser.parseContent(
+					initialContent,
+					contentType,
+					decodedUrl,
+				);
 				const imageUrl = clean(details?.image);
 
 				if (imageUrl && isValidUrl(imageUrl)) {
 					imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
 				}
 				image = imageUrl;
+				postDateHint = details?.startDate;
 
 				contentForAI = JSON.stringify(
 					{
@@ -292,6 +303,9 @@ export class EventParserService {
 						hashtags: details?.hashtags || [],
 						mentions: details?.mentions || [],
 						user: details?.user?.username,
+						location_title: details?.location_title,
+						location: details?.location,
+						post_date: details?.startDate,
 					},
 					null,
 					2,
@@ -344,6 +358,7 @@ export class EventParserService {
 				eventPromptTemplate,
 				visitorTimezone,
 				visitorLanguage,
+				postDateHint,
 			);
 
 			let text: string | null = null;

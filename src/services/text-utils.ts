@@ -18,7 +18,10 @@ export function decodeAllEscapes(text: string): string {
 		// 2. Handle HTML entities
 		decoded = decodeHTML(decoded);
 
-		// 3. Handle URI components if present
+		// 3. Handle escaped slashes
+		decoded = decoded.replace(/\\\//g, "/");
+
+		// 4. Handle URI components if present
 		try {
 			if (/%[0-9A-Fa-f]{2}/.test(decoded)) {
 				decoded = decodeURIComponent(decoded);
