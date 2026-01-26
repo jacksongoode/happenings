@@ -1,4 +1,4 @@
-import { EVENT_CONSTANTS, FIELD_FALLBACKS } from "../../../common/constants";
+import { FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails } from "../../../common/types";
 import { API } from "../api";
 import { $localEntries, setLocalEntries } from "../state";
@@ -170,18 +170,29 @@ export const restoreFields = (item: HTMLElement, keepValues = false) => {
 export const showImagePreview = (
 	imageUrl: string,
 	title: string | undefined,
-	imageDialog: HTMLDialogElement | null,
-	imageDialogImg: HTMLImageElement | null,
+	imagePortal: HTMLElement | null,
+	portalImagePreview: HTMLImageElement | null,
 ) => {
-	if (!imageDialog || !imageDialogImg) return;
-	imageDialogImg.alt = title || "Event preview";
+	if (!imagePortal || !portalImagePreview) return;
+	portalImagePreview.alt = title || "Event preview";
 	const src = imageUrl ? getImageProxyUrl(imageUrl) : "";
-	imageDialog.classList.add("loading");
-	imageDialogImg.onload = () => imageDialog.classList.remove("loading");
-	imageDialogImg.onerror = () => {
-		imageDialog.classList.remove("loading");
-		imageDialogImg.alt = "Failed to load image";
+
+	imagePortal.classList.add("loading");
+	portalImagePreview.onload = () => {
+		imagePortal.classList.remove("loading");
 	};
-	imageDialogImg.src = src;
-	imageDialog.showModal();
+	portalImagePreview.onerror = () => {
+		imagePortal.classList.remove("loading");
+		portalImagePreview.alt = "Failed to load image";
+	};
+	portalImagePreview.src = src;
+
+	// Small fix: Ensure parent portal is open for nesting logic to work
+	const parentPortal = imagePortal.parentElement;
+	if (parentPortal && !parentPortal.matches(":popover-open")) {
+		parentPortal.classList.add("portal-image-only");
+		(parentPortal as any).showPopover();
+	}
+
+	(imagePortal as any).showPopover();
 };

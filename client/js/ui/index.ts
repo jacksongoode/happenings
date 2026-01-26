@@ -6,7 +6,7 @@ import { handleDeleteById } from "../app";
 import { initIcons } from "../icons";
 import { $localEntries, setLocalEntries } from "../state";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
-import { groupEntriesByDate, isInPast, sortEntries } from "./logic";
+import { groupEntriesByDate, isInPast } from "./logic";
 import {
 	CardExpanded,
 	CardHeader,
@@ -17,8 +17,10 @@ import {
 // --- Module State ---
 let statusTimeout: NodeJS.Timeout | null = null;
 const eventListeners = new Map<string, ((data: any) => void)[]>();
-let imageDialog: HTMLDialogElement | null = null;
-let imageDialogImg: HTMLImageElement | null = null;
+let focusPortal: HTMLElement | null = null;
+let focusPortalContent: HTMLElement | null = null;
+let imagePortal: HTMLElement | null = null;
+let portalImagePreview: HTMLImageElement | null = null;
 
 // --- Event Bus ---
 export const on = (event: string, callback: (data: any) => void) => {
@@ -32,16 +34,102 @@ export const emit = (event: string, data: any) => {
 	});
 };
 
-// --- DOM Helpers ---
-const getDialogs = () => {
-	if (!imageDialog) {
-		imageDialog = document.querySelector(".image-dialog");
-		imageDialogImg = document.querySelector(".image-dialog img");
+const updateInertState = () => {
+	const isFocusOpen = focusPortal?.matches(":popover-open");
+	const isImageOpen = imagePortal?.matches(":popover-open");
+	const anyOpen = isFocusOpen || isImageOpen;
+
+	document.querySelectorAll("header, form, ul, #emptyState").forEach((el) => {
+		if (anyOpen) el.setAttribute("inert", "");
+		else el.removeAttribute("inert");
+	});
+};
+
+const getPortals = () => {
+	if (!focusPortal) {
+		focusPortal = document.getElementById("focus-portal");
+		focusPortalContent = document.getElementById("focus-portal-content");
+		imagePortal = document.getElementById("image-portal");
+		portalImagePreview = document.getElementById(
+			"portal-image-preview",
+		) as HTMLImageElement;
+
+		// Cleanup listener for the portal
+		focusPortal?.addEventListener("toggle", (e: any) => {
+			updateInertState();
+			if (e.newState === "closed") {
+				if (focusPortalContent) focusPortalContent.innerHTML = "";
+				// If we were editing, restore the original card
+				const originalCard = document.querySelector(
+					".event-card.expanded-in-portal",
+				) as HTMLElement;
+				if (originalCard) {
+					originalCard.classList.remove("expanded-in-portal");
+					originalCard.setAttribute("aria-expanded", "false");
+					originalCard.focus();
+				}
+			}
+		});
+
+		// Image portal listeners
+		imagePortal?.addEventListener("toggle", (e: any) => {
+			updateInertState();
+			if (e.newState === "closed") {
+				if (focusPortal?.classList.contains("portal-image-only")) {
+					focusPortal.classList.remove("portal-image-only");
+					(focusPortal as any).hidePopover();
+				}
+			}
+		});
+
+		imagePortal
+			?.querySelector(".image-dialog-close")
+			?.addEventListener("click", (e) => {
+				e.stopPropagation();
+				closeImageDialog();
+			});
+
+		imagePortal?.addEventListener("click", (e) => {
+			if (!(e.target as Element).closest("img")) {
+				closeImageDialog();
+			}
+		});
 	}
-	return { dialog: imageDialog, img: imageDialogImg };
+	return { focusPortal, focusPortalContent, imagePortal, portalImagePreview };
 };
 
 const setExpansionState = (item: HTMLElement, expand: boolean): void => {
+	const isMobile = window.innerWidth < 640;
+	const { focusPortal, focusPortalContent } = getPortals();
+
+	if (isMobile && expand) {
+		if (focusPortal && focusPortalContent) {
+			// Mark the original card
+			item.classList.add("expanded-in-portal");
+			item.setAttribute("aria-expanded", "true");
+
+			// Clone into portal
+			const clone = item.cloneNode(true) as HTMLElement;
+			clone.setAttribute("aria-expanded", "true");
+			const details = clone.querySelector(".expandedDetails") as HTMLElement;
+			if (details) details.classList.add("expanding");
+
+			focusPortalContent.innerHTML = "";
+			focusPortalContent.appendChild(clone);
+
+			(focusPortal as any).showPopover();
+
+			// Focus the portal for A11y
+			requestAnimationFrame(() => {
+				const firstFocusable = focusPortalContent.querySelector(
+					'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+				) as HTMLElement;
+				firstFocusable?.focus();
+			});
+		}
+		return;
+	}
+
 	const details = item.querySelector(
 		":scope > .expandedDetails",
 	) as HTMLElement;
@@ -441,7 +529,9 @@ export const renderList = (entries: LinkEntry[]): void => {
 		return el;
 	});
 
-	existing.forEach((el) => el.remove());
+	existing.forEach((el) => {
+		el.remove();
+	});
 	newEls.forEach((el, i) => {
 		if (el && list.children[i] !== el)
 			list.insertBefore(el, list.children[i] || null);
@@ -460,7 +550,53 @@ export const renderList = (entries: LinkEntry[]): void => {
 	});
 };
 
+// --- Portal Event Delegation ---
+const initPortalDelegation = () => {
+	const { focusPortalContent } = getPortals();
+	focusPortalContent?.addEventListener("click", (e) => {
+		const target = e.target as HTMLElement;
+		const listItem = target.closest(".event-card") as HTMLElement | null;
+		if (!listItem) return;
+
+		const url = decodeURIComponent(listItem.dataset.url || "");
+
+		if (target.closest(".delete-btn")) {
+			if (listItem.dataset.id) handleDeleteById(listItem.dataset.id);
+			(focusPortal as any)?.hidePopover();
+			return;
+		}
+		if (target.closest(".photo-link-text, .preview-btn")) {
+			const imgUrl = listItem.dataset.imageUrl;
+			if (imgUrl) {
+				const { imagePortal, portalImagePreview } = getPortals();
+				showImagePreview(
+					imgUrl,
+					listItem.querySelector('[data-field="title"]')?.textContent ||
+						undefined,
+					imagePortal,
+					portalImagePreview,
+				);
+			}
+			return;
+		}
+		if (target.closest(".edit-mode-btn")) {
+			handleEditMode(listItem, url, {
+				emit: (event: string, data: any) => {
+					emit(event, data);
+				},
+				refreshList,
+			});
+			return;
+		}
+		if (target.closest(".cancel-edit")) {
+			restoreFields(listItem);
+			return;
+		}
+	});
+};
+
 export const initEventDelegation = (): void => {
+	initPortalDelegation();
 	on("deleteEntry", (id: string) => {
 		const element = document.querySelector(
 			`li.event-card[data-id="${id}"]`,
@@ -527,13 +663,13 @@ export const initEventDelegation = (): void => {
 		if (target.closest(".photo-link-text, .preview-btn")) {
 			const imgUrl = listItem.dataset.imageUrl;
 			if (imgUrl) {
-				const { dialog, img } = getDialogs();
+				const { imagePortal, portalImagePreview } = getPortals();
 				showImagePreview(
 					imgUrl,
 					listItem.querySelector('[data-field="title"]')?.textContent ||
 						undefined,
-					dialog,
-					img,
+					imagePortal,
+					portalImagePreview,
 				);
 			}
 			return;
@@ -584,10 +720,10 @@ export const updateFavicon = (): void => {
 onSet($localEntries, ({ newValue }) => renderList(newValue));
 
 export const closeImageDialog = (): void => {
-	if (!imageDialog || !imageDialogImg) return;
-	imageDialog.classList.remove("loading");
-	imageDialog.close();
-	imageDialogImg.src = "";
+	const { imagePortal, portalImagePreview } = getPortals();
+	if (!imagePortal || !portalImagePreview) return;
+	(imagePortal as any).hidePopover();
+	portalImagePreview.src = "";
 };
 
 // For backward compatibility (legacy UI object export)

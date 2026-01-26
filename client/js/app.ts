@@ -656,28 +656,6 @@ function handleLogout() {
 }
 
 /**
- * Sets up the image preview dialog.
- */
-function setupImageDialog() {
-	const imageDialog = document.querySelector(
-		".image-dialog",
-	) as HTMLDialogElement | null;
-	if (!imageDialog) return;
-
-	const closeBtn = imageDialog.querySelector(".image-dialog-close");
-	closeBtn?.addEventListener("click", (e: Event) => {
-		e.stopPropagation();
-		UI.closeImageDialog();
-	});
-
-	imageDialog.addEventListener("click", (e: MouseEvent) => {
-		if (!(e.target as Element).closest("img")) UI.closeImageDialog();
-	});
-
-	imageDialog.addEventListener("cancel", () => UI.closeImageDialog());
-}
-
-/**
  * Cached user dialog elements
  */
 let userDialogElements: {
@@ -960,51 +938,10 @@ if (typeof document !== "undefined") {
 			API.setUser(localUser as any);
 		}
 
-		// Render cached entries immediately to avoid empty list on first paint
-		// This now automatically hydrates icons for the list
-		UI.renderList($localEntries.get());
-
-		// Hydrate the rest of the static UI icons (header, forms, etc.)
-		initIcons();
-
-		initializeAppAuth().catch((error) => {
-			console.error("Critical error during app initialization:", error);
-			clearClientSessionState();
-			UI.emit("statusUpdate", {
-				message: "App failed to initialize properly.",
-				isError: true,
-			});
-		});
-
-		$currentUser.subscribe((user) => {
-			const userButton = document.getElementById(
-				"userButton",
-			) as HTMLButtonElement | null;
-			if (!userButton) return;
-
-			userButton.classList.toggle("hidden", !user.isAuthenticated);
-			userButton.classList.toggle("authenticated-user", user.isAuthenticated);
-
-			if (user.isAuthenticated) {
-				userButton.innerHTML = user.username.charAt(0).toUpperCase();
-				userButton.title = `Signed in as ${user.username}`;
-
-				// Focus the input when user becomes authenticated
-				const linkInput = document.getElementById(
-					"linkInput",
-				) as HTMLInputElement | null;
-				if (linkInput) {
-					setTimeout(() => linkInput.focus(), 0);
-				}
-			}
-		});
-
-		setupFormHandlers();
-		setupImagePreloading();
-		setupGlobalEventHandlers();
-		setupAuthDialog();
-		setupDialog("infoDialog", "titleInfoButton");
-		setupImageDialog();
-		setupUserDialog();
-	});
-}
+	setupFormHandlers();
+	setupImagePreloading();
+	setupGlobalEventHandlers();
+	setupAuthDialog();
+	setupDialog("infoDialog", "titleInfoButton");
+	setupUserDialog();
+});
