@@ -34,9 +34,18 @@ CREATE TABLE IF NOT EXISTS happenings (
     details_json TEXT,
 
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_happenings_user_date ON happenings(user_id, start_date);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+-- Trigger to update updated_at
+CREATE TRIGGER IF NOT EXISTS update_happenings_timestamp
+AFTER UPDATE ON happenings
+FOR EACH ROW
+BEGIN
+    UPDATE happenings SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
+END;

@@ -97,6 +97,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 				requestOrigin,
 				visitorTimezone,
 				visitorLanguage,
+				c.executionCtx,
 			);
 			return c.json(createSuccessResponse(newEntry), 201);
 		} catch (error) {
@@ -134,6 +135,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 				requestOrigin,
 				visitorTimezone,
 				visitorLanguage,
+				c.executionCtx,
 			);
 			return c.json(createSuccessResponse(newEntry), 201);
 		} catch (error) {

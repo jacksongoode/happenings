@@ -29,3 +29,8 @@ export const AUTH_CONSTANTS = {
 	ANONYMOUS_ID: "anonymous",
 	ANONYMOUS_USER: "anonymous",
 } as const;
+
+export const NETWORK_CONSTANTS = {
+	MAX_FETCH_SIZE_BYTES: 1024 * 1024, // 1MB safety cap for network requests
+	MAX_PROCESSING_HTML_CHARS: 500000, // Max characters to clean/scrape for AI
+} as const;

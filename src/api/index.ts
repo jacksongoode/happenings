@@ -2,6 +2,7 @@ import type { KVNamespace } from "@cloudflare/workers-types";
 import { Hono } from "hono";
 import { EventParserService } from "../services/ai";
 import { AiClientFactory } from "../services/ai-client";
+import { FaviconService } from "../services/favicon";
 import type { ServerUser } from "../utils/auth-utils";
 import { checkRateLimit } from "../utils/rate-limit";
 import { registerAuthRoutes } from "./routes/auth";
@@ -19,6 +20,7 @@ export type HonoEnv = {
 		user?: ServerUser;
 		services: {
 			eventParserService: EventParserService;
+			faviconService: FaviconService;
 		};
 	};
 };
@@ -113,12 +115,15 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.CEREBRAS_API_KEY,
 		);
 
+		const faviconService = new FaviconService(env.HAPPENINGS as KVNamespace);
+
 		const eventParserService = new EventParserService(
 			env.AI_PROVIDER,
 			textClient,
 			visionClient,
 			env.HAPPENINGS as KVNamespace,
 			env.IMAGE_BUCKET as any,
+			faviconService,
 			env.PUBLIC_WORKER_URL,
 			env.MAX_AI_CONTENT_LENGTH,
 			env.TEXT_MODEL ||
@@ -129,7 +134,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.RETRY_COUNT || 3,
 		);
 
-		c.set("services", { eventParserService });
+		c.set("services", { eventParserService, faviconService });
 		await next();
 	});
 

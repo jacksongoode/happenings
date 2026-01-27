@@ -1,6 +1,10 @@
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { RetriableError, retry } from "../../../common/utils/retry-utils";
-import { isValidUrl, normalizeEventUrl } from "../../../common/utils/url-utils";
+import {
+	getDomain,
+	isValidUrl,
+	normalizeEventUrl,
+} from "../../../common/utils/url-utils";
 import type { EventParserService } from "../../services/ai";
 import type { D1LinkService } from "../../services/links";
 import { ValidationError } from "../helpers";
@@ -46,6 +50,7 @@ export const processSourceAndCreateEntry = async (
 	requestOrigin: string,
 	visitorTimezone?: string,
 	visitorLanguage?: string,
+	ctx?: ExecutionContext,
 ): Promise<LinkEntry> => {
 	let details: EntryDetails | null = null;
 	let entryPrimaryUrl: string;
@@ -159,6 +164,19 @@ export const processSourceAndCreateEntry = async (
 	}
 
 	details.timezone = details.timezone || visitorTimezone;
+	details.url = details.url || entryPrimaryUrl;
+
+	// Robust Favicon Pre-warm: Fetch our own favicon proxy to populate Cloudflare Cache
+	const domain = getDomain(entryPrimaryUrl);
+	if (domain && ctx) {
+		const faviconProxyUrl = `${requestOrigin}/api/favicon?domain=${encodeURIComponent(domain)}`;
+		ctx.waitUntil(
+			fetch(faviconProxyUrl).catch((err) =>
+				console.warn("Favicon pre-warm failed:", err),
+			),
+		);
+	}
+
 	const newEntry = await links.addLink(entryPrimaryUrl, details);
 	return newEntry;
 };
