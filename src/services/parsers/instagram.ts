@@ -164,7 +164,7 @@ export class InstagramParser {
 			}
 		} else {
 			for (const prop in obj) {
-				if (Object.hasOwn(obj, prop)) {
+				if (Object.prototype.hasOwnProperty.call(obj, prop)) {
 					const value = obj[prop];
 					if (typeof value === "object") {
 						const result = this.findValueByKey(value, key);

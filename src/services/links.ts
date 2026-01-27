@@ -148,13 +148,13 @@ export class D1LinkService {
 
 		// Regenerate mapLink if location is updated
 		let mapLinkToUpdate = currentDetails.mapLink;
-		if (Object.hasOwn(details, "location")) {
+		if (Object.prototype.hasOwnProperty.call(details, "location")) {
 			mapLinkToUpdate = getMapLink(details.location);
 		}
 
 		// Recalculate structured date/time fields if needed
 		let dateTimeUpdates: Partial<EntryDetails> = {};
-		if (Object.hasOwn(details, "date") || Object.hasOwn(details, "time")) {
+		if (Object.prototype.hasOwnProperty.call(details, "date") || Object.prototype.hasOwnProperty.call(details, "time")) {
 			const dateToRecalculate =
 				details.date !== undefined ? details.date : currentDetails.date;
 			const timeToRecalculate =

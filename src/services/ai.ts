@@ -493,7 +493,7 @@ export class EventParserService {
 	private cleanAllTextFields(obj: any): void {
 		if (!obj || typeof obj !== "object") return;
 		for (const key in obj) {
-			if (Object.hasOwn(obj, key)) {
+			if (Object.prototype.hasOwnProperty.call(obj, key)) {
 				const value = obj[key];
 				if (typeof value === "string") {
 					obj[key] = decodeAllEscapes(value);
