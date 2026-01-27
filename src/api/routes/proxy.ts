@@ -1,32 +1,9 @@
 import { decodeHTML } from "entities";
 import type { Hono } from "hono";
 import { isSafeUrl } from "../../../common/utils/url-utils";
-import { getRandomUserAgent, networkRequest } from "../../utils/network-utils";
+import { networkRequest } from "../../utils/network-utils";
 import { createErrorResponse, handleApiError } from "../helpers";
 import type { HonoEnv } from "../index";
-
-const fetchAndProcessFavicon = async (domain: string) => {
-	const fetchOptions = { headers: { "User-Agent": getRandomUserAgent() } };
-	const urls = [
-		`https://icons.duckduckgo.com/ip3/${domain}.ico`,
-		`https://www.google.com/s2/favicons?domain=${domain}&sz=64`,
-	];
-
-	for (const url of urls) {
-		try {
-			const res = await networkRequest(url, fetchOptions);
-			if (res.ok) return res;
-		} catch (e) {
-			console.warn(`Favicon fetch failed for ${url}:`, e);
-		}
-	}
-	return null;
-};
-
-const FALLBACK_PIXEL = Uint8Array.from(
-	atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"),
-	(m) => m.charCodeAt(0),
-);
 
 export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 	api.get("/proxy", async (c) => {
@@ -63,28 +40,19 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 		if (!domain)
 			return c.json(createErrorResponse("Missing domain", null, 400), 400);
 
-		const cache = caches.default;
-		const cacheKey = new Request(c.req.url);
+		const { faviconService } = c.get("services");
+		const decodedDomain = decodeURIComponent(domain);
 
-		const cached = await cache.match(cacheKey);
-		if (cached) return cached;
+		// 1. Check KV for cached high-quality URL
+		const cachedUrl = await faviconService.getFaviconUrl(decodedDomain);
+		if (cachedUrl) {
+			c.header("Cache-Control", "public, max-age=86400"); // Cache the redirect for 1 day
+			return c.redirect(cachedUrl, 302);
+		}
 
-		const res = await fetchAndProcessFavicon(decodeURIComponent(domain));
-		const notFound = !res;
-
-		const response = new Response(
-			notFound ? FALLBACK_PIXEL : await res.arrayBuffer(),
-			{
-				headers: {
-					"Content-Type": notFound
-						? "image/gif"
-						: res.headers.get("Content-Type") || "image/x-icon",
-					"Cache-Control": `public, max-age=${notFound ? 86400 : 2592000}, immutable`,
-				},
-			},
-		);
-
-		c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()));
-		return response;
+		// 2. Fallback to Google's favicon service (Redirecting is cheaper than proxying)
+		const googleFallback = `https://www.google.com/s2/favicons?domain=${decodedDomain}&sz=128`;
+		c.header("Cache-Control", "public, max-age=3600"); // Cache fallback redirect for 1 hour
+		return c.redirect(googleFallback, 302);
 	});
 };

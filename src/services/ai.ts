@@ -3,7 +3,7 @@ import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
-import { EVENT_CONSTANTS } from "../../common/constants";
+import { EVENT_CONSTANTS, NETWORK_CONSTANTS } from "../../common/constants";
 import type { EntryDetails } from "../../common/types";
 import {
 	calculateSortDateTime,
@@ -18,6 +18,7 @@ import { generateImageHash } from "../utils/crypto-utils";
 import { networkRequest } from "../utils/network-utils";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
+import type { FaviconService } from "./favicon";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
 import eventPromptTemplate from "./prompts/event.txt?raw";
@@ -51,6 +52,7 @@ export class EventParserService {
 		private visionClient: AiClient,
 		private kv: KVNamespace,
 		private imageBucket: R2Bucket,
+		private faviconService: FaviconService,
 		private publicWorkerUrl: string,
 		private maxContentLength: number,
 		private textModel: string,
@@ -134,17 +136,22 @@ export class EventParserService {
 		visitorTimezone?: string,
 		visitorLanguage?: string,
 	) {
+		const startTime = performance.now();
+		const timings: Record<string, number> = {};
+
 		if (!isValidUrl(photoUrl)) {
 			console.warn("Invalid photo URL provided for analysis:", photoUrl);
 			return this.getFallback();
 		}
 
 		try {
+			const processStart = performance.now();
 			const processedPrompt = this._preparePromptContext(
 				eventPhotoPromptTemplate,
 				visitorTimezone,
 				visitorLanguage,
 			);
+			timings.process = performance.now() - processStart;
 
 			// Prepare messages for Groq Vision API using the photo URL
 			const messages: any = [
@@ -164,7 +171,10 @@ export class EventParserService {
 				},
 			];
 
+			const aiStart = performance.now();
 			const text = await this.callVision(messages);
+			timings.ai = performance.now() - aiStart;
+
 			if (text === null) return null;
 
 			if (!text) {
@@ -178,6 +188,11 @@ export class EventParserService {
 				console.warn("Missing required fields after photo URL parsing");
 				return this.getFallback();
 			}
+
+			timings.total = performance.now() - startTime;
+			console.log(
+				`[Photo Analysis] ${photoUrl} took ${timings.total.toFixed(0)}ms (AI: ${timings.ai.toFixed(0)}ms)`,
+			);
 
 			return details;
 		} catch (error) {
@@ -244,6 +259,9 @@ export class EventParserService {
 		visitorLanguage?: string,
 		baseUrl?: string,
 	) {
+		const startTime = performance.now();
+		const timings: Record<string, number> = {};
+
 		const decodedUrl = decodeURIComponent(url);
 		const cacheKey = `analysis:${decodedUrl}`;
 
@@ -253,7 +271,9 @@ export class EventParserService {
 			let initialContent: string | Record<string, any> = "";
 			let contentType: "json" | "html" = "html";
 
+			const fetchStart = performance.now();
 			const parser = ParserRegistry.getParser(decodedUrl);
+
 			if (parser instanceof InstagramParser) {
 				try {
 					const result = await parser.fetchContent(decodedUrl);
@@ -275,11 +295,13 @@ export class EventParserService {
 				initialContent = await response.text();
 				contentType = "html";
 			}
+			timings.fetch = performance.now() - fetchStart;
 
 			let contentForAI: string;
 			let imageUploadPromise: Promise<string | null> = Promise.resolve(null);
 			let postDateHint: string | undefined;
 
+			const processStart = performance.now();
 			if (parser instanceof InstagramParser) {
 				const details = parser.parseContent(
 					initialContent,
@@ -315,11 +337,33 @@ export class EventParserService {
 					typeof initialContent === "string"
 						? initialContent
 						: JSON.stringify(initialContent);
-				const metadata = await scraper({ url: decodedUrl, html: htmlContent });
+
+				// Truncate raw HTML to save CPU on cleaning/scraping
+				const truncatedHtml = htmlContent.slice(
+					0,
+					NETWORK_CONSTANTS.MAX_PROCESSING_HTML_CHARS,
+				);
+
+				// Extract Favicon in the background if it's HTML
+				const domain = new URL(decodedUrl).hostname;
+				const extractedFavicon = this.faviconService.extractFaviconFromHtml(
+					truncatedHtml,
+					decodedUrl,
+				);
+				if (extractedFavicon) {
+					this.faviconService.storeFaviconUrl(domain, extractedFavicon);
+				}
+
+				// Run scraper and cleaning in parallel
+				const [metadata, textContent] = await Promise.all([
+					scraper({ url: decodedUrl, html: truncatedHtml }),
+					Promise.resolve().then(() => cleanHtmlForAi(truncatedHtml)),
+				]);
+
 				image = clean(metadata.image);
 
 				const jsonLdScripts =
-					htmlContent.match(
+					truncatedHtml.match(
 						/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
 					) || [];
 				const jsonLdContent = jsonLdScripts
@@ -329,16 +373,36 @@ export class EventParserService {
 					})
 					.join("\n\n");
 
-				const textContent = cleanHtmlForAi(htmlContent);
-
 				contentForAI =
 					`${metadata.title}\n${metadata.description}\n\n${jsonLdContent}\n\n${textContent}`.slice(
 						0,
 						this.maxContentLength,
 					);
 			}
+			timings.process = performance.now() - processStart;
 
-			const debugUrl = await this.debugLogger.createDebugSession(
+			// Start AI call and Debug Session creation in parallel
+			const processedPrompt = this._preparePromptContext(
+				eventPromptTemplate,
+				visitorTimezone,
+				visitorLanguage,
+				postDateHint,
+			);
+
+			let text: string | null = null;
+			let debugUrl = "";
+			const aiStart = performance.now();
+			const aiRequest = (this.textClient as any).chat.completions.create({
+				model: this.textModel,
+				messages: [
+					{ role: "system", content: processedPrompt },
+					{ role: "user", content: contentForAI },
+				],
+				temperature: 0.1,
+				response_format: { type: "json_object" },
+			});
+
+			const debugSessionRequest = this.debugLogger.createDebugSession(
 				{
 					url: decodedUrl,
 					parser: parser?.constructor.name,
@@ -350,64 +414,28 @@ export class EventParserService {
 					processedSize: contentForAI.length,
 					originalContent: initialContent,
 					processedContent: contentForAI,
+					performance: { ...timings },
 				},
 				baseUrl,
 			);
 
-			const processedPrompt = this._preparePromptContext(
-				eventPromptTemplate,
-				visitorTimezone,
-				visitorLanguage,
-				postDateHint,
-			);
-
-			let text: string | null = null;
-			try {
-				const completion = await (
-					this.textClient as any
-				).chat.completions.create({
-					model: this.textModel,
-					messages: [
-						{ role: "system", content: processedPrompt },
-						{ role: "user", content: contentForAI },
-					],
-					temperature: 0.1,
-					response_format: { type: "json_object" },
-				});
-				text = completion.choices[0].message.content;
-			} catch (err) {
-				console.warn(`${this.provider} API error (SDK):`, err);
-				return this.getFallback({
-					image,
-					error: `AI text parsing failed`,
-				} as any);
-			}
+			const [completion, dUrl] = await Promise.all([
+				aiRequest,
+				debugSessionRequest,
+			]);
+			text = completion.choices[0].message.content;
+			debugUrl = dUrl;
+			timings.ai = performance.now() - aiStart;
 
 			const r2Url = await imageUploadPromise;
 			if (r2Url) image = r2Url;
 
 			if (!text) return this.getFallback({ image });
 
-			await this.debugLogger.updateDebugSession(debugUrl, {
-				url: decodedUrl,
-				parser: parser?.constructor.name,
-				image,
-				originalSize:
-					typeof initialContent === "string"
-						? initialContent.length
-						: JSON.stringify(initialContent).length,
-				processedSize: contentForAI.length,
-				originalContent: initialContent,
-				processedContent: contentForAI,
-				aiResponse: text,
-				parsedResponse: (() => {
-					try {
-						return JSON.parse(decodeAllEscapes(text));
-					} catch (_e) {
-						return { error: "Failed to parse AI response" };
-					}
-				})(),
-			});
+			timings.total = performance.now() - startTime;
+			console.log(
+				`[Link Analysis] ${decodedUrl} took ${timings.total.toFixed(0)}ms (Fetch: ${timings.fetch?.toFixed(0)}ms, AI: ${timings.ai?.toFixed(0)}ms)`,
+			);
 
 			const details = this.parseResponse(text, image, decodedUrl);
 
@@ -416,7 +444,32 @@ export class EventParserService {
 				return this.getFallback({ image });
 			}
 
-			await this.kv.put(cacheKey, JSON.stringify(details));
+			// Parallelize final metadata updates (KV and Debug)
+			const finalUpdates: Promise<any>[] = [
+				this.kv.put(cacheKey, JSON.stringify(details), {
+					expirationTtl: 86400,
+				}),
+				this.debugLogger.updateDebugSession(debugUrl, {
+					url: decodedUrl,
+					parser: parser?.constructor.name,
+					image,
+					originalSize:
+						typeof initialContent === "string"
+							? initialContent.length
+							: JSON.stringify(initialContent).length,
+					processedSize: contentForAI.length,
+					originalContent: initialContent,
+					processedContent: contentForAI,
+					aiResponse: text,
+					performance: timings,
+					parsedResponse: details,
+				}),
+			];
+
+			// We await them here to ensure they complete before the worker might spin down,
+			// but they run in parallel.
+			await Promise.all(finalUpdates);
+
 			return details;
 		} catch (error) {
 			console.error(`Error during event URL parsing for ${url}:`, error);
@@ -431,7 +484,7 @@ export class EventParserService {
 		text: string,
 		extractedImage: string | undefined,
 		sourceUrl: string,
-	) {
+	): EntryDetails {
 		if (!text) {
 			console.warn("parseResponse received empty text.");
 			return this.getFallback({
@@ -493,7 +546,7 @@ export class EventParserService {
 	private cleanAllTextFields(obj: any): void {
 		if (!obj || typeof obj !== "object") return;
 		for (const key in obj) {
-			if (Object.prototype.hasOwnProperty.call(obj, key)) {
+			if (Object.hasOwn(obj, key)) {
 				const value = obj[key];
 				if (typeof value === "string") {
 					obj[key] = decodeAllEscapes(value);

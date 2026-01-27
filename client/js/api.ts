@@ -60,7 +60,9 @@ async function handleApiResponse(response: Response): Promise<any> {
 	try {
 		const body = await response.json();
 		// Many of our API responses wrap the actual data in a 'data' property.
-		return body && Object.prototype.hasOwnProperty.call(body, "data") ? body.data : body;
+		return body && Object.prototype.hasOwnProperty.call(body, "data")
+			? body.data
+			: body;
 	} catch (e) {
 		console.error("Failed to parse JSON response", e);
 		throw new Error("Invalid JSON response from server");

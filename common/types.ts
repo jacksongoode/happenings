@@ -14,6 +14,7 @@ export type EntryDetails = {
 	previewThumbnail?: string; // URL for the thumbnail preview (often same as url or image)
 	mapLink?: string; // Added for Google Maps link
 	sortDateTime?: string; // ISO 8601 format for reliable sorting
+	isPhysicalLocation?: boolean; // Whether the event has a physical location
 
 	// Add specific, parseable date/time fields
 	startDate?: string; // YYYY-MM-DD
@@ -34,7 +35,7 @@ export type LinkEntry = {
 	url: string; // Normalized URL as the key
 	details: EntryDetails | null; // Details can be null initially or if parsing fails
 	tempPreviewUrl?: string; // For local image preview during upload/analysis
-	// Add metadata like addedAt, updatedAt if needed
+	updatedAt?: string; // ISO timestamp from DB
 };
 
 // Define User structure if shared (adjust as needed)

@@ -39,7 +39,7 @@ export class D1LinkService {
 	public async getLinks(): Promise<LinkEntry[]> {
 		const { results } = await this.db
 			.prepare(
-				"SELECT id, url, details_json, title, start_date, location_title FROM happenings WHERE user_id = ? ORDER BY start_date ASC, created_at DESC",
+				"SELECT id, url, details_json, title, start_date, location_title, updated_at FROM happenings WHERE user_id = ? ORDER BY start_date ASC, created_at DESC",
 			)
 			.bind(this.user.id)
 			.all();
@@ -58,6 +58,7 @@ export class D1LinkService {
 			return {
 				id: row.id,
 				url: row.url,
+				updatedAt: row.updated_at,
 				details: {
 					...details,
 					title: row.title || details?.title,
@@ -148,13 +149,13 @@ export class D1LinkService {
 
 		// Regenerate mapLink if location is updated
 		let mapLinkToUpdate = currentDetails.mapLink;
-		if (Object.prototype.hasOwnProperty.call(details, "location")) {
+		if (Object.hasOwn(details, "location")) {
 			mapLinkToUpdate = getMapLink(details.location);
 		}
 
 		// Recalculate structured date/time fields if needed
 		let dateTimeUpdates: Partial<EntryDetails> = {};
-		if (Object.prototype.hasOwnProperty.call(details, "date") || Object.prototype.hasOwnProperty.call(details, "time")) {
+		if (Object.hasOwn(details, "date") || Object.hasOwn(details, "time")) {
 			const dateToRecalculate =
 				details.date !== undefined ? details.date : currentDetails.date;
 			const timeToRecalculate =

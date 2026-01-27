@@ -45,10 +45,8 @@ export function decodeAllEscapes(text: string): string {
 export function cleanHtmlForAi(html: string): string {
 	if (!html) return "";
 	return html
-		.replace(/<style[^>]*>.*?<\/style>/gs, " ")
-		.replace(/<script[^>]*>.*?<\/script>/gs, " ")
 		.replace(
-			/<(nav|footer|aside|header|noscript|svg|form|iframe)[^>]*>.*?<\/\1>/gs,
+			/<(style|script|nav|footer|aside|header|noscript|svg|form|iframe)[^>]*>.*?<\/\1>/gs,
 			" ",
 		)
 		.replace(/<br\s*\/?>/gi, "\n")

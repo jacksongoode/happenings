@@ -10,6 +10,13 @@ export interface DebugInfo {
 	processedContent: string;
 	aiResponse?: string;
 	parsedResponse?: unknown;
+	performance?: {
+		total?: number;
+		fetch?: number;
+		process?: number;
+		ai?: number;
+		[key: string]: number | undefined;
+	};
 }
 
 export class DebugLogger {
@@ -100,10 +107,27 @@ export class DebugLogger {
 			processedContent,
 			aiResponse,
 			parsedResponse,
+			performance,
 		} = info;
 
 		const showAI = state === "complete" && aiResponse;
 		const now = new Date().toISOString();
+
+		const perfHtml = performance
+			? `<div class="meta" style="border-top: 1px solid var(--border); background: var(--bg);">
+				<span class="label">Total</span><span>${performance.total?.toFixed(0)}ms</span>
+				${performance.fetch ? `<span class="label">Fetch</span><span>${performance.fetch.toFixed(0)}ms</span>` : ""}
+				${performance.process ? `<span class="label">Process</span><span>${performance.process.toFixed(0)}ms</span>` : ""}
+				${performance.ai ? `<span class="label">AI</span><span>${performance.ai.toFixed(0)}ms</span>` : ""}
+				${Object.entries(performance)
+					.filter(([k]) => !["total", "fetch", "process", "ai"].includes(k))
+					.map(
+						([k, v]) =>
+							`<span class="label">${k}</span><span>${v?.toFixed(0)}ms</span>`,
+					)
+					.join("")}
+			</div>`
+			: "";
 
 		return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -266,6 +290,7 @@ summary, h1, h2 {
 				<span class="label">Original Size</span><span>${originalSize} chars</span>
 				<span class="label">Processed Size</span><span>${processedSize} chars</span>
 			</div>
+			${perfHtml}
 		</details>
 	</section>
 	<section>
