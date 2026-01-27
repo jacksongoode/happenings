@@ -66,12 +66,40 @@ const toggleItemExpansion = (listItem: HTMLElement): void => {
 };
 
 // --- Rendering Core ---
+const getEventCardContent = (entry: LinkEntry): string => {
+	const details = entry.details || ({} as EntryDetails);
+	const isLoading = !entry.details;
+	const url = entry.url;
+
+	return `
+		${CardHeader(entry, isLoading, url, details)}
+		<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
+			<div class="expandedDetails-content">
+				${CardExpanded(isLoading, url, details)}
+			</div>
+		</div>
+	`;
+};
+
+export const updateEventCard = (
+	li: HTMLElement,
+	entry: LinkEntry,
+): HTMLElement => {
+	const details = entry.details || ({} as EntryDetails);
+	if (details?.image) li.dataset.imageUrl = details.image;
+	else delete li.dataset.imageUrl;
+
+	// Only update innerHTML if we aren't in the middle of an edit
+	if (!li.classList.contains("editing")) {
+		li.innerHTML = getEventCardContent(entry);
+	}
+
+	return li;
+};
+
 export const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	const url = entry.url;
 	if (!url) return document.createElement("li");
-
-	const details = entry.details || ({} as EntryDetails);
-	const isLoading = !entry.details;
 
 	const li = document.createElement("li");
 	li.className = "event-card";
@@ -81,18 +109,7 @@ export const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	li.setAttribute("role", "button");
 	li.setAttribute("aria-expanded", "false");
 
-	if (details?.image) li.dataset.imageUrl = details.image;
-
-	li.innerHTML = `
-		${CardHeader(entry, isLoading, url, details)}
-		<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
-			<div class="expandedDetails-content">
-				${CardExpanded(isLoading, url, details)}
-			</div>
-		</div>
-	`;
-
-	return li;
+	return updateEventCard(li, entry);
 };
 
 const updateSectionChildren = (
@@ -118,6 +135,7 @@ const updateSectionChildren = (
 		let cardEl = existingCardsMap.get(entry.id);
 		if (cardEl) {
 			existingCardsMap.delete(entry.id);
+			updateEventCard(cardEl, entry);
 		} else {
 			cardEl = renderEventCard(entry);
 			if (entry.url && expandedUrls.has(entry.url))

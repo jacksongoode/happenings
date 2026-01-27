@@ -610,6 +610,10 @@ function setupAuthDialog() {
 		usernameInput.setCustomValidity("");
 	});
 
+	usernameInput.addEventListener("input", () => {
+		usernameInput.setCustomValidity("");
+	});
+
 	authForm.addEventListener("submit", (e) => {
 		e.preventDefault();
 		handleAuthSubmit(
@@ -627,16 +631,6 @@ function setupAuthDialog() {
 		passwordField,
 		authDialog,
 	);
-}
-
-/**
- * Hides any validation error messages on the authentication form.
- */
-function _hideAuthError() {
-	const usernameInput = document.getElementById(
-		"username",
-	) as HTMLInputElement | null;
-	if (usernameInput?.setCustomValidity) usernameInput.setCustomValidity("");
 }
 
 /**
