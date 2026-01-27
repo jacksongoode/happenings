@@ -14,17 +14,6 @@ import {
 	SectionDivider,
 } from "./templates";
 
-const _createCalendarSvg = (day: number): string =>
-	`
-	<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-		<rect width="20" height="20" x="2" y="3" rx="2" fill="white"/>
-		<path d="M7 1v4"/>
-		<path d="M17 1v4"/>
-		<path d="M2 9h20"/>
-		<text x="11.5" y="17" dominant-baseline="middle" text-anchor="middle" font-size="12" font-family="sans-serif" fill="black" stroke="none" font-weight="bold">${day}</text>
-	</svg>
-`.trim();
-
 // --- Module State ---
 let statusTimeout: NodeJS.Timeout | null = null;
 const eventListeners = new Map<string, ((data: any) => void)[]>();

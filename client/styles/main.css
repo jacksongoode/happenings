@@ -69,18 +69,8 @@
 
 	/* --- Authentication state handling --- */
 	/* Hide sign-in prompt when authenticated */
-	html.authenticated #signInPrompt {
+	html.authenticated .auth-message {
 		@apply hidden;
-	}
-
-	/* Hide main content when not authenticated */
-	html.unauthenticated #linkListContainer {
-		@apply hidden;
-	}
-
-	/* Show content normally when authenticated, with transition */
-	html.authenticated #linkListContainer {
-		@apply opacity-100 pointer-events-auto transition-opacity duration-300;
 	}
 
 	/* --- Header --- */
@@ -217,13 +207,6 @@
 		min-height: 0;
 		overflow: hidden;
 		max-width: 100%;
-	}
-
-	/* Deleting state: quick fade and subtle shrink, without affecting API timing */
-	.event-card.removing {
-		animation: fadeScale 150ms ease-out reverse forwards;
-		will-change: opacity, transform;
-		pointer-events: none;
 	}
 
 	.details-grid {
@@ -397,35 +380,12 @@
 		overflow: visible; /* Needed for emoji picker dropdown */
 	}
 
-	/* Auth tabs (if applicable, seemed unused currently) */
-	#authTabs button {
-		@apply transition-colors py-2 px-4 border-b-2 border-transparent;
-
-		&.active-tab {
-			@apply border-neutral-500 text-neutral-900 dark:text-white bg-neutral-100/50 dark:bg-neutral-800/50 font-medium;
-		}
-
-		&:not(.active-tab):hover {
-			@apply text-neutral-700 dark:text-neutral-200 border-neutral-300 dark:border-neutral-600;
-		}
-	}
-
 	/* Emoji picker element styles */
 	emoji-picker {
 		--category-emoji-size: 1rem;
 		--num-columns: 6;
 		width: 100%;
 		max-height: 300px;
-	}
-
-	/* Hidden emoji picker for preloading */
-	#preloaded-emoji-picker {
-		position: absolute;
-		visibility: hidden;
-		opacity: 0;
-		height: 0;
-		width: 0;
-		overflow: hidden;
 	}
 
 	/* --- Edit mode --- */
