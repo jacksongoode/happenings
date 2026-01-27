@@ -2,6 +2,8 @@ name = "happenings"
 main = "src/index.ts"
 compatibility_date = "2025-02-04"
 compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+route = { pattern = "happenings.now", custom_domain = true }
 
 # KV namespace binding
 kv_namespaces = [
