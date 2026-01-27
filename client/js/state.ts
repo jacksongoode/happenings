@@ -97,6 +97,9 @@ onSet($localEntries, ({ newValue }) => {
 });
 
 function getUserFromStorage(): User {
+	if (typeof localStorage === "undefined") {
+		return { username: "anonymous", isAuthenticated: false };
+	}
 	try {
 		const userData = localStorage.getItem(USER_STORAGE_KEY);
 		if (userData) {
@@ -112,6 +115,9 @@ function getUserFromStorage(): User {
 }
 
 function getUserEntriesFromStorage(): LinkEntry[] {
+	if (typeof localStorage === "undefined") {
+		return [];
+	}
 	const entriesData = localStorage.getItem(USER_ENTRIES_STORAGE_KEY);
 	if (!entriesData) {
 		return [];
