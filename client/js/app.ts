@@ -954,61 +954,63 @@ function setupGlobalEventHandlers() {
 	}
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-	ThemeManager.init();
-	UI.updateFavicon();
-	UI.initEventDelegation();
+if (typeof document !== "undefined") {
+	document.addEventListener("DOMContentLoaded", () => {
+		ThemeManager.init();
+		UI.updateFavicon();
+		UI.initEventDelegation();
 
-	// Seed API from State (already loaded from storage)
-	const localUser = $currentUser.get();
-	if (localUser.isAuthenticated) {
-		API.setUser(localUser as any);
-	}
-
-	// Render cached entries immediately to avoid empty list on first paint
-	// This now automatically hydrates icons for the list
-	UI.renderList($localEntries.get());
-
-	// Hydrate the rest of the static UI icons (header, forms, etc.)
-	initIcons();
-
-	initializeAppAuth().catch((error) => {
-		console.error("Critical error during app initialization:", error);
-		clearClientSessionState();
-		UI.emit("statusUpdate", {
-			message: "App failed to initialize properly.",
-			isError: true,
-		});
-	});
-
-	$currentUser.subscribe((user) => {
-		const userButton = document.getElementById(
-			"userButton",
-		) as HTMLButtonElement | null;
-		if (!userButton) return;
-
-		userButton.classList.toggle("hidden", !user.isAuthenticated);
-		userButton.classList.toggle("authenticated-user", user.isAuthenticated);
-
-		if (user.isAuthenticated) {
-			userButton.innerHTML = user.username.charAt(0).toUpperCase();
-			userButton.title = `Signed in as ${user.username}`;
-
-			// Focus the input when user becomes authenticated
-			const linkInput = document.getElementById(
-				"linkInput",
-			) as HTMLInputElement | null;
-			if (linkInput) {
-				setTimeout(() => linkInput.focus(), 0);
-			}
+		// Seed API from State (already loaded from storage)
+		const localUser = $currentUser.get();
+		if (localUser.isAuthenticated) {
+			API.setUser(localUser as any);
 		}
-	});
 
-	setupFormHandlers();
-	setupImagePreloading();
-	setupGlobalEventHandlers();
-	setupAuthDialog();
-	setupDialog("infoDialog", "titleInfoButton");
-	setupImageDialog();
-	setupUserDialog();
-});
+		// Render cached entries immediately to avoid empty list on first paint
+		// This now automatically hydrates icons for the list
+		UI.renderList($localEntries.get());
+
+		// Hydrate the rest of the static UI icons (header, forms, etc.)
+		initIcons();
+
+		initializeAppAuth().catch((error) => {
+			console.error("Critical error during app initialization:", error);
+			clearClientSessionState();
+			UI.emit("statusUpdate", {
+				message: "App failed to initialize properly.",
+				isError: true,
+			});
+		});
+
+		$currentUser.subscribe((user) => {
+			const userButton = document.getElementById(
+				"userButton",
+			) as HTMLButtonElement | null;
+			if (!userButton) return;
+
+			userButton.classList.toggle("hidden", !user.isAuthenticated);
+			userButton.classList.toggle("authenticated-user", user.isAuthenticated);
+
+			if (user.isAuthenticated) {
+				userButton.innerHTML = user.username.charAt(0).toUpperCase();
+				userButton.title = `Signed in as ${user.username}`;
+
+				// Focus the input when user becomes authenticated
+				const linkInput = document.getElementById(
+					"linkInput",
+				) as HTMLInputElement | null;
+				if (linkInput) {
+					setTimeout(() => linkInput.focus(), 0);
+				}
+			}
+		});
+
+		setupFormHandlers();
+		setupImagePreloading();
+		setupGlobalEventHandlers();
+		setupAuthDialog();
+		setupDialog("infoDialog", "titleInfoButton");
+		setupImageDialog();
+		setupUserDialog();
+	});
+}
