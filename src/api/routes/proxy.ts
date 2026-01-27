@@ -40,19 +40,33 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 		if (!domain)
 			return c.json(createErrorResponse("Missing domain", null, 400), 400);
 
+		// 1. Check Cloudflare Edge Cache first (Ultra-fast, colo-local)
+		const cache = caches.default;
+		const cacheKey = new Request(c.req.url);
+		const cachedResponse = await cache.match(cacheKey);
+		if (cachedResponse) return cachedResponse;
+
 		const { faviconService } = c.get("services");
-		const decodedDomain = decodeURIComponent(domain);
+		const decodedDomain = decodeURIComponent(domain).toLowerCase();
 
-		// 1. Check KV for cached high-quality URL
-		const cachedUrl = await faviconService.getFaviconUrl(decodedDomain);
-		if (cachedUrl) {
-			c.header("Cache-Control", "public, max-age=86400"); // Cache the redirect for 1 day
-			return c.redirect(cachedUrl, 302);
-		}
+		// 2. Resolve target URL (KV Discovery -> Fallback)
+		const discoveredUrl = await faviconService.getFaviconUrl(decodedDomain);
+		const targetUrl =
+			discoveredUrl ||
+			`https://www.google.com/s2/favicons?domain=${decodedDomain}&sz=128`;
 
-		// 2. Fallback to Google's favicon service (Redirecting is cheaper than proxying)
-		const googleFallback = `https://www.google.com/s2/favicons?domain=${decodedDomain}&sz=128`;
-		c.header("Cache-Control", "public, max-age=3600"); // Cache fallback redirect for 1 hour
-		return c.redirect(googleFallback, 302);
+		const ttl = discoveredUrl ? 86400 : 3600; // 1 day for hits, 1 hour for fallbacks
+
+		// 3. Create 302 Redirect with Cache-Control
+		const response = c.redirect(targetUrl, 302);
+		response.headers.set(
+			"Cache-Control",
+			`public, max-age=${ttl}, stale-while-revalidate=3600`,
+		);
+
+		// Store in Edge Cache for next time
+		c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()));
+
+		return response;
 	});
 };
