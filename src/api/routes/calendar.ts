@@ -10,6 +10,7 @@ import ical, {
 	type ICalEventData,
 } from "ical-generator";
 import { v4 as uuidv4 } from "uuid";
+import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
 import type { ServerUser } from "../../utils/auth-utils";
@@ -17,7 +18,6 @@ import {
 	createErrorResponse,
 	createSuccessResponse,
 	handleApiError,
-	NO_CACHE_HEADERS,
 } from "../helpers";
 import type { AuthenticatedEnv, HonoEnv } from "../index";
 
@@ -25,18 +25,21 @@ dayjs.extend(customParseFormat);
 dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
 
-const generateICS = (entries: LinkEntry[]): string => {
+/**
+ * Generates ICS string from link entries.
+ */
+export const generateICS = (entries: LinkEntry[]): string => {
 	const calendar = ical({
 		name: "Happenings",
+		description: "Events from happenings.now",
+		timezone: "UTC",
 		prodId: "-//happenings.now//Happenings//EN",
 		method: ICalCalendarMethod.PUBLISH,
 	});
 
-	// Standard headers and refresh hints for better compatibility
+	// Standard refresh hints for better compatibility
 	calendar.ttl(3600); // 1 hour refresh hint
 	calendar.scale("GREGORIAN");
-	calendar.x("X-WR-CALNAME", "Happenings");
-	calendar.x("X-WR-CALDESC", "Events from happenings.now");
 	calendar.x("X-WR-TIMEZONE", "UTC");
 
 	entries
@@ -45,7 +48,12 @@ const generateICS = (entries: LinkEntry[]): string => {
 				entry,
 			): entry is LinkEntry & {
 				details: Required<Pick<EntryDetails, "title" | "startDate">>;
-			} => Boolean(entry.details?.title && entry.details?.startDate),
+			} =>
+				Boolean(
+					entry.details?.title &&
+						entry.details?.startDate &&
+						entry.details.startDate !== EVENT_CONSTANTS.SQL_FALLBACK_DATE,
+				),
 		)
 		.forEach((entry) => {
 			const eventTimezone = entry.details.timezone || "UTC";
@@ -63,28 +71,33 @@ const generateICS = (entries: LinkEntry[]): string => {
 			const dateTimeFormat = "YYYY-MM-DD hh:mm A";
 			const dateFormat = "YYYY-MM-DD";
 
-			// Parse Start
-			const startStringToParse = startTime
-				? `${startDate} ${startTime}`
-				: startDate;
-			const startFormat = startTime ? dateTimeFormat : dateFormat;
-			const parsedStartDayjs = dayjs.tz(
-				startStringToParse,
-				startFormat,
-				eventTimezone,
-			);
-			if (!parsedStartDayjs.isValid()) return;
+			let parsedStartDayjs: dayjs.Dayjs;
+			let parsedEndDayjs: dayjs.Dayjs;
 
-			// Parse End
-			let parsedEndDayjs: dayjs.Dayjs | null = null;
-			if (endDate || endTime || isAllDay) {
+			if (isAllDay) {
+				// All-day events are "floating" dates (RFC 5545).
+				parsedStartDayjs = dayjs.utc(startDate, dateFormat);
+				if (!parsedStartDayjs.isValid()) return;
+
 				const finalEndDateStr = endDate || startDate;
-				// For all-day events, the end date must be the next day
-				if (isAllDay) {
-					parsedEndDayjs = dayjs
-						.tz(finalEndDateStr, dateFormat, eventTimezone)
-						.add(1, "day");
+				const endAttempt = dayjs.utc(finalEndDateStr, dateFormat).add(1, "day");
+				if (endAttempt.isValid() && endAttempt.isAfter(parsedStartDayjs)) {
+					parsedEndDayjs = endAttempt;
 				} else {
+					parsedEndDayjs = parsedStartDayjs.add(1, "day");
+				}
+			} else {
+				// Regular events with time
+				const startStringToParse = `${startDate} ${startTime}`;
+				parsedStartDayjs = dayjs.tz(
+					startStringToParse,
+					dateTimeFormat,
+					eventTimezone,
+				);
+				if (!parsedStartDayjs.isValid()) return;
+
+				if (endDate || endTime) {
+					const finalEndDateStr = endDate || startDate;
 					const finalEndTimeStr = endTime || startTime;
 					const stringToParse = `${finalEndDateStr} ${finalEndTimeStr}`;
 					const parsedEndAttempt = dayjs.tz(
@@ -92,13 +105,25 @@ const generateICS = (entries: LinkEntry[]): string => {
 						dateTimeFormat,
 						eventTimezone,
 					);
+					// Ensure end is strictly after start by at least 1 second
 					if (
 						parsedEndAttempt.isValid() &&
 						parsedEndAttempt.isAfter(parsedStartDayjs)
 					) {
 						parsedEndDayjs = parsedEndAttempt;
+					} else {
+						parsedEndDayjs = parsedStartDayjs.add(1, "hour");
 					}
+				} else {
+					parsedEndDayjs = parsedStartDayjs.add(1, "hour");
 				}
+			}
+
+			// Final absolute safety check for chronological order
+			if (!parsedEndDayjs.isAfter(parsedStartDayjs)) {
+				parsedEndDayjs = parsedStartDayjs
+					.add(isAllDay ? 1 : 0, "day")
+					.add(isAllDay ? 0 : 1, "hour");
 			}
 
 			// Rich Description with source and attribution
@@ -109,14 +134,16 @@ const generateICS = (entries: LinkEntry[]): string => {
 			if (mapLink) {
 				richDescription += `\n\nMap: ${mapLink}`;
 			}
-			richDescription += "\n\n--- \nAdded via Happenings";
 
 			const eventData: ICalEventData = {
-				id: entry.id, // Stable UID is critical for updates/duplicates
-				summary: entry.details.title,
+				id: `${entry.id}@happenings.now`, // Stable, globally unique UID
+				summary: entry.details.title || "Untitled Event",
 				start: isAllDay
 					? parsedStartDayjs.format("YYYY-MM-DD")
-					: parsedStartDayjs.utc().toDate(), // Force UTC for better compatibility
+					: parsedStartDayjs.utc().toDate(),
+				end: isAllDay
+					? parsedEndDayjs.format("YYYY-MM-DD")
+					: parsedEndDayjs.utc().toDate(),
 				description: richDescription,
 				location: location || "",
 				url: entry.url,
@@ -124,25 +151,22 @@ const generateICS = (entries: LinkEntry[]): string => {
 				busystatus: ICalEventBusyStatus.BUSY,
 			};
 
-			if (parsedEndDayjs) {
-				eventData.end = isAllDay
-					? parsedEndDayjs.format("YYYY-MM-DD")
-					: parsedEndDayjs.utc().toDate(); // Force UTC for better compatibility
-			}
-
-			// Add DTSTAMP and SEQUENCE if available from row metadata
+			// Use updated_at for stamps if available
 			if (entry.updatedAt) {
-				eventData.stamp = new Date(entry.updatedAt);
-				eventData.lastModified = new Date(entry.updatedAt);
-				// Use timestamp as sequence to ensure updates are picked up
-				eventData.sequence = Math.floor(
-					new Date(entry.updatedAt).getTime() / 1000,
-				);
+				const stampDate = dayjs(entry.updatedAt);
+				if (stampDate.isValid()) {
+					eventData.stamp = stampDate.toDate();
+					eventData.lastModified = stampDate.toDate();
+					eventData.sequence = Math.floor(stampDate.valueOf() / 1000);
+				}
 			}
 
-			// Attach image if available
-			if (entry.details.image) {
-				eventData.attachments = [entry.details.image];
+			// Attach image if available and valid
+			if (
+				entry.details.image?.trim() &&
+				entry.details.image.startsWith("http")
+			) {
+				eventData.attachments = [entry.details.image.trim()];
 			}
 
 			const calEvent = calendar.createEvent(eventData);
@@ -231,7 +255,8 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 				status: 200,
 				headers: {
 					"Content-Type": "text/calendar; charset=utf-8",
-					...NO_CACHE_HEADERS,
+					"Cache-Control": "public, max-age=3600",
+					"Content-Disposition": 'attachment; filename="happenings.ics"',
 				},
 			});
 		} catch (error) {

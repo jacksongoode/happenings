@@ -17,12 +17,19 @@ export const mockR2Bucket = {
 export function createTestEventParserService(
 	kv = createMockKV(),
 ): EventParserService {
+	const mockFaviconService = {
+		getFaviconUrl: async () => null,
+		extractFaviconFromHtml: () => null,
+		storeFaviconUrl: async () => {},
+	};
+
 	return new EventParserService(
-		"openai", // provider
+		"groq", // provider
 		mockAiClient as any, // textClient
 		mockAiClient as any, // visionClient
 		kv, // kv
 		mockR2Bucket as any, // imageBucket
+		mockFaviconService as any, // faviconService
 		"https://happenings.now", // publicWorkerUrl
 		50000, // maxContentLength
 		"gpt-4o", // textModel

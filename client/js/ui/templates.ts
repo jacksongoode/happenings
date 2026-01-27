@@ -10,7 +10,6 @@ export const Favicon = (
 	tempPreviewUrl?: string,
 	faviconUrl?: string,
 ) => {
-	const placeholderClass = "loading-placeholder";
 	if (isLoading && tempPreviewUrl) {
 		return `<div class="favicon-container w-6 h-6 shrink-0">
 					<img src="${tempPreviewUrl}" alt="Uploading..." class="w-full h-full rounded-sm object-contain event-favicon">
@@ -19,15 +18,14 @@ export const Favicon = (
 	if (url.includes("/images/")) {
 		return `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`;
 	}
-	if (faviconUrl) {
-		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
-					<div class="w-full h-full ${placeholderClass} favicon-placeholder"></div>
-					<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon" style="display:none;"
-						 onload="this.style.display=''; const placeholder = this.previousElementSibling; if (placeholder) placeholder.style.display='none';"
-						 onerror="this.parentElement.innerHTML='🌐';">
-				 </div>`;
-	}
-	return `<div class="w-6 h-6 shrink-0 ${placeholderClass}"></div>`;
+	return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
+				${
+					faviconUrl
+						? `<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon"
+					 onerror="this.style.display='none'; this.parentElement.insertAdjacentHTML('beforeend', '🌐');">`
+						: "🌐"
+				}
+			 </div>`;
 };
 
 export const Placeholder = (classes: string) =>
