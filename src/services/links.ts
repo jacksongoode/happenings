@@ -209,30 +209,6 @@ export class D1LinkService {
 	}
 
 	/**
-	 * Deletes a link entry and its associated R2 image if applicable.
-	 */
-	async deleteLink(id: string): Promise<void> {
-		const existing = await this.db
-			.prepare(
-				"SELECT details_json FROM happenings WHERE id = ? AND user_id = ?",
-			)
-			.bind(id, this.user.id)
-			.first<any>();
-
-		if (!existing) {
-			throw new Error(`Link with ID ${id} not found for deletion.`);
-		}
-
-		// Cleanup R2 if needed
-		await this.deleteR2ImageIfPresent(existing.details_json);
-
-		await this.db
-			.prepare("DELETE FROM happenings WHERE id = ? AND user_id = ?")
-			.bind(id, this.user.id)
-			.run();
-	}
-
-	/**
 	 * Deletes multiple link entries and their associated R2 images.
 	 */
 	async deleteLinks(ids: string[]): Promise<void> {

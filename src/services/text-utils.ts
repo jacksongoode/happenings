@@ -28,7 +28,7 @@ export function decodeAllEscapes(text: string): string {
 			}
 		} catch (_uriError) {}
 
-		// 4. Normalize whitespace
+		// 5. Normalize whitespace
 		return decoded.replace(/\s+/g, " ").trim();
 	} catch (e) {
 		console.error("Error during string decoding:", e);
