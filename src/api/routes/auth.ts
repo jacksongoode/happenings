@@ -12,6 +12,7 @@ import {
 	createErrorResponse,
 	createSuccessResponse,
 	handleApiError,
+	NO_CACHE_HEADERS,
 } from "../helpers";
 import type { AuthenticatedEnv, HonoEnv } from "../index";
 
@@ -78,6 +79,8 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 
 			return c.json(
 				createSuccessResponse({ id: userId, username, isAuthenticated: true }),
+				200,
+				NO_CACHE_HEADERS,
 			);
 		} catch (error) {
 			return handleApiError(c, error, "Registration failed");
@@ -132,6 +135,8 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 					username: storedUser.username,
 					isAuthenticated: true,
 				}),
+				200,
+				NO_CACHE_HEADERS,
 			);
 		} catch (error) {
 			return handleApiError(c, error, "Login failed");
@@ -146,7 +151,11 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				.run();
 		}
 		setCookie(c, "happenings_session", "", { path: "/", maxAge: 0 });
-		return c.json(createSuccessResponse({ success: true }));
+		return c.json(
+			createSuccessResponse({ success: true }),
+			200,
+			NO_CACHE_HEADERS,
+		);
 	});
 
 	const authApi = api as any as Hono<AuthenticatedEnv>;
@@ -159,6 +168,8 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				isAuthenticated: true,
 				id: user.id,
 			}),
+			200,
+			NO_CACHE_HEADERS,
 		);
 	});
 

@@ -47,13 +47,12 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 		if (cachedResponse) return cachedResponse;
 
 		const { faviconService } = c.get("services");
-		const decodedDomain = decodeURIComponent(domain).toLowerCase();
 
 		// 2. Resolve target URL (KV Discovery -> Fallback)
-		const discoveredUrl = await faviconService.getFaviconUrl(decodedDomain);
+		const discoveredUrl = await faviconService.getFaviconUrl(domain);
 		const targetUrl =
 			discoveredUrl ||
-			`https://www.google.com/s2/favicons?domain=${decodedDomain}&sz=128`;
+			`https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
 
 		const ttl = discoveredUrl ? 86400 : 3600; // 1 day for hits, 1 hour for fallbacks
 

@@ -152,13 +152,16 @@ export const generateICS = (entries: LinkEntry[]): string => {
 			};
 
 			// Use updated_at for stamps if available
-			if (entry.updatedAt) {
-				const stampDate = dayjs(entry.updatedAt);
-				if (stampDate.isValid()) {
-					eventData.stamp = stampDate.toDate();
-					eventData.lastModified = stampDate.toDate();
-					eventData.sequence = Math.floor(stampDate.valueOf() / 1000);
-				}
+			const updatedAt = entry.updatedAt ? dayjs.utc(entry.updatedAt) : null;
+			if (updatedAt?.isValid()) {
+				const date = updatedAt.toDate();
+				eventData.stamp = date;
+				eventData.lastModified = date;
+				eventData.sequence = Math.floor(updatedAt.valueOf() / 1000);
+			} else {
+				const now = new Date();
+				eventData.stamp = now;
+				eventData.lastModified = now;
 			}
 
 			// Attach image if available and valid

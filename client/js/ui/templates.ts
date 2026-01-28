@@ -22,7 +22,7 @@ export const Favicon = (
 				${
 					faviconUrl
 						? `<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon"
-					 onerror="this.style.display='none'; this.parentElement.insertAdjacentHTML('beforeend', '🌐');">`
+					 onerror="this.replaceWith('🌐');">`
 						: "🌐"
 				}
 			 </div>`;
