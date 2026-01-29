@@ -170,18 +170,37 @@ export const restoreFields = (item: HTMLElement, keepValues = false) => {
 export const showImagePreview = (
 	imageUrl: string,
 	title: string | undefined,
-	imageDialog: HTMLDialogElement | null,
+	imagePopover: HTMLElement | null,
 	imageDialogImg: HTMLImageElement | null,
+	eventPopover: HTMLElement | null = null,
 ) => {
-	if (!imageDialog || !imageDialogImg) return;
+	if (!imagePopover || !imageDialogImg) return;
+
+	// Sync dark mode class for the top-layer popover
+	const isDarkMode = document.documentElement.classList.contains("dark");
+	imagePopover.classList.toggle("dark", isDarkMode);
+
 	imageDialogImg.alt = title || "Event preview";
 	const src = imageUrl ? getImageProxyUrl(imageUrl) : "";
-	imageDialog.classList.add("loading");
-	imageDialogImg.onload = () => imageDialog.classList.remove("loading");
+	imagePopover.classList.add("loading");
+	imageDialogImg.onload = () => imagePopover.classList.remove("loading");
 	imageDialogImg.onerror = () => {
-		imageDialog.classList.remove("loading");
+		imagePopover.classList.remove("loading");
 		imageDialogImg.alt = "Failed to load image";
 	};
 	imageDialogImg.src = src;
-	imageDialog.showModal();
+
+	// Stack handling: move image popover inside event popover if modal is open
+	if (eventPopover && (eventPopover as any).open) {
+		if (!eventPopover.contains(imagePopover)) {
+			eventPopover.appendChild(imagePopover);
+		}
+	} else if (
+		document.body.contains(imagePopover) &&
+		imagePopover.parentElement !== document.body
+	) {
+		document.body.appendChild(imagePopover);
+	}
+
+	(imagePopover as any).showPopover();
 };

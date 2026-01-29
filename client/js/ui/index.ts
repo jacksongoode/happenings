@@ -17,8 +17,9 @@ import {
 // --- Module State ---
 let statusTimeout: NodeJS.Timeout | null = null;
 const eventListeners = new Map<string, ((data: any) => void)[]>();
-let imageDialog: HTMLDialogElement | null = null;
+let imageDialog: HTMLElement | null = null;
 let imageDialogImg: HTMLImageElement | null = null;
+let eventPopover: HTMLElement | null = null;
 
 // --- Event Bus ---
 export const on = (event: string, callback: (data: any) => void) => {
@@ -33,12 +34,15 @@ export const emit = (event: string, data: any) => {
 };
 
 // --- DOM Helpers ---
+const isMobile = () => window.innerWidth < 640;
+
 const getDialogs = () => {
 	if (!imageDialog) {
-		imageDialog = document.querySelector(".image-dialog");
-		imageDialogImg = document.querySelector(".image-dialog img");
+		imageDialog = document.getElementById("imagePopover");
+		imageDialogImg = imageDialog?.querySelector("img") || null;
+		eventPopover = document.getElementById("eventPopover");
 	}
-	return { dialog: imageDialog, img: imageDialogImg };
+	return { dialog: imageDialog, img: imageDialogImg, eventPopover };
 };
 
 const setExpansionState = (item: HTMLElement, expand: boolean): void => {
@@ -55,7 +59,36 @@ const setExpansionState = (item: HTMLElement, expand: boolean): void => {
 	}
 };
 
+const showEventModal = (entry: LinkEntry) => {
+	const { eventPopover } = getDialogs();
+	if (!eventPopover) return;
+
+	// Sync dark mode class for the top-layer dialog
+	const isDarkMode = document.documentElement.classList.contains("dark");
+	eventPopover.classList.toggle("dark", isDarkMode);
+
+	const modalContent = document.createElement("div");
+	modalContent.className = "p-2";
+	const li = renderEventCard(entry);
+	li.classList.add("modal-card");
+	modalContent.appendChild(li);
+
+	eventPopover.innerHTML = "";
+	eventPopover.appendChild(modalContent);
+	setExpansionState(li, true);
+
+	initIcons(eventPopover);
+	(eventPopover as any).showModal();
+};
+
 const toggleItemExpansion = (listItem: HTMLElement): void => {
+	if (isMobile()) {
+		const entryId = listItem.dataset.id;
+		const entry = $localEntries.get().find((e) => e.id === entryId);
+		if (entry) showEventModal(entry);
+		return;
+	}
+
 	const isCurrentlyVisible = listItem.getAttribute("aria-expanded") === "true";
 	document
 		.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]')
@@ -329,7 +362,9 @@ export const renderList = (entries: LinkEntry[]): void => {
 	const expandedUrls = new Set<string>();
 	list.querySelectorAll('li[data-url][aria-expanded="true"]').forEach((el) => {
 		const url = (el as HTMLElement).dataset.url;
-		if (url) expandedUrls.add(decodeURIComponent(url));
+		if (url) {
+			expandedUrls.add(decodeURIComponent(url));
+		}
 	});
 
 	const wasPastExpanded =
@@ -441,10 +476,13 @@ export const renderList = (entries: LinkEntry[]): void => {
 		return el;
 	});
 
-	existing.forEach((el) => el.remove());
+	existing.forEach((el) => {
+		el.remove();
+	});
 	newEls.forEach((el, i) => {
-		if (el && list.children[i] !== el)
+		if (el && list.children[i] !== el) {
 			list.insertBefore(el, list.children[i] || null);
+		}
 	});
 
 	// 5. Restore Expansion
@@ -512,50 +550,19 @@ export const initEventDelegation = (): void => {
 		);
 	});
 
-	document.getElementById("linkList")?.addEventListener("click", (e) => {
+	document
+		.getElementById("linkList")
+		?.addEventListener("click", (e) => handleListClick(e));
+	document.getElementById("eventPopover")?.addEventListener("click", (e) => {
 		const target = e.target as HTMLElement;
-		const listItem = target.closest(
-			'li[data-url][tabindex="0"]',
-		) as HTMLElement | null;
-		if (!listItem) return;
-		const url = decodeURIComponent(listItem.dataset.url || "");
-
-		if (target.closest(".delete-btn")) {
-			if (listItem.dataset.id) handleDeleteById(listItem.dataset.id);
+		if (target.id === "eventPopover") {
+			(target as any).close();
 			return;
 		}
-		if (target.closest(".photo-link-text, .preview-btn")) {
-			const imgUrl = listItem.dataset.imageUrl;
-			if (imgUrl) {
-				const { dialog, img } = getDialogs();
-				showImagePreview(
-					imgUrl,
-					listItem.querySelector('[data-field="title"]')?.textContent ||
-						undefined,
-					dialog,
-					img,
-				);
-			}
-			return;
-		}
-		if (target.closest(".edit-mode-btn")) {
-			handleEditMode(listItem, url, { emit, refreshList });
-			return;
-		}
-		if (target.closest(".cancel-edit")) {
-			restoreFields(listItem);
-			return;
-		}
-		if (
-			listItem.querySelector(":scope > div:first-child")?.contains(target) &&
-			!target.closest("button, a, input, textarea")
-		) {
-			e.stopPropagation();
-			toggleItemExpansion(listItem);
-		}
+		handleListClick(e);
 	});
 
-	document.getElementById("linkList")?.addEventListener("keydown", (e) => {
+	document.addEventListener("keydown", (e) => {
 		if (
 			(e.key === "Enter" || e.key === " ") &&
 			(e.target as HTMLElement).matches('li[data-url][tabindex="0"]')
@@ -564,6 +571,54 @@ export const initEventDelegation = (): void => {
 			toggleItemExpansion(e.target as HTMLElement);
 		}
 	});
+};
+
+const handleListClick = (e: MouseEvent) => {
+	const target = e.target as HTMLElement;
+	const listItem = target.closest(
+		'li[data-url][tabindex="0"]',
+	) as HTMLElement | null;
+	if (!listItem) return;
+	const url = decodeURIComponent(listItem.dataset.url || "");
+
+	if (target.closest(".delete-btn")) {
+		if (listItem.dataset.id) handleDeleteById(listItem.dataset.id);
+		if (listItem.classList.contains("modal-card")) {
+			const { eventPopover } = getDialogs();
+			if (eventPopover) (eventPopover as any).close();
+		}
+		return;
+	}
+	if (target.closest(".photo-link-text, .preview-btn")) {
+		const imgUrl = listItem.dataset.imageUrl;
+		if (imgUrl) {
+			const { dialog, img, eventPopover } = getDialogs();
+			showImagePreview(
+				imgUrl,
+				listItem.querySelector('[data-field="title"]')?.textContent ||
+					undefined,
+				dialog as any,
+				img,
+				eventPopover as any,
+			);
+		}
+		return;
+	}
+	if (target.closest(".edit-mode-btn")) {
+		handleEditMode(listItem, url, { emit, refreshList });
+		return;
+	}
+	if (target.closest(".cancel-edit")) {
+		restoreFields(listItem);
+		return;
+	}
+	if (
+		listItem.querySelector(":scope > div:first-child")?.contains(target) &&
+		!target.closest("button, a, input, textarea")
+	) {
+		e.stopPropagation();
+		toggleItemExpansion(listItem);
+	}
 };
 
 export const updateFavicon = (): void => {
@@ -586,7 +641,12 @@ onSet($localEntries, ({ newValue }) => renderList(newValue));
 export const closeImageDialog = (): void => {
 	if (!imageDialog || !imageDialogImg) return;
 	imageDialog.classList.remove("loading");
-	imageDialog.close();
+	try {
+		(imageDialog as any).hidePopover();
+	} catch (e) {
+		// Fallback for older browsers or if it was a dialog
+		if ((imageDialog as any).close) (imageDialog as any).close();
+	}
 	imageDialogImg.src = "";
 };
 

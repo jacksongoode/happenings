@@ -201,12 +201,14 @@
 			class="opacity-0 transition-all duration-200 backdrop-filter backdrop-blur-sm bg-black/90 dark:bg-white/90 text-white dark:text-black px-4 py-2 rounded-full text-sm max-w-[90%] pointer-events-none"
 		></div>
 
-		<dialog class="image-dialog" aria-label="Image preview">
+		<dialog id="eventPopover" class="event-modal-popover"></dialog>
+
+		<div id="imagePopover" popover="auto" class="image-dialog">
 			<button class="image-dialog-close" aria-label="Close image preview">
 				<i data-lucide="minimize-2"></i>
 			</button>
 			<img src="" alt="Event preview" />
-		</dialog>
+		</div>
 
 		<dialog id="infoDialog" class="p-6">
 			<h2>What is this?</h2>
