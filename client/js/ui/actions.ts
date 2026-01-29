@@ -2,7 +2,7 @@ import { EVENT_CONSTANTS, FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails } from "../../../common/types";
 import { API } from "../api";
 import { $localEntries, setLocalEntries } from "../state";
-import { getImageProxyUrl } from "../utils";
+import { getImageProxyUrl, syncTheme } from "../utils";
 
 export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 	const editBtn = listItem.querySelector(
@@ -176,9 +176,7 @@ export const showImagePreview = (
 ) => {
 	if (!imagePopover || !imageDialogImg) return;
 
-	// Sync dark mode class for the top-layer popover
-	const isDarkMode = document.documentElement.classList.contains("dark");
-	imagePopover.classList.toggle("dark", isDarkMode);
+	syncTheme(imagePopover);
 
 	imageDialogImg.alt = title || "Event preview";
 	const src = imageUrl ? getImageProxyUrl(imageUrl) : "";

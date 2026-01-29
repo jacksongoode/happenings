@@ -118,6 +118,7 @@ export const CardExpanded = (
 	isLoading: boolean,
 	url: string,
 	details: EntryDetails,
+	entryId?: string,
 ) => {
 	if (isLoading) {
 		return `
@@ -143,8 +144,14 @@ export const CardExpanded = (
 				<span class="details-label select-none">Site</span>
 				<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
 			</div>
-			<div class="flex justify-end">
-				<button class="edit-mode-btn">Edit</button>
+			<div class="flex justify-between items-center mt-4">
+				<a href="/api/calendar/export/${entryId || ""}" class="btn-subtle" download="${details.title || "event"}.ics">
+					${Icon("calendar-plus")}
+					<span>Add</span>
+				</a>
+				<div class="flex gap-2">
+					<button class="edit-mode-btn">Edit</button>
+				</div>
 			</div>
 		</div>`;
 };

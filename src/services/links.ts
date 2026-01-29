@@ -44,29 +44,46 @@ export class D1LinkService {
 			.bind(this.user.id)
 			.all();
 
-		return results.map((row: any) => {
-			let details: any = {};
-			try {
-				if (row.details_json) {
-					details = JSON.parse(row.details_json);
-				}
-			} catch (e) {
-				console.error(`Failed to parse details for event ${row.id}`, e);
-			}
+		return results.map((row: any) => this.mapRowToEntry(row));
+	}
 
-			// Overlay normalized columns to ensure sync with SQL authority
-			return {
-				id: row.id,
-				url: row.url,
-				updatedAt: row.updated_at,
-				details: {
-					...details,
-					title: row.title || details?.title,
-					startDate: row.start_date || details?.startDate,
-					location_title: row.location_title || details?.location_title,
-				},
-			};
-		});
+	/**
+	 * Retrieves a single link entry by ID for the current user.
+	 */
+	public async getLinkById(id: string): Promise<LinkEntry | null> {
+		const row = await this.db
+			.prepare(
+				"SELECT id, url, details_json, title, start_date, location_title, updated_at FROM happenings WHERE user_id = ? AND id = ?",
+			)
+			.bind(this.user.id, id)
+			.first<any>();
+
+		if (!row) return null;
+		return this.mapRowToEntry(row);
+	}
+
+	private mapRowToEntry(row: any): LinkEntry {
+		let details: any = {};
+		try {
+			if (row.details_json) {
+				details = JSON.parse(row.details_json);
+			}
+		} catch (e) {
+			console.error(`Failed to parse details for event ${row.id}`, e);
+		}
+
+		// Overlay normalized columns to ensure sync with SQL authority
+		return {
+			id: row.id,
+			url: row.url,
+			updatedAt: row.updated_at,
+			details: {
+				...details,
+				title: row.title || details?.title,
+				startDate: row.start_date || details?.startDate,
+				location_title: row.location_title || details?.location_title,
+			},
+		};
 	}
 
 	/**

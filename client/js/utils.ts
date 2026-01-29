@@ -59,6 +59,17 @@ export const getFavicon = (url: string): string => {
 };
 
 /**
+ * Syncs the 'dark' class from the document root to a specific element.
+ * Useful for top-layer elements (dialogs/popovers) that don't inherit classes normally.
+ */
+export const syncTheme = (el: HTMLElement) => {
+	el.classList.toggle(
+		"dark",
+		document.documentElement.classList.contains("dark"),
+	);
+};
+
+/**
  * Sorts an array of Entry objects by their sortDateTime property (ascending)
  * @param {LinkEntry[]} entries - Entries to sort
  * @returns {LinkEntry[]} Sorted entries array

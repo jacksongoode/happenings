@@ -267,4 +267,25 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 			return c.text("Failed to generate calendar file", 500);
 		}
 	});
+
+	authApi.get("/calendar/export/:id", async (c) => {
+		const id = c.req.param("id");
+		const user = c.get("user");
+		try {
+			const userLinks = D1LinkService.create(c.env, user);
+			const entry = await userLinks.getLinkById(id);
+			if (!entry) return c.text("Event not found", 404);
+
+			const icsContent = generateICS([entry]);
+			return new Response(icsContent, {
+				status: 200,
+				headers: {
+					"Content-Type": "text/calendar; charset=utf-8",
+					"Content-Disposition": `attachment; filename="${entry.details?.title || "event"}.ics"`,
+				},
+			});
+		} catch (error) {
+			return handleApiError(c, error, "Failed to export event");
+		}
+	});
 };

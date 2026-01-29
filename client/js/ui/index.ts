@@ -5,6 +5,7 @@ import { API } from "../api";
 import { handleDeleteById } from "../app";
 import { initIcons } from "../icons";
 import { $localEntries, setLocalEntries } from "../state";
+import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
 import { groupEntriesByDate, isInPast, sortEntries } from "./logic";
 import {
@@ -63,9 +64,7 @@ const showEventModal = (entry: LinkEntry) => {
 	const { eventPopover } = getDialogs();
 	if (!eventPopover) return;
 
-	// Sync dark mode class for the top-layer dialog
-	const isDarkMode = document.documentElement.classList.contains("dark");
-	eventPopover.classList.toggle("dark", isDarkMode);
+	syncTheme(eventPopover);
 
 	const modalContent = document.createElement("div");
 	modalContent.className = "p-2";
@@ -108,7 +107,7 @@ const getEventCardContent = (entry: LinkEntry): string => {
 		${CardHeader(entry, isLoading, url, details)}
 		<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
 			<div class="expandedDetails-content">
-				${CardExpanded(isLoading, url, details)}
+				${CardExpanded(isLoading, url, details, entry.id)}
 			</div>
 		</div>
 	`;
