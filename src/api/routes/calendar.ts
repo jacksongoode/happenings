@@ -9,7 +9,6 @@ import ical, {
 	ICalEventBusyStatus,
 	type ICalEventData,
 } from "ical-generator";
-import { v4 as uuidv4 } from "uuid";
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
@@ -215,7 +214,7 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 	authApi.post("/me/regenerate-calendar-token", async (c) => {
 		const user = c.get("user");
 		try {
-			const newCalendarToken = uuidv4();
+			const newCalendarToken = crypto.randomUUID();
 			await c.env.DB.prepare("UPDATE users SET calendar_token = ? WHERE id = ?")
 				.bind(newCalendarToken, user.id)
 				.run();

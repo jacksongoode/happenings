@@ -4,8 +4,8 @@
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
-    password_hash TEXT, -- PBKDF2 Hash
-    calendar_token TEXT UNIQUE,
+    password_hash TEXT NOT NULL, -- PBKDF2 Hash
+    calendar_token TEXT UNIQUE NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 

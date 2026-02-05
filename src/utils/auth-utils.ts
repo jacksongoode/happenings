@@ -13,9 +13,21 @@ export const isValidUsername = (username: string): boolean => {
 };
 
 export const isValidEmojiPassword = (password: string): boolean => {
-	const emojiRegex =
-		/^(?:[\p{Emoji_Presentation}\p{Emoji_Modifier_Base}\p{Emoji_Component}\u{200D}]){1}$/u;
-	return emojiRegex.test(password);
+	if (!password) return false;
+
+	// Use Intl.Segmenter to count visual characters (graphemes).
+	// This correctly handles skin-tone sequences, families, and variation selectors.
+	const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+	const segments = Array.from(segmenter.segment(password));
+
+	// Must be exactly one visual character.
+	if (segments.length !== 1) return false;
+
+	// The character must be an emoji or symbol, but NOT a standard letter/number.
+	if (/[a-zA-Z0-9]/.test(password)) return false;
+
+	// Check if it has the Emoji property.
+	return /\p{Emoji}/u.test(password);
 };
 
 /**

@@ -1,5 +1,4 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
-import { v4 as uuidv4 } from "uuid";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
@@ -118,7 +117,7 @@ export class D1LinkService {
 			mapLink,
 		};
 
-		const newId = uuidv4();
+		const newId = crypto.randomUUID();
 		const locationTitle =
 			details.location_title || details.location?.split(",")[0] || "";
 

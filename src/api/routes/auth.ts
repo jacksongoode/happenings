@@ -1,6 +1,5 @@
 import type { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { v4 as uuidv4 } from "uuid";
 import { D1LinkService } from "../../services/links";
 import {
 	hashPassword,
@@ -52,15 +51,15 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				);
 			}
 
-			const userId = uuidv4();
+			const userId = crypto.randomUUID();
 			const hashedPassword = await hashPassword(password);
 			await c.env.DB.prepare(
 				"INSERT INTO users (id, username, password_hash, calendar_token) VALUES (?, ?, ?, ?)",
 			)
-				.bind(userId, username, hashedPassword, uuidv4())
+				.bind(userId, username, hashedPassword, crypto.randomUUID())
 				.run();
 
-			const sessionId = uuidv4();
+			const sessionId = crypto.randomUUID();
 			const expiresAt = new Date(
 				Date.now() + 30 * 24 * 60 * 60 * 1000,
 			).toISOString();
@@ -112,7 +111,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				);
 			}
 
-			const sessionId = uuidv4();
+			const sessionId = crypto.randomUUID();
 			const expiresAt = new Date(
 				Date.now() + 30 * 24 * 60 * 60 * 1000,
 			).toISOString();

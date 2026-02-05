@@ -24,6 +24,8 @@ describe("unit/utils/auth-utils: isValidUsername", () => {
 describe("unit/utils/auth-utils: isValidEmojiPassword", () => {
 	it("accepts exactly one emoji", () => {
 		expect(isValidEmojiPassword("😀")).toBe(true);
+		expect(isValidEmojiPassword("👍🏾")).toBe(true); // skin tone
+		expect(isValidEmojiPassword("⚽")).toBe(true); // symbol
 	});
 
 	it("rejects multiple emojis or non-emoji", () => {
