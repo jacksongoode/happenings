@@ -15,10 +15,10 @@ import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
 import type { AiProvider } from "../declarations";
 import { generateImageHash } from "../utils/crypto-utils";
+import { tryDiscoverAndStoreFavicon } from "../utils/favicon-utils";
 import { networkRequest } from "../utils/network-utils";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
-import type { FaviconService } from "./favicon";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
 import eventPromptTemplate from "./prompts/event.txt?raw";
@@ -52,7 +52,6 @@ export class EventParserService {
 		private visionClient: AiClient,
 		private kv: KVNamespace,
 		private imageBucket: R2Bucket,
-		private faviconService: FaviconService,
 		private publicWorkerUrl: string,
 		private maxContentLength: number,
 		private textModel: string,
@@ -302,6 +301,10 @@ export class EventParserService {
 			let postDateHint: string | undefined;
 
 			const processStart = performance.now();
+
+			// Extract Favicon in the background (Abstracted Discovery)
+			tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent);
+
 			if (parser instanceof InstagramParser) {
 				const details = parser.parseContent(
 					initialContent,
@@ -343,16 +346,6 @@ export class EventParserService {
 					0,
 					NETWORK_CONSTANTS.MAX_PROCESSING_HTML_CHARS,
 				);
-
-				// Extract Favicon in the background if it's HTML
-				const domain = new URL(decodedUrl).hostname;
-				const extractedFavicon = this.faviconService.extractFaviconFromHtml(
-					truncatedHtml,
-					decodedUrl,
-				);
-				if (extractedFavicon) {
-					this.faviconService.storeFaviconUrl(domain, extractedFavicon);
-				}
 
 				// Run scraper and cleaning in parallel
 				const [metadata, textContent] = await Promise.all([
