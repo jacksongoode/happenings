@@ -18,6 +18,12 @@ export const $currentUser = atom<User>(getUserFromStorage());
 export const $localEntries = atom<LinkEntry[]>(getUserEntriesFromStorage());
 
 /**
+ * Tracks which event card is currently expanded (by entry ID).
+ * null means no card is expanded. Only one card can be expanded at a time.
+ */
+export const $expandedEventId = atom<string | null>(null);
+
+/**
  * Updates the entire list of local entries.
  * Ensures entries are unique and sorted.
  * @param newEntries The new array of LinkEntry objects.

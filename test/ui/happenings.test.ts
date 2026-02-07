@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { API } from "../../client/js/api";
 import {
 	$currentUser,
+	$expandedEventId,
 	$localEntries,
 	setAuthenticatedUser,
 	setLocalEntries,
@@ -97,6 +98,7 @@ describe("Happenings High-Fidelity UI Tests", () => {
 		vi.clearAllMocks();
 		localStorage.clear();
 		$localEntries.set([]);
+		$expandedEventId.set(null);
 		$currentUser.set({ username: "", isAuthenticated: false });
 		document.documentElement.className = "unauthenticated";
 		await setupFullApp();

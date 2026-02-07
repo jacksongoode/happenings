@@ -4,10 +4,10 @@ import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { API } from "../api";
 import { handleDeleteById } from "../app";
 import { initIcons } from "../icons";
-import { $localEntries, setLocalEntries } from "../state";
+import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
-import { groupEntriesByDate, isInPast, sortEntries } from "./logic";
+import { groupEntriesByDate, isInPast } from "./logic";
 import {
 	CardExpanded,
 	CardHeader,
@@ -88,13 +88,12 @@ const toggleItemExpansion = (listItem: HTMLElement): void => {
 		return;
 	}
 
-	const isCurrentlyVisible = listItem.getAttribute("aria-expanded") === "true";
-	document
-		.querySelectorAll('li[data-url][role="button"][aria-expanded="true"]')
-		.forEach((li) => {
-			if (li !== listItem) setExpansionState(li as HTMLElement, false);
-		});
-	setExpansionState(listItem, !isCurrentlyVisible);
+	const entryId = listItem.dataset.id;
+	if (!entryId) return;
+
+	// Toggle: collapse if already expanded, otherwise expand this one.
+	// The store drives all DOM updates via applyExpansionState.
+	$expandedEventId.set($expandedEventId.get() === entryId ? null : entryId);
 };
 
 // --- Rendering Core ---
@@ -124,6 +123,9 @@ export const updateEventCard = (
 	// Only update innerHTML if we aren't in the middle of an edit
 	if (!li.classList.contains("editing")) {
 		li.innerHTML = getEventCardContent(entry);
+		// Sync expansion state from the store after innerHTML replacement
+		const isExpanded = $expandedEventId.get() === entry.id;
+		setExpansionState(li, isExpanded);
 	}
 
 	return li;
@@ -144,11 +146,7 @@ export const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	return updateEventCard(li, entry);
 };
 
-const updateSectionChildren = (
-	sectionEl: HTMLElement,
-	sectionData: any,
-	expandedUrls: Set<string>,
-) => {
+const updateSectionChildren = (sectionEl: HTMLElement, sectionData: any) => {
 	const container =
 		sectionEl.querySelector(".events-container") ||
 		sectionEl.querySelector(".past-events-list");
@@ -170,8 +168,6 @@ const updateSectionChildren = (
 			updateEventCard(cardEl, entry);
 		} else {
 			cardEl = renderEventCard(entry);
-			if (entry.url && expandedUrls.has(entry.url))
-				setExpansionState(cardEl, true);
 		}
 		return cardEl;
 	});
@@ -196,7 +192,6 @@ const createSection = (
 	label: string,
 	entries: LinkEntry[],
 	dateObj: Date | null,
-	expandedUrls: Set<string>,
 ): HTMLElement => {
 	const section = document.createElement("li");
 	section.className = "day-section";
@@ -224,8 +219,6 @@ const createSection = (
 		entries.forEach((entry) => {
 			const card = renderEventCard(entry);
 			container.appendChild(card);
-			if (entry.url && expandedUrls.has(entry.url))
-				setExpansionState(card, true);
 		});
 	}
 	return section;
@@ -300,7 +293,6 @@ const setupPastEventsHandlers = (sectionLi: HTMLElement) => {
 
 export const createPastEventsSection = (
 	pastEvents: LinkEntry[],
-	expandedUrls: Set<string>,
 	isExpanded: boolean,
 ): HTMLElement => {
 	const sectionLi = document.createElement("li");
@@ -323,8 +315,6 @@ export const createPastEventsSection = (
 		pastEvents.forEach((entry) => {
 			const card = renderEventCard(entry);
 			innerUl.appendChild(card);
-			if (entry.url && expandedUrls.has(entry.url))
-				setExpansionState(card, true);
 		});
 	}
 
@@ -357,15 +347,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 	const list = document.getElementById("linkList");
 	if (!list) return;
 
-	// 1. Preserve State
-	const expandedUrls = new Set<string>();
-	list.querySelectorAll('li[data-url][aria-expanded="true"]').forEach((el) => {
-		const url = (el as HTMLElement).dataset.url;
-		if (url) {
-			expandedUrls.add(decodeURIComponent(url));
-		}
-	});
-
+	// Preserve past-section expansion (this is a section toggle, not an event card)
 	const wasPastExpanded =
 		list
 			.querySelector('li[data-role="past-events-container"]')
@@ -464,13 +446,13 @@ export const renderList = (entries: LinkEntry[]): void => {
 	const newEls = sections.map((s) => {
 		let el = existing.get(s.id);
 		if (el) {
-			updateSectionChildren(el, s, expandedUrls);
+			updateSectionChildren(el, s);
 			existing.delete(s.id);
 		} else {
 			el =
 				s.type === "past"
-					? createPastEventsSection(s.data, expandedUrls, wasPastExpanded)
-					: createSection(s.id, s.label, s.data, s.date || null, expandedUrls);
+					? createPastEventsSection(s.data, wasPastExpanded)
+					: createSection(s.id, s.label, s.data, s.date || null);
 		}
 		return el;
 	});
@@ -499,6 +481,9 @@ export const renderList = (entries: LinkEntry[]): void => {
 
 export const initEventDelegation = (): void => {
 	on("deleteEntry", (id: string) => {
+		// If the expanded card is being deleted, collapse it
+		if ($expandedEventId.get() === id) $expandedEventId.set(null);
+
 		const element = document.querySelector(
 			`li.event-card[data-id="${id}"]`,
 		) as HTMLElement | null;
@@ -616,6 +601,12 @@ const handleListClick = (e: MouseEvent) => {
 		!target.closest("button, a, input, textarea")
 	) {
 		e.stopPropagation();
+		// In the mobile modal, tapping the header closes the dialog
+		if (listItem.classList.contains("modal-card")) {
+			const { eventPopover } = getDialogs();
+			if (eventPopover) (eventPopover as any).close();
+			return;
+		}
 		toggleItemExpansion(listItem);
 	}
 };
@@ -636,6 +627,15 @@ export const updateFavicon = (): void => {
 
 // --- Store Connection ---
 onSet($localEntries, ({ newValue }) => renderList(newValue));
+
+// When the expanded event changes, update all card DOM elements to match.
+onSet($expandedEventId, ({ newValue: expandedId }) => {
+	document.querySelectorAll("li.event-card[data-id]").forEach((el) => {
+		const card = el as HTMLElement;
+		const shouldExpand = card.dataset.id === expandedId;
+		setExpansionState(card, shouldExpand);
+	});
+});
 
 export const closeImageDialog = (): void => {
 	if (!imageDialog || !imageDialogImg) return;
