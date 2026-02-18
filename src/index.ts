@@ -47,7 +47,7 @@ app.get("/images/*", async (c) => {
 		headers.set("Cache-Control", "public, max-age=31536000, immutable");
 
 		return new Response(object.body, { headers });
-	} catch (_e: any) {
+	} catch {
 		return c.text("Error retrieving image", 500);
 	}
 });

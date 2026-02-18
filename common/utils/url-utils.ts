@@ -69,9 +69,12 @@ export const normalizeEventUrl = (url: string): string =>
  */
 export const isValidUrl = (url: string): boolean =>
 	safeUrlOperation(() => {
-		new URL(url);
-		// Add a check for http/https protocols if desired
-		return url.startsWith("http://") || url.startsWith("https://");
+		try {
+			const u = new URL(url);
+			return u.protocol === "http:" || u.protocol === "https:";
+		} catch {
+			return false;
+		}
 	}, false);
 
 /**
@@ -115,7 +118,7 @@ export const determineReferer = (targetUrl: string): string | null => {
 		if (origin.startsWith("http")) {
 			return `${origin}/`;
 		}
-	} catch (_e) {
+	} catch {
 		// Silent fail for malformed URLs
 	}
 	return null;
@@ -130,7 +133,7 @@ export const isDirectImageUrl = (url: string): boolean => {
 	try {
 		const path = new URL(url).pathname.toLowerCase();
 		return /\.(jpg|jpeg|png|gif|webp|svg)$/.test(path);
-	} catch (_e) {
+	} catch {
 		return false; // Invalid URL
 	}
 };

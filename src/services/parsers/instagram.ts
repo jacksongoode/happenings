@@ -80,7 +80,9 @@ export class InstagramParser {
 								og_data: ogData,
 							};
 						}
-					} catch (_e) {}
+					} catch {
+						// Ignore JSON parse errors for non-relevant scripts
+					}
 				}
 			}
 
@@ -164,7 +166,7 @@ export class InstagramParser {
 			}
 		} else {
 			for (const prop in obj) {
-				if (Object.prototype.hasOwnProperty.call(obj, prop)) {
+				if (Object.hasOwn(obj, prop)) {
 					const value = obj[prop];
 					if (typeof value === "object") {
 						const result = this.findValueByKey(value, key);
@@ -258,7 +260,9 @@ export class InstagramParser {
 				const u = new URL(url);
 				const idx = u.searchParams.get("img_index");
 				if (idx) imgIndex = Math.max(0, parseInt(idx, 10) - 1);
-			} catch (_e) {}
+			} catch {
+				// Fallback to default if URL is malformed or param is missing
+			}
 		}
 
 		return type === "json"

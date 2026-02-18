@@ -8,7 +8,7 @@ route = { pattern = "happenings.now", custom_domain = true }
 
 # KV namespace binding
 kv_namespaces = [
-  { binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4", preview_id = "22350bfd054640ac9efb880b14fb4461" },
+	{ binding = "HAPPENINGS", id = "e07ba72f7578475ea0c4a615a5210cb4", preview_id = "22350bfd054640ac9efb880b14fb4461" },
 ]
 
 [[d1_databases]]
@@ -25,8 +25,8 @@ VISION_MODEL = "meta-llama/llama-4-maverick-17b-128e-instruct"
 RETRY_COUNT = 3
 
 [[r2_buckets]]
-binding = "IMAGE_BUCKET"                          # Binding name used in the worker code (e.g., env.IMAGE_BUCKET)
-bucket_name = "happenings-images"                 # Name of the R2 bucket in production
+binding = "IMAGE_BUCKET" # Binding name used in the worker code (e.g., env.IMAGE_BUCKET)
+bucket_name = "happenings-images" # Name of the R2 bucket in production
 preview_bucket_name = "happenings-images-preview" # Use this bucket for local dev/preview
 remote = true
 
@@ -39,6 +39,6 @@ remote = true
 
 # Configure Workers Static Assets (replaces [site])
 [assets]
-directory = "./dist/client"                    # Directory containing your built client assets (index.html, bundle.js, etc.)
-binding = "ASSETS"                             # The binding name used in the worker code (env.ASSETS)
+directory = "./dist/client" # Directory containing your built client assets (index.html, bundle.js, etc.)
+binding = "ASSETS" # The binding name used in the worker code (env.ASSETS)
 not_found_handling = "single-page-application" # Serve index.html for unmatched routes (good for SPAs)

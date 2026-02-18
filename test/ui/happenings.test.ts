@@ -16,6 +16,13 @@ import { UI } from "../../client/js/ui/index";
 // Since they aren't all exported, we'll rely on UI.initEventDelegation and manual triggers.
 
 async function setupFullApp() {
+	// Ensure desktop width for tests
+	Object.defineProperty(window, "innerWidth", {
+		writable: true,
+		configurable: true,
+		value: 1024,
+	});
+
 	// Add styles for visibility tests
 	if (!document.getElementById("test-styles")) {
 		const style = document.createElement("style");
@@ -83,11 +90,12 @@ async function setupFullApp() {
                 <button id="closeCalendarDialogBtn">Close</button>
             </dialog>
             
-            <dialog class="image-dialog"><img src="" /><button class="image-dialog-close">X</button></dialog>
+            <dialog id="eventPopover"></dialog>
+            <div id="imagePopover" popover="auto" class="image-dialog"><img src="" /><button class="image-dialog-close">X</button></div>
             <dialog id="infoDialog">Info content</dialog>
     `;
 
-	// Re-initialize UI
+	// Re-initialize UI state and delegation
 	UI.initEventDelegation();
 	// Force initial render
 	UI.renderList($localEntries.get());
@@ -249,10 +257,11 @@ describe("Happenings High-Fidelity UI Tests", () => {
 			});
 			expect(card).toHaveAttribute("aria-expanded", "false");
 
-			fireEvent.keyDown(card, { key: "Enter" });
+			card.focus();
+			fireEvent.keyDown(card, { key: "Enter", bubbles: true });
 			expect(card).toHaveAttribute("aria-expanded", "true");
 
-			fireEvent.keyDown(card, { key: " " }); // Space should also work
+			fireEvent.keyDown(card, { key: " ", bubbles: true }); // Space should also work
 			expect(card).toHaveAttribute("aria-expanded", "false");
 		});
 
@@ -341,7 +350,9 @@ describe("Happenings High-Fidelity UI Tests", () => {
 			// Mock handleSubmit duplication check
 			form.addEventListener("submit", (e) => {
 				e.preventDefault();
-				const exists = $localEntries.get().some((e) => e.url === input.value);
+				const exists = $localEntries
+					.get()
+					.some((entry) => entry.url === input.value);
 				if (exists) {
 					UI.emit("statusUpdate", { message: "Already exists" });
 					return;
@@ -411,9 +422,11 @@ describe("Happenings High-Fidelity UI Tests", () => {
 
 				try {
 					await API.addLink(input.value);
-				} catch (err) {
+				} catch {
 					UI.emit("statusUpdate", { message: "Failed", isError: true });
-					setLocalEntries($localEntries.get().filter((e) => e.id !== tempId));
+					setLocalEntries(
+						$localEntries.get().filter((entry) => entry.id !== tempId),
+					);
 				}
 			});
 
@@ -446,14 +459,12 @@ describe("Happenings High-Fidelity UI Tests", () => {
 			]);
 
 			const previewBtn = await screen.findByLabelText("Preview image");
-			const dialog = document.querySelector(
-				".image-dialog",
-			) as HTMLDialogElement;
+			const dialog = document.getElementById("imagePopover") as HTMLElement;
 			const img = dialog.querySelector("img") as HTMLImageElement;
-			dialog.showModal = vi.fn();
+			(dialog as any).showPopover = vi.fn();
 
 			await fireEvent.click(previewBtn);
-			expect(dialog.showModal).toHaveBeenCalled();
+			expect((dialog as any).showPopover).toHaveBeenCalled();
 			expect(img.src).toContain("a.jpg");
 		});
 

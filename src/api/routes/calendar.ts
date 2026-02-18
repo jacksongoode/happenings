@@ -50,8 +50,8 @@ export const generateICS = (entries: LinkEntry[]): string => {
 			} =>
 				Boolean(
 					entry.details?.title &&
-						entry.details?.startDate &&
-						entry.details.startDate !== EVENT_CONSTANTS.SQL_FALLBACK_DATE,
+					entry.details?.startDate &&
+					entry.details.startDate !== EVENT_CONSTANTS.SQL_FALLBACK_DATE,
 				),
 		)
 		.forEach((entry) => {

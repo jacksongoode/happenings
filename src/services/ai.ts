@@ -593,7 +593,9 @@ export class EventParserService {
 			console.warn(
 				`Resolved URL "${resolvedUrl.href}" has non-HTTP(S) protocol.`,
 			);
-		} catch (_e) {}
+		} catch {
+			// Ignore resolving errors
+		}
 		return undefined;
 	}
 

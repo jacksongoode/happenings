@@ -18,14 +18,13 @@ import {
 // --- Module State ---
 let statusTimeout: NodeJS.Timeout | null = null;
 const eventListeners = new Map<string, ((data: any) => void)[]>();
-let imageDialog: HTMLElement | null = null;
-let imageDialogImg: HTMLImageElement | null = null;
-let eventPopover: HTMLElement | null = null;
+let delegationInitialized = false;
 
 // --- Event Bus ---
 export const on = (event: string, callback: (data: any) => void) => {
 	if (!eventListeners.has(event)) eventListeners.set(event, []);
-	eventListeners.get(event)?.push(callback);
+	const handlers = eventListeners.get(event)!;
+	if (!handlers.includes(callback)) handlers.push(callback);
 };
 
 export const emit = (event: string, data: any) => {
@@ -38,12 +37,10 @@ export const emit = (event: string, data: any) => {
 const isMobile = () => window.innerWidth < 640;
 
 const getDialogs = () => {
-	if (!imageDialog) {
-		imageDialog = document.getElementById("imagePopover");
-		imageDialogImg = imageDialog?.querySelector("img") || null;
-		eventPopover = document.getElementById("eventPopover");
-	}
-	return { dialog: imageDialog, img: imageDialogImg, eventPopover };
+	const dialog = document.getElementById("imagePopover");
+	const img = dialog?.querySelector("img") as HTMLImageElement | null;
+	const popover = document.getElementById("eventPopover");
+	return { dialog, img, eventPopover: popover };
 };
 
 const setExpansionState = (item: HTMLElement, expand: boolean): void => {
@@ -61,10 +58,10 @@ const setExpansionState = (item: HTMLElement, expand: boolean): void => {
 };
 
 const showEventModal = (entry: LinkEntry) => {
-	const { eventPopover } = getDialogs();
-	if (!eventPopover) return;
+	const dialogs = getDialogs();
+	if (!dialogs.eventPopover) return;
 
-	syncTheme(eventPopover);
+	syncTheme(dialogs.eventPopover);
 
 	const modalContent = document.createElement("div");
 	modalContent.className = "p-2";
@@ -72,12 +69,12 @@ const showEventModal = (entry: LinkEntry) => {
 	li.classList.add("modal-card");
 	modalContent.appendChild(li);
 
-	eventPopover.innerHTML = "";
-	eventPopover.appendChild(modalContent);
+	dialogs.eventPopover.innerHTML = "";
+	dialogs.eventPopover.appendChild(modalContent);
 	setExpansionState(li, true);
 
-	initIcons(eventPopover);
-	(eventPopover as any).showModal();
+	initIcons(dialogs.eventPopover);
+	(dialogs.eventPopover as any).showModal();
 };
 
 const toggleItemExpansion = (listItem: HTMLElement): void => {
@@ -259,7 +256,7 @@ const setupPastEventsHandlers = (sectionLi: HTMLElement) => {
 			const pastIds = $localEntries
 				.get()
 				.filter((entry) => entry.details?.date && isInPast(entry.details.date))
-				.map((e) => e.id)
+				.map((entry) => entry.id)
 				.filter(Boolean) as string[];
 			if (
 				pastIds.length === 0 ||
@@ -276,9 +273,11 @@ const setupPastEventsHandlers = (sectionLi: HTMLElement) => {
 				});
 				const deletedSet = new Set(pastIds);
 				setLocalEntries(
-					$localEntries.get().filter((e) => !e.id || !deletedSet.has(e.id)),
+					$localEntries
+						.get()
+						.filter((entry) => !entry.id || !deletedSet.has(entry.id)),
 				);
-			} catch (_error) {
+			} catch {
 				emit("statusUpdate", {
 					message: "Error deleting past events",
 					isError: true,
@@ -334,7 +333,7 @@ export const refreshList = async (): Promise<void> => {
 	try {
 		const { initializeData } = await import("../app");
 		await initializeData();
-	} catch (_error) {
+	} catch {
 		emit("statusUpdate", {
 			message: "Failed to refresh event list",
 			isError: true,
@@ -480,6 +479,9 @@ export const renderList = (entries: LinkEntry[]): void => {
 };
 
 export const initEventDelegation = (): void => {
+	if (delegationInitialized) return;
+	delegationInitialized = true;
+
 	on("deleteEntry", (id: string) => {
 		// If the expanded card is being deleted, collapse it
 		if ($expandedEventId.get() === id) $expandedEventId.set(null);
@@ -534,10 +536,7 @@ export const initEventDelegation = (): void => {
 		);
 	});
 
-	document
-		.getElementById("linkList")
-		?.addEventListener("click", (e) => handleListClick(e));
-	document.getElementById("eventPopover")?.addEventListener("click", (e) => {
+	document.addEventListener("click", (e) => {
 		const target = e.target as HTMLElement;
 		if (target.id === "eventPopover") {
 			(target as any).close();
@@ -547,12 +546,16 @@ export const initEventDelegation = (): void => {
 	});
 
 	document.addEventListener("keydown", (e) => {
-		if (
-			(e.key === "Enter" || e.key === " ") &&
-			(e.target as HTMLElement).matches('li[data-url][tabindex="0"]')
-		) {
-			e.preventDefault();
-			toggleItemExpansion(e.target as HTMLElement);
+		if (e.key === "Enter" || e.key === " ") {
+			const target = e.target as HTMLElement;
+			const card = target.closest("li.event-card") as HTMLElement;
+			if (
+				card &&
+				(card === target || !target.closest("button, a, input, textarea"))
+			) {
+				e.preventDefault();
+				toggleItemExpansion(card);
+			}
 		}
 	});
 };
@@ -568,8 +571,8 @@ const handleListClick = (e: MouseEvent) => {
 	if (target.closest(".delete-btn")) {
 		if (listItem.dataset.id) handleDeleteById(listItem.dataset.id);
 		if (listItem.classList.contains("modal-card")) {
-			const { eventPopover } = getDialogs();
-			if (eventPopover) (eventPopover as any).close();
+			const dialogs = getDialogs();
+			if (dialogs.eventPopover) (dialogs.eventPopover as any).close();
 		}
 		return;
 	}
@@ -581,9 +584,9 @@ const handleListClick = (e: MouseEvent) => {
 				imgUrl,
 				listItem.querySelector('[data-field="title"]')?.textContent ||
 					undefined,
-				dialog as any,
+				dialog,
 				img,
-				eventPopover as any,
+				eventPopover,
 			);
 		}
 		return;
@@ -603,8 +606,8 @@ const handleListClick = (e: MouseEvent) => {
 		e.stopPropagation();
 		// In the mobile modal, tapping the header closes the dialog
 		if (listItem.classList.contains("modal-card")) {
-			const { eventPopover } = getDialogs();
-			if (eventPopover) (eventPopover as any).close();
+			const dialogs = getDialogs();
+			if (dialogs.eventPopover) (dialogs.eventPopover as any).close();
 			return;
 		}
 		toggleItemExpansion(listItem);
@@ -638,15 +641,16 @@ onSet($expandedEventId, ({ newValue: expandedId }) => {
 });
 
 export const closeImageDialog = (): void => {
-	if (!imageDialog || !imageDialogImg) return;
-	imageDialog.classList.remove("loading");
+	const { dialog, img } = getDialogs();
+	if (!dialog || !img) return;
+	dialog.classList.remove("loading");
 	try {
-		(imageDialog as any).hidePopover();
-	} catch (e) {
+		(dialog as any).hidePopover();
+	} catch {
 		// Fallback for older browsers or if it was a dialog
-		if ((imageDialog as any).close) (imageDialog as any).close();
+		if ((dialog as any).close) (dialog as any).close();
 	}
-	imageDialogImg.src = "";
+	img.src = "";
 };
 
 // For backward compatibility (legacy UI object export)

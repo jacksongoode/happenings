@@ -26,7 +26,9 @@ export function decodeAllEscapes(text: string): string {
 			if (/%[0-9A-Fa-f]{2}/.test(decoded)) {
 				decoded = decodeURIComponent(decoded);
 			}
-		} catch (_uriError) {}
+		} catch {
+			// Ignore URI decoding errors
+		}
 
 		// 5. Normalize whitespace
 		return decoded.replace(/\s+/g, " ").trim();

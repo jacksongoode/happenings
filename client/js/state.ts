@@ -136,7 +136,7 @@ function getUserEntriesFromStorage(): LinkEntry[] {
 		console.warn(
 			"User entries from storage was not an array. Clearing malformed data.",
 		);
-	} catch (_e) {
+	} catch {
 		console.error(
 			"Error parsing user entries from storage. Clearing potentially corrupted data.",
 		);

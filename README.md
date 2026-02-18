@@ -31,7 +31,6 @@ Essential steps to deploy your own instance.
    ```
 
 2. Configure `wrangler.toml`:
-
    - Open `wrangler.toml`. You'll add resource IDs/names to this file in the Deployment steps.
 
 3. Set up secrets using Wrangler:

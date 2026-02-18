@@ -1,4 +1,4 @@
-import { EVENT_CONSTANTS, FIELD_FALLBACKS } from "../../../common/constants";
+import { FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails } from "../../../common/types";
 import { API } from "../api";
 import { $localEntries, setLocalEntries } from "../state";

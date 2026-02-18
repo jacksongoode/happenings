@@ -4,7 +4,7 @@
 
 import type { EntryDetails, LinkEntry, User } from "../../common/types"; // Import shared types
 import { API_CONFIG } from "./constants";
-import { sleep, withRetries } from "./utils";
+import { withRetries } from "./utils";
 
 type UserCacheData = User & { id: string };
 
@@ -60,12 +60,10 @@ async function handleApiResponse(response: Response): Promise<any> {
 	try {
 		const body = await response.json();
 		// Many of our API responses wrap the actual data in a 'data' property.
-		return body && Object.prototype.hasOwnProperty.call(body, "data")
-			? body.data
-			: body;
+		return body && Object.hasOwn(body, "data") ? body.data : body;
 	} catch (e) {
 		console.error("Failed to parse JSON response", e);
-		throw new Error("Invalid JSON response from server");
+		throw new Error("Invalid JSON response from server", { cause: e });
 	}
 }
 
@@ -260,7 +258,7 @@ const API = {
 				};
 				return userCache;
 			}
-		} catch (_error: any) {
+		} catch {
 			// Fail silently and return null state
 		}
 
