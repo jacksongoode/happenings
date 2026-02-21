@@ -4,7 +4,6 @@ import { API_CONFIG, IMAGE_CONFIG } from "./constants";
 /**
  * Fetches initial data from the API and populates the local state.
  */
-import { initIcons } from "./icons";
 import {
 	compressImage,
 	formatFileSize,
@@ -19,6 +18,7 @@ import {
 	USER_ENTRIES_STORAGE_KEY,
 } from "./state";
 import ThemeManager from "./theme";
+import { Icon } from "./ui/templates";
 import { UI } from "./ui";
 import {
 	compareUrls,
@@ -961,11 +961,7 @@ if (typeof document !== "undefined") {
 		}
 
 		// Render cached entries immediately to avoid empty list on first paint
-		// This now automatically hydrates icons for the list
 		UI.renderList($localEntries.get());
-
-		// Hydrate the rest of the static UI icons (header, forms, etc.)
-		initIcons();
 
 		initializeAppAuth().catch((error) => {
 			console.error("Critical error during app initialization:", error);
@@ -982,7 +978,6 @@ if (typeof document !== "undefined") {
 			) as HTMLButtonElement | null;
 			if (!userButton) return;
 
-			userButton.classList.toggle("hidden", !user.isAuthenticated);
 			userButton.classList.toggle("authenticated-user", user.isAuthenticated);
 
 			if (user.isAuthenticated) {
@@ -996,6 +991,9 @@ if (typeof document !== "undefined") {
 				if (linkInput) {
 					setTimeout(() => linkInput.focus(), 0);
 				}
+			} else {
+				userButton.innerHTML = Icon("log-in", 20);
+				userButton.title = "Sign In";
 			}
 		});
 

@@ -3,7 +3,6 @@ import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { API } from "../api";
 import { handleDeleteById } from "../app";
-import { initIcons } from "../icons";
 import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
@@ -11,6 +10,7 @@ import { groupEntriesByDate, isInPast } from "./logic";
 import {
 	CardExpanded,
 	CardHeader,
+	Icon,
 	PastEventsHeader,
 	SectionDivider,
 } from "./templates";
@@ -73,8 +73,7 @@ const showEventModal = (entry: LinkEntry) => {
 	dialogs.eventPopover.appendChild(modalContent);
 	setExpansionState(li, true);
 
-	initIcons(dialogs.eventPopover);
-	(dialogs.eventPopover as any).showModal();
+	(dialogs.eventPopover as HTMLDialogElement).showModal();
 };
 
 const toggleItemExpansion = (listItem: HTMLElement): void => {
@@ -119,7 +118,10 @@ export const updateEventCard = (
 
 	// Only update innerHTML if we aren't in the middle of an edit
 	if (!li.classList.contains("editing")) {
-		li.innerHTML = getEventCardContent(entry);
+		const newHtml = getEventCardContent(entry);
+		if (li.innerHTML !== newHtml) {
+			li.innerHTML = newHtml;
+		}
 		// Sync expansion state from the store after innerHTML replacement
 		const isExpanded = $expandedEventId.get() === entry.id;
 		setExpansionState(li, isExpanded);
@@ -221,73 +223,54 @@ const createSection = (
 	return section;
 };
 
-const setupPastEventsHandlers = (sectionLi: HTMLElement) => {
+const togglePastSection = (sectionLi: HTMLElement) => {
+	const isExpanding = sectionLi.getAttribute("aria-expanded") !== "true";
+	setExpansionState(sectionLi, isExpanding);
 	const toggleButton = sectionLi.querySelector(".toggle-indicator");
-	const toggleSection = () => {
-		const isExpanding = sectionLi.getAttribute("aria-expanded") !== "true";
-		setExpansionState(sectionLi, isExpanding);
-		if (toggleButton) toggleButton.classList.toggle("rotate-90", isExpanding);
-	};
+	if (toggleButton) toggleButton.classList.toggle("rotate-90", isExpanding);
+};
 
-	toggleButton?.addEventListener("click", (e) => {
-		e.stopPropagation();
-		toggleSection();
-	});
-	sectionLi.addEventListener("click", (e) => {
-		const target = e.target as HTMLElement;
-		const closestCard = target.closest(".event-card");
-		if (closestCard && closestCard !== sectionLi) return;
-		if (!target.closest("button") && !target.closest(".expandedDetails"))
-			toggleSection();
-	});
+const handleClearPast = async (btn: HTMLButtonElement) => {
+	const pastIds = $localEntries
+		.get()
+		.filter((entry) => entry.details?.date && isInPast(entry.details.date))
+		.map((entry) => entry.id)
+		.filter(Boolean) as string[];
 
-	sectionLi.addEventListener("keydown", (e) => {
-		if ((e.key === "Enter" || e.key === " ") && e.target === sectionLi) {
-			e.preventDefault();
-			toggleSection();
-		}
-	});
+	if (
+		pastIds.length === 0 ||
+		!confirm(`Delete all ${pastIds.length} past events?`)
+	)
+		return;
 
-	sectionLi
-		.querySelector(".clear-past-btn")
-		?.addEventListener("click", async (e) => {
-			e.stopPropagation();
-			const btn = e.currentTarget as HTMLButtonElement;
-			const pastIds = $localEntries
-				.get()
-				.filter((entry) => entry.details?.date && isInPast(entry.details.date))
-				.map((entry) => entry.id)
-				.filter(Boolean) as string[];
-			if (
-				pastIds.length === 0 ||
-				!confirm(`Delete all ${pastIds.length} past events?`)
-			)
-				return;
-
-			btn.disabled = true;
-			btn.textContent = "Clearing...";
-			try {
-				await API.delete(pastIds);
-				emit("statusUpdate", {
-					message: `Deleted ${pastIds.length} past event(s)`,
-				});
-				const deletedSet = new Set(pastIds);
-				setLocalEntries(
-					$localEntries
-						.get()
-						.filter((entry) => !entry.id || !deletedSet.has(entry.id)),
-				);
-			} catch {
-				emit("statusUpdate", {
-					message: "Error deleting past events",
-					isError: true,
-				});
-				refreshList();
-			} finally {
-				btn.disabled = false;
-				btn.textContent = "Clear All";
-			}
+	btn.disabled = true;
+	const originalText = btn.textContent;
+	btn.textContent = "Clearing...";
+	try {
+		await API.delete(pastIds);
+		emit("statusUpdate", {
+			message: `Deleted ${pastIds.length} past event(s)`,
 		});
+		const deletedSet = new Set(pastIds);
+		setLocalEntries(
+			$localEntries
+				.get()
+				.filter((entry) => !entry.id || !deletedSet.has(entry.id)),
+		);
+	} catch {
+		emit("statusUpdate", {
+			message: "Error deleting past events",
+			isError: true,
+		});
+		refreshList();
+	} finally {
+		btn.disabled = false;
+		btn.textContent = originalText;
+	}
+};
+
+const setupPastEventsHandlers = (_sectionLi: HTMLElement) => {
+	// Handlers are now handled via global delegation in handleListClick
 };
 
 export const createPastEventsSection = (
@@ -438,8 +421,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 	// 4. Render
 	const existing = new Map<string, HTMLElement>();
 	list.querySelectorAll("[data-section-id]").forEach((el) => {
-		const sid = (el as HTMLElement).dataset.sectionId;
-		if (sid) existing.set(sid, el as HTMLElement);
+		existing.set((el as HTMLElement).dataset.sectionId!, el as HTMLElement);
 	});
 
 	const newEls = sections.map((s) => {
@@ -456,9 +438,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 		return el;
 	});
 
-	existing.forEach((el) => {
-		el.remove();
-	});
+	existing.forEach((el) => el.remove());
 	newEls.forEach((el, i) => {
 		if (el && list.children[i] !== el) {
 			list.insertBefore(el, list.children[i] || null);
@@ -472,10 +452,18 @@ export const renderList = (entries: LinkEntry[]): void => {
 			setExpansionState(pastEl as HTMLElement, true);
 	}
 
-	requestAnimationFrame(() => {
-		list.classList.toggle("list-visible", entries.length > 0);
-		initIcons(list);
-	});
+	list.classList.toggle("list-visible", entries.length > 0);
+	if (entries.length === 0) {
+		document.documentElement.classList.remove("has-cached-entries");
+	}
+
+	try {
+		if (typeof localStorage !== "undefined") {
+			localStorage.setItem("happenings_list_html", list.innerHTML);
+		}
+	} catch (e) {
+		console.warn("Could not cache list HTML", e);
+	}
 };
 
 export const initEventDelegation = (): void => {
@@ -523,11 +511,10 @@ export const initEventDelegation = (): void => {
 		clearTimeout(statusTimeout as NodeJS.Timeout);
 		statusBar.innerHTML = `
 			<div class="flex items-center gap-3">
-				<i data-lucide="info"></i>
+				${Icon("info")}
 				<span>${data.message}</span>
 			</div>
 		`.trim();
-		initIcons(statusBar);
 		statusBar.classList.toggle("error", data.isError || false);
 		statusBar.classList.add("visible");
 		statusTimeout = setTimeout(
@@ -539,7 +526,7 @@ export const initEventDelegation = (): void => {
 	document.addEventListener("click", (e) => {
 		const target = e.target as HTMLElement;
 		if (target.id === "eventPopover") {
-			(target as any).close();
+			(target as HTMLDialogElement).close();
 			return;
 		}
 		handleListClick(e);
@@ -549,12 +536,18 @@ export const initEventDelegation = (): void => {
 		if (e.key === "Enter" || e.key === " ") {
 			const target = e.target as HTMLElement;
 			const card = target.closest("li.event-card") as HTMLElement;
+
+			// Only trigger if we are focusing the card itself and NOT an input/button inside it
 			if (
 				card &&
-				(card === target || !target.closest("button, a, input, textarea"))
+				(target === card || !target.closest("button, a, input, textarea"))
 			) {
 				e.preventDefault();
-				toggleItemExpansion(card);
+				if (card.dataset.role === "past-events-container") {
+					togglePastSection(card);
+				} else {
+					toggleItemExpansion(card);
+				}
 			}
 		}
 	});
@@ -563,16 +556,33 @@ export const initEventDelegation = (): void => {
 const handleListClick = (e: MouseEvent) => {
 	const target = e.target as HTMLElement;
 	const listItem = target.closest(
-		'li[data-url][tabindex="0"]',
+		'li.event-card[tabindex="0"]',
 	) as HTMLElement | null;
 	if (!listItem) return;
+
+	// Handle Past Events Section Toggle
+	if (listItem.dataset.role === "past-events-container") {
+		const clearBtn = target.closest(".clear-past-btn");
+		if (clearBtn) {
+			e.stopPropagation();
+			handleClearPast(clearBtn as HTMLButtonElement);
+			return;
+		}
+
+		if (!target.closest(".expandedDetails")) {
+			togglePastSection(listItem);
+		}
+		return;
+	}
+
 	const url = decodeURIComponent(listItem.dataset.url || "");
 
 	if (target.closest(".delete-btn")) {
 		if (listItem.dataset.id) handleDeleteById(listItem.dataset.id);
 		if (listItem.classList.contains("modal-card")) {
 			const dialogs = getDialogs();
-			if (dialogs.eventPopover) (dialogs.eventPopover as any).close();
+			if (dialogs.eventPopover)
+				(dialogs.eventPopover as HTMLDialogElement).close();
 		}
 		return;
 	}

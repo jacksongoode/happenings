@@ -45,7 +45,11 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
  * @param serverEntries The fresh array of LinkEntry objects from the server.
  */
 export const mergeInitialEntries = (serverEntries: LinkEntry[]) => {
-	setLocalEntries(serverEntries);
+	const currentEntries = $localEntries.get();
+	const tempEntries = currentEntries.filter((entry) =>
+		entry.id.startsWith("temp-"),
+	);
+	setLocalEntries([...serverEntries, ...tempEntries]);
 };
 
 /**
