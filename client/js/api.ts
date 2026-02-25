@@ -4,7 +4,6 @@
 
 import type { EntryDetails, LinkEntry, User } from "../../common/types"; // Import shared types
 import { API_CONFIG } from "./constants";
-import { withRetries } from "./utils";
 
 type UserCacheData = User & { id: string };
 
@@ -72,7 +71,7 @@ async function handleApiResponse(response: Response): Promise<any> {
  */
 const API = {
 	/**
-	 * Makes a request to the API with retries
+	 * Makes a single request to the API
 	 * @param {string} endpoint - The API endpoint
 	 * @param {Object} options - Fetch options
 	 * @returns {Promise<any>} The response data
@@ -111,14 +110,7 @@ const API = {
 			}
 		};
 
-		// Skip retries for auth-related endpoints to avoid unexpected multiple attempts (e.g. login)
-		if (
-			API_CONFIG.AUTH_ENDPOINTS.some((authEp) => endpoint.startsWith(authEp))
-		) {
-			return makeRequest();
-		}
-
-		return withRetries(makeRequest);
+		return makeRequest();
 	},
 
 	/**

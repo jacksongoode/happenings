@@ -257,6 +257,7 @@ export class EventParserService {
 		visitorTimezone?: string,
 		visitorLanguage?: string,
 		baseUrl?: string,
+		ctx?: ExecutionContext,
 	) {
 		const startTime = performance.now();
 		const timings: Record<string, number> = {};
@@ -374,7 +375,7 @@ export class EventParserService {
 			}
 			timings.process = performance.now() - processStart;
 
-			// Start AI call and Debug Session creation in parallel
+			// Start AI call
 			const processedPrompt = this._preparePromptContext(
 				eventPromptTemplate,
 				visitorTimezone,
@@ -382,10 +383,8 @@ export class EventParserService {
 				postDateHint,
 			);
 
-			let text: string | null = null;
-			let debugUrl = "";
 			const aiStart = performance.now();
-			const aiRequest = (this.textClient as any).chat.completions.create({
+			const completion = await (this.textClient as any).chat.completions.create({
 				model: this.textModel,
 				messages: [
 					{ role: "system", content: processedPrompt },
@@ -394,30 +393,7 @@ export class EventParserService {
 				temperature: 0.1,
 				response_format: { type: "json_object" },
 			});
-
-			const debugSessionRequest = this.debugLogger.createDebugSession(
-				{
-					url: decodedUrl,
-					parser: parser?.constructor.name,
-					image,
-					originalSize:
-						typeof initialContent === "string"
-							? initialContent.length
-							: JSON.stringify(initialContent).length,
-					processedSize: contentForAI.length,
-					originalContent: initialContent,
-					processedContent: contentForAI,
-					performance: { ...timings },
-				},
-				baseUrl,
-			);
-
-			const [completion, dUrl] = await Promise.all([
-				aiRequest,
-				debugSessionRequest,
-			]);
-			text = completion.choices[0].message.content;
-			debugUrl = dUrl;
+			const text = completion.choices[0].message.content;
 			timings.ai = performance.now() - aiStart;
 
 			const r2Url = await imageUploadPromise;
@@ -437,31 +413,55 @@ export class EventParserService {
 				return this.getFallback({ image });
 			}
 
-			// Parallelize final metadata updates (KV and Debug)
-			const finalUpdates: Promise<any>[] = [
-				this.kv.put(cacheKey, JSON.stringify(details), {
-					expirationTtl: 86400,
-				}),
-				this.debugLogger.updateDebugSession(debugUrl, {
-					url: decodedUrl,
-					parser: parser?.constructor.name,
-					image,
-					originalSize:
-						typeof initialContent === "string"
-							? initialContent.length
-							: JSON.stringify(initialContent).length,
-					processedSize: contentForAI.length,
-					originalContent: initialContent,
-					processedContent: contentForAI,
-					aiResponse: text,
-					performance: timings,
-					parsedResponse: details,
-				}),
-			];
+			const persistAnalysisArtifacts = async () => {
+				try {
+					const debugUrl = await this.debugLogger.createDebugSession(
+						{
+							url: decodedUrl,
+							parser: parser?.constructor.name,
+							image,
+							originalSize:
+								typeof initialContent === "string"
+									? initialContent.length
+									: JSON.stringify(initialContent).length,
+							processedSize: contentForAI.length,
+							originalContent: initialContent,
+							processedContent: contentForAI,
+							performance: { ...timings },
+						},
+						baseUrl,
+					);
 
-			// We await them here to ensure they complete before the worker might spin down,
-			// but they run in parallel.
-			await Promise.all(finalUpdates);
+					await Promise.all([
+						this.kv.put(cacheKey, JSON.stringify(details), {
+							expirationTtl: 86400,
+						}),
+						this.debugLogger.updateDebugSession(debugUrl, {
+							url: decodedUrl,
+							parser: parser?.constructor.name,
+							image,
+							originalSize:
+								typeof initialContent === "string"
+									? initialContent.length
+									: JSON.stringify(initialContent).length,
+							processedSize: contentForAI.length,
+							originalContent: initialContent,
+							processedContent: contentForAI,
+							aiResponse: text,
+							performance: timings,
+							parsedResponse: details,
+						}),
+					]);
+				} catch (error) {
+					console.warn("Non-critical analysis persistence failed:", error);
+				}
+			};
+
+			if (ctx) {
+				ctx.waitUntil(persistAnalysisArtifacts());
+			} else {
+				await persistAnalysisArtifacts();
+			}
 
 			return details;
 		} catch (error) {

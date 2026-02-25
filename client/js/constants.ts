@@ -8,15 +8,6 @@ export const API_CONFIG = {
 		LINK_ANALYSIS: 15000,
 		PHOTO_ANALYSIS: 25000, // Slightly longer than server to account for upload
 	},
-	AUTH_ENDPOINTS: [
-		"me",
-		"login",
-		"logout",
-		"register",
-		"account",
-		"me/calendar-url",
-		"me/regenerate-calendar-token",
-	],
 };
 
 export const IMAGE_CONFIG = {
