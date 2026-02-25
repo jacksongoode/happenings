@@ -19,9 +19,11 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 		listItem.querySelectorAll(".editable").forEach((field) => {
 			const fieldElement = field as HTMLElement;
 			if (!fieldElement.dataset.field) return;
-			fields[fieldElement.dataset.field] = fieldElement.textContent || "";
+			const initialValue =
+				fieldElement.dataset.rawValue || fieldElement.textContent || "";
+			fields[fieldElement.dataset.field] = initialValue;
 			const input = document.createElement("textarea");
-			input.value = fieldElement.textContent || "";
+			input.value = initialValue;
 			input.dataset.field = fieldElement.dataset.field;
 
 			const styles = window.getComputedStyle(fieldElement);

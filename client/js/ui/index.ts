@@ -67,6 +67,7 @@ const showEventModal = (entry: LinkEntry) => {
 	modalContent.className = "p-2";
 	const li = renderEventCard(entry);
 	li.classList.add("modal-card");
+	li.removeAttribute("tabindex");
 	modalContent.appendChild(li);
 
 	dialogs.eventPopover.innerHTML = "";
@@ -74,10 +75,12 @@ const showEventModal = (entry: LinkEntry) => {
 	setExpansionState(li, true);
 
 	(dialogs.eventPopover as HTMLDialogElement).showModal();
+	(document.activeElement as HTMLElement)?.blur();
 };
 
 const toggleItemExpansion = (listItem: HTMLElement): void => {
 	if (isMobile()) {
+		listItem.blur();
 		const entryId = listItem.dataset.id;
 		const entry = $localEntries.get().find((e) => e.id === entryId);
 		if (entry) showEventModal(entry);
@@ -556,7 +559,7 @@ export const initEventDelegation = (): void => {
 const handleListClick = (e: MouseEvent) => {
 	const target = e.target as HTMLElement;
 	const listItem = target.closest(
-		'li.event-card[tabindex="0"]',
+		"li.event-card",
 	) as HTMLElement | null;
 	if (!listItem) return;
 
