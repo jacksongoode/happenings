@@ -13,7 +13,6 @@ import {
 import { getMapLink } from "../../common/utils/event-utils";
 import { RetriableError, retry } from "../../common/utils/retry-utils";
 import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
-import type { AiProvider } from "../declarations";
 import { generateImageHash } from "../utils/crypto-utils";
 import { tryDiscoverAndStoreFavicon } from "../utils/favicon-utils";
 import { networkRequest } from "../utils/network-utils";
@@ -47,7 +46,6 @@ export class EventParserService {
 	}
 
 	constructor(
-		private provider: AiProvider,
 		private textClient: AiClient,
 		private visionClient: AiClient,
 		private kv: KVNamespace,
@@ -264,137 +262,26 @@ export class EventParserService {
 
 		const decodedUrl = decodeURIComponent(url);
 		const cacheKey = `analysis:${decodedUrl}`;
-
 		let image: string | undefined;
 
 		try {
-			let initialContent: string | Record<string, any> = "";
-			let contentType: "json" | "html" = "html";
+			const {
+				parser,
+				initialContent,
+				contentForAI,
+				imageUploadPromise,
+				postDateHint,
+				image: initialImage,
+			} = await this.fetchAndPrepareContent(decodedUrl, baseUrl, timings);
+			image = initialImage;
 
-			const fetchStart = performance.now();
-			const parser = ParserRegistry.getParser(decodedUrl);
-
-			if (parser instanceof InstagramParser) {
-				try {
-					const result = await parser.fetchContent(decodedUrl);
-					initialContent =
-						result.type === "json"
-							? {
-									...(result.content as Record<string, any>),
-									og_data: result.og_data,
-								}
-							: result.content;
-					contentType = result.type;
-				} catch (error) {
-					console.warn("Parser fetch failed:", error);
-				}
-			}
-
-			if (!initialContent) {
-				const response = await networkRequest(decodedUrl);
-				initialContent = await response.text();
-				contentType = "html";
-			}
-			timings.fetch = performance.now() - fetchStart;
-
-			let contentForAI: string;
-			let imageUploadPromise: Promise<string | null> = Promise.resolve(null);
-			let postDateHint: string | undefined;
-
-			const processStart = performance.now();
-
-			// Extract Favicon in the background (Abstracted Discovery)
-			tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent);
-
-			if (parser instanceof InstagramParser) {
-				const details = parser.parseContent(
-					initialContent,
-					contentType,
-					decodedUrl,
-				);
-				const imageUrl = clean(details?.image);
-
-				if (imageUrl && isValidUrl(imageUrl)) {
-					imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
-				}
-				image = imageUrl;
-				postDateHint = details?.startDate;
-
-				contentForAI = JSON.stringify(
-					{
-						_type: "instagram",
-						caption: details?.description || "",
-						accessibility_caption: details?.accessibility_caption || "",
-						image: imageUrl,
-						hashtags: details?.hashtags || [],
-						mentions: details?.mentions || [],
-						user: details?.user?.username,
-						location_title: details?.location_title,
-						location: details?.location,
-						post_date: details?.startDate,
-					},
-					null,
-					2,
-				);
-			} else {
-				const htmlContent =
-					typeof initialContent === "string"
-						? initialContent
-						: JSON.stringify(initialContent);
-
-				// Truncate raw HTML to save CPU on cleaning/scraping
-				const truncatedHtml = htmlContent.slice(
-					0,
-					NETWORK_CONSTANTS.MAX_PROCESSING_HTML_CHARS,
-				);
-
-				// Run scraper and cleaning in parallel
-				const [metadata, textContent] = await Promise.all([
-					scraper({ url: decodedUrl, html: truncatedHtml }),
-					Promise.resolve().then(() => cleanHtmlForAi(truncatedHtml)),
-				]);
-
-				image = clean(metadata.image);
-
-				const jsonLdScripts =
-					truncatedHtml.match(
-						/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
-					) || [];
-				const jsonLdContent = jsonLdScripts
-					.map((script) => {
-						const match = script.match(/>([\s\S]*?)<\/script>/);
-						return match ? match[1].trim() : "";
-					})
-					.join("\n\n");
-
-				contentForAI =
-					`${metadata.title}\n${metadata.description}\n\n${jsonLdContent}\n\n${textContent}`.slice(
-						0,
-						this.maxContentLength,
-					);
-			}
-			timings.process = performance.now() - processStart;
-
-			// Start AI call
-			const processedPrompt = this._preparePromptContext(
-				eventPromptTemplate,
+			const text = await this.runTextExtraction(
+				contentForAI,
 				visitorTimezone,
 				visitorLanguage,
 				postDateHint,
+				timings,
 			);
-
-			const aiStart = performance.now();
-			const completion = await (this.textClient as any).chat.completions.create({
-				model: this.textModel,
-				messages: [
-					{ role: "system", content: processedPrompt },
-					{ role: "user", content: contentForAI },
-				],
-				temperature: 0.1,
-				response_format: { type: "json_object" },
-			});
-			const text = completion.choices[0].message.content;
-			timings.ai = performance.now() - aiStart;
 
 			const r2Url = await imageUploadPromise;
 			if (r2Url) image = r2Url;
@@ -413,55 +300,268 @@ export class EventParserService {
 				return this.getFallback({ image });
 			}
 
-			const buildDebugInfoBase = () => ({
-				url: decodedUrl,
-				parser: parser?.constructor.name,
-				image,
-				originalSize:
-					typeof initialContent === "string"
-						? initialContent.length
-						: JSON.stringify(initialContent).length,
-				processedSize: contentForAI.length,
-				originalContent: initialContent,
-				processedContent: contentForAI,
-			});
-
-			const persistAnalysisArtifacts = async () => {
-				try {
-					const debugUrl = await this.debugLogger.createDebugSession(
-						{
-							...buildDebugInfoBase(),
-							performance: { ...timings },
-						},
-						baseUrl,
-					);
-
-					await Promise.all([
-						this.kv.put(cacheKey, JSON.stringify(details), {
-							expirationTtl: 86400,
-						}),
-						this.debugLogger.updateDebugSession(debugUrl, {
-							...buildDebugInfoBase(),
-							aiResponse: text,
-							performance: timings,
-							parsedResponse: details,
-						}),
-					]);
-				} catch (error) {
-					console.warn("Non-critical analysis persistence failed:", error);
-				}
-			};
-
 			if (ctx) {
-				ctx.waitUntil(persistAnalysisArtifacts());
+				ctx.waitUntil(
+					this.persistAnalysisArtifacts({
+						cacheKey,
+						details,
+						decodedUrl,
+						parserName: parser?.constructor.name,
+						image,
+						initialContent,
+						contentForAI,
+						text,
+						timings,
+						baseUrl,
+					}),
+				);
 			} else {
-				await persistAnalysisArtifacts();
+				await this.persistAnalysisArtifacts({
+					cacheKey,
+					details,
+					decodedUrl,
+					parserName: parser?.constructor.name,
+					image,
+					initialContent,
+					contentForAI,
+					text,
+					timings,
+					baseUrl,
+				});
 			}
 
 			return details;
 		} catch (error) {
 			console.error(`Error during event URL parsing for ${url}:`, error);
 			return this.getFallback({ image });
+		}
+	}
+
+	private async fetchAndPrepareContent(
+		decodedUrl: string,
+		baseUrl: string | undefined,
+		timings: Record<string, number>,
+	): Promise<{
+		parser: any;
+		initialContent: string | Record<string, any>;
+		contentForAI: string;
+		imageUploadPromise: Promise<string | null>;
+		postDateHint?: string;
+		image?: string;
+	}> {
+		let initialContent: string | Record<string, any> = "";
+		let contentType: "json" | "html" = "html";
+
+		const fetchStart = performance.now();
+		const parser = ParserRegistry.getParser(decodedUrl);
+
+		if (parser instanceof InstagramParser) {
+			try {
+				const result = await parser.fetchContent(decodedUrl);
+				initialContent =
+					result.type === "json"
+						? {
+								...(result.content as Record<string, any>),
+								og_data: result.og_data,
+							}
+						: result.content;
+				contentType = result.type;
+			} catch (error) {
+				console.warn("Parser fetch failed:", error);
+			}
+		}
+
+		if (!initialContent) {
+			const response = await networkRequest(decodedUrl);
+			initialContent = await response.text();
+			contentType = "html";
+		}
+		timings.fetch = performance.now() - fetchStart;
+
+		const processStart = performance.now();
+		let contentForAI: string;
+		let imageUploadPromise: Promise<string | null> = Promise.resolve(null);
+		let postDateHint: string | undefined;
+		let image: string | undefined;
+
+		tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent);
+
+		if (parser instanceof InstagramParser) {
+			const details = parser.parseContent(initialContent, contentType, decodedUrl);
+			const imageUrl = clean(details?.image);
+
+			if (imageUrl && isValidUrl(imageUrl)) {
+				imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
+			}
+			image = imageUrl;
+			postDateHint = details?.startDate;
+
+			contentForAI = JSON.stringify(
+				{
+					_type: "instagram",
+					caption: details?.description || "",
+					accessibility_caption: details?.accessibility_caption || "",
+					image: imageUrl,
+					hashtags: details?.hashtags || [],
+					mentions: details?.mentions || [],
+					user: details?.user?.username,
+					location_title: details?.location_title,
+					location: details?.location,
+					post_date: details?.startDate,
+				},
+				null,
+				2,
+			);
+		} else {
+			const htmlContent =
+				typeof initialContent === "string"
+					? initialContent
+					: JSON.stringify(initialContent);
+
+			const truncatedHtml = htmlContent.slice(
+				0,
+				NETWORK_CONSTANTS.MAX_PROCESSING_HTML_CHARS,
+			);
+
+			const [metadata, textContent] = await Promise.all([
+				scraper({ url: decodedUrl, html: truncatedHtml }),
+				Promise.resolve().then(() => cleanHtmlForAi(truncatedHtml)),
+			]);
+
+			image = clean(metadata.image);
+
+			const jsonLdScripts =
+				truncatedHtml.match(
+					/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+				) || [];
+			const jsonLdContent = jsonLdScripts
+				.map((script) => {
+					const match = script.match(/>([\s\S]*?)<\/script>/);
+					return match ? match[1].trim() : "";
+				})
+				.join("\n\n");
+
+			contentForAI =
+				`${metadata.title}\n${metadata.description}\n\n${jsonLdContent}\n\n${textContent}`.slice(
+					0,
+					this.maxContentLength,
+				);
+		}
+
+		timings.process = performance.now() - processStart;
+
+		return {
+			parser,
+			initialContent,
+			contentForAI,
+			imageUploadPromise,
+			postDateHint,
+			image,
+		};
+	}
+
+	private async runTextExtraction(
+		contentForAI: string,
+		visitorTimezone: string | undefined,
+		visitorLanguage: string | undefined,
+		postDateHint: string | undefined,
+		timings: Record<string, number>,
+	): Promise<string | null> {
+		const processedPrompt = this._preparePromptContext(
+			eventPromptTemplate,
+			visitorTimezone,
+			visitorLanguage,
+			postDateHint,
+		);
+
+		const aiStart = performance.now();
+		const completion = await (this.textClient as any).chat.completions.create({
+			model: this.textModel,
+			messages: [
+				{ role: "system", content: processedPrompt },
+				{ role: "user", content: contentForAI },
+			],
+			temperature: 0.1,
+			response_format: { type: "json_object" },
+		});
+		timings.ai = performance.now() - aiStart;
+		return completion.choices[0].message.content;
+	}
+
+	private buildDebugInfoBase(
+		decodedUrl: string,
+		parserName: string | undefined,
+		image: string | undefined,
+		initialContent: string | Record<string, any>,
+		contentForAI: string,
+	) {
+		return {
+			url: decodedUrl,
+			parser: parserName,
+			image,
+			originalSize:
+				typeof initialContent === "string"
+					? initialContent.length
+					: JSON.stringify(initialContent).length,
+			processedSize: contentForAI.length,
+			originalContent: initialContent,
+			processedContent: contentForAI,
+		};
+	}
+
+	private async persistAnalysisArtifacts(params: {
+		cacheKey: string;
+		details: EntryDetails;
+		decodedUrl: string;
+		parserName: string | undefined;
+		image: string | undefined;
+		initialContent: string | Record<string, any>;
+		contentForAI: string;
+		text: string;
+		timings: Record<string, number>;
+		baseUrl?: string;
+	}): Promise<void> {
+		const {
+			cacheKey,
+			details,
+			decodedUrl,
+			parserName,
+			image,
+			initialContent,
+			contentForAI,
+			text,
+			timings,
+			baseUrl,
+		} = params;
+		try {
+			const baseDebugInfo = this.buildDebugInfoBase(
+				decodedUrl,
+				parserName,
+				image,
+				initialContent,
+				contentForAI,
+			);
+			const debugUrl = await this.debugLogger.createDebugSession(
+				{
+					...baseDebugInfo,
+					performance: { ...timings },
+				},
+				baseUrl,
+			);
+
+			await Promise.all([
+				this.kv.put(cacheKey, JSON.stringify(details), {
+					expirationTtl: 86400,
+				}),
+				this.debugLogger.updateDebugSession(debugUrl, {
+					...baseDebugInfo,
+					aiResponse: text,
+					performance: timings,
+					parsedResponse: details,
+				}),
+			]);
+		} catch (error) {
+			console.warn("Non-critical analysis persistence failed:", error);
 		}
 	}
 

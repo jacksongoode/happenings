@@ -18,7 +18,6 @@ export function createTestEventParserService(
 	kv = createMockKV(),
 ): EventParserService {
 	return new EventParserService(
-		"groq", // provider
 		mockAiClient as any, // textClient
 		mockAiClient as any, // visionClient
 		kv, // kv

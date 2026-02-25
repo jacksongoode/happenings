@@ -114,7 +114,6 @@ export function createApiRouter(): Hono<HonoEnv> {
 		);
 
 		const eventParserService = new EventParserService(
-			env.AI_PROVIDER,
 			textClient,
 			visionClient,
 			env.HAPPENINGS as KVNamespace,
