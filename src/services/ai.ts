@@ -413,20 +413,24 @@ export class EventParserService {
 				return this.getFallback({ image });
 			}
 
+			const buildDebugInfoBase = () => ({
+				url: decodedUrl,
+				parser: parser?.constructor.name,
+				image,
+				originalSize:
+					typeof initialContent === "string"
+						? initialContent.length
+						: JSON.stringify(initialContent).length,
+				processedSize: contentForAI.length,
+				originalContent: initialContent,
+				processedContent: contentForAI,
+			});
+
 			const persistAnalysisArtifacts = async () => {
 				try {
 					const debugUrl = await this.debugLogger.createDebugSession(
 						{
-							url: decodedUrl,
-							parser: parser?.constructor.name,
-							image,
-							originalSize:
-								typeof initialContent === "string"
-									? initialContent.length
-									: JSON.stringify(initialContent).length,
-							processedSize: contentForAI.length,
-							originalContent: initialContent,
-							processedContent: contentForAI,
+							...buildDebugInfoBase(),
 							performance: { ...timings },
 						},
 						baseUrl,
@@ -437,16 +441,7 @@ export class EventParserService {
 							expirationTtl: 86400,
 						}),
 						this.debugLogger.updateDebugSession(debugUrl, {
-							url: decodedUrl,
-							parser: parser?.constructor.name,
-							image,
-							originalSize:
-								typeof initialContent === "string"
-									? initialContent.length
-									: JSON.stringify(initialContent).length,
-							processedSize: contentForAI.length,
-							originalContent: initialContent,
-							processedContent: contentForAI,
+							...buildDebugInfoBase(),
 							aiResponse: text,
 							performance: timings,
 							parsedResponse: details,
