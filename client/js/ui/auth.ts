@@ -9,11 +9,28 @@ import {
 } from "../state";
 import { initializeData } from "../app";
 import { UI } from "./index";
+import { Icon } from "./templates";
+
+/**
+ * Syncs the user icon and state with the current user.
+ */
+function syncUserUi(user: any) {
+	const btn = document.getElementById("userButton");
+	if (!btn) return;
+	btn.classList.toggle("authenticated-user", user.isAuthenticated);
+	btn.innerHTML = user.isAuthenticated ? user.username[0].toUpperCase() : Icon("log-in", 20);
+	btn.title = user.isAuthenticated ? `Signed in as ${user.username}` : "Sign In";
+	if (user.isAuthenticated) {
+		document.getElementById("linkInput")?.focus();
+	}
+}
 
 /**
  * Initializes the application's authentication state on startup.
  */
 export async function initializeAppAuth() {
+	$currentUser.subscribe(syncUserUi);
+
 	const localUser = $currentUser.get();
 	if (localUser?.isAuthenticated) {
 		setAuthenticatedUser(localUser);

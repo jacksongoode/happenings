@@ -1,11 +1,8 @@
 import { jsonrepair } from "jsonrepair";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails } from "../../common/types";
-import {
-	calculateSortDateTime,
-	processDateInfo,
-	processTimeInfo,
-} from "../../common/utils/datetime";
+import { calculateSortDateTime } from "../../common/utils/datetime";
+import { processDateInfo, processTimeInfo } from "../utils/datetime-server";
 import { getMapLink } from "../../common/utils/event";
 import { decodeAllEscapes } from "../utils/text";
 

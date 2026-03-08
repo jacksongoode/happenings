@@ -3,7 +3,8 @@ import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime";
 import { getMapLink } from "../../common/utils/event";
-import { isValidUrl, normalizeEventUrl } from "../../common/utils/url";
+import { isValidUrl } from "../../common/utils/url";
+import { normalizeEventUrlFull as normalizeEventUrl } from "../utils/url-server";
 import type { ServerUser } from "../utils/auth";
 
 /**
@@ -164,7 +165,10 @@ export class D1LinkService {
 		const currentDetails = JSON.parse(existing.details_json);
 
 		// Regenerate mapLink if location is updated
-		const mapLinkToUpdate = "location" in details ? getMapLink(details.location) : currentDetails.mapLink;
+		const mapLinkToUpdate =
+			"location" in details
+				? getMapLink(details.location)
+				: currentDetails.mapLink;
 
 		// Recalculate structured date/time fields if needed
 		let dateTimeUpdates: Partial<EntryDetails> = {};
@@ -175,7 +179,13 @@ export class D1LinkService {
 					details.time ?? currentDetails.time,
 				);
 
-			dateTimeUpdates = { startDate, endDate, startTime, endTime, sortDateTime };
+			dateTimeUpdates = {
+				startDate,
+				endDate,
+				startTime,
+				endTime,
+				sortDateTime,
+			};
 		}
 
 		const updatedDetails: EntryDetails = {
@@ -263,7 +273,10 @@ export class D1LinkService {
 	/**
 	 * Internal helper to delete an R2 image if the details contains an R2 URL.
 	 */
-	private async deleteR2ImageIfPresent(detailsJson: string, excludeIds: string[] = []): Promise<void> {
+	private async deleteR2ImageIfPresent(
+		detailsJson: string,
+		excludeIds: string[] = [],
+	): Promise<void> {
 		if (!this.bucket) return;
 
 		try {
@@ -273,13 +286,17 @@ export class D1LinkService {
 
 			if (
 				imageUrl.includes("/images/uploads/") &&
-				(!imageUrl.startsWith("http") || (this.publicUrl && imageUrl.startsWith(this.publicUrl)))
+				(!imageUrl.startsWith("http") ||
+					(this.publicUrl && imageUrl.startsWith(this.publicUrl)))
 			) {
 				const key = imageUrl.split("/images/")[1];
 				if (key && imageUrl.length < 2000) {
 					// Check if any other happening still references this image URL safely without LIKE
 					const excludePlaceholders = excludeIds.map(() => "?").join(",");
-					const excludeClause = excludeIds.length > 0 ? `AND id NOT IN (${excludePlaceholders})` : "";
+					const excludeClause =
+						excludeIds.length > 0
+							? `AND id NOT IN (${excludePlaceholders})`
+							: "";
 
 					const otherReference = await this.db
 						.prepare(

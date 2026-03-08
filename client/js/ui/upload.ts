@@ -85,7 +85,9 @@ export async function handlePhotoUpload(file: File) {
 		}
 
 		setLocalEntries(
-			$localEntries.get().map((entry) => (entry.id === tempId ? finalEntry : entry)),
+			$localEntries
+				.get()
+				.map((entry) => (entry.id === tempId ? finalEntry : entry)),
 		);
 		UI.emit("statusUpdate", { message: "Photo added successfully" });
 	} catch (error: any) {

@@ -1,4 +1,4 @@
-import dayjs from "dayjs";
+import { isDateInPast as baseIsDateInPast } from "./datetime";
 import { EVENT_CONSTANTS, MAPS_BASE_URL } from "../constants";
 
 /**
@@ -20,16 +20,5 @@ export function getMapLink(location?: string): string | undefined {
  * Handles ranges (e.g. "Jan 1 - Jan 5") by checking the END date.
  */
 export function isDateInPast(dateStr: string | undefined): boolean {
-	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) return false;
-
-	// For ranges "Start - End", we only care if the END date is in the past.
-	const parts = dateStr.split(" - ");
-	const dateToCheck = parts[parts.length - 1].trim();
-
-	const today = dayjs().startOf("day");
-	const eventDate = dayjs(dateToCheck);
-
-	if (!eventDate.isValid()) return false;
-
-	return eventDate.startOf("day").isBefore(today);
+	return baseIsDateInPast(dateStr);
 }

@@ -1,4 +1,5 @@
 import { onSet } from "nanostores";
+import dayjs from "dayjs";
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { API } from "../api";
@@ -193,22 +194,18 @@ const createSection = (
 	sectionId: string,
 	label: string,
 	entries: LinkEntry[],
-	dateObj: Date | null,
+	dateObj: dayjs.Dayjs | null,
 ): HTMLElement => {
 	const section = document.createElement("li");
 	section.className = "day-section";
 	section.dataset.sectionId = sectionId;
 
 	const dateLabel = dateObj
-		? dateObj.toLocaleDateString(undefined, {
-				weekday: "long",
-				month: "long",
-				day: "numeric",
-				year:
-					dateObj.getFullYear() !== new Date().getFullYear()
-						? "numeric"
-						: undefined,
-			})
+		? dateObj.format(
+				dateObj.year() !== dayjs().year()
+					? "dddd, MMMM D, YYYY"
+					: "dddd, MMMM D",
+			)
 		: label;
 
 	section.innerHTML = `
@@ -380,7 +377,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 		type: "past" | "loading" | "failed" | "undated" | "future";
 		data: LinkEntry[];
 		label: string;
-		date?: Date;
+		date?: dayjs.Dayjs;
 	}[] = [];
 	if (past.length > 0)
 		sections.push({
@@ -413,7 +410,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 
 	groupEntriesByDate(future).forEach((g) => {
 		sections.push({
-			id: `date-${g.date.toISOString().split("T")[0]}`,
+			id: `date-${g.date.format("YYYY-MM-DD")}`,
 			type: "future",
 			data: g.entries,
 			label: "",
@@ -626,7 +623,7 @@ const handleListClick = (e: MouseEvent) => {
 };
 
 export const updateFavicon = (): void => {
-	const day = new Date().getDate();
+	const day = dayjs().date();
 	const link = document.querySelector("link[rel='icon']") as HTMLLinkElement;
 	if (link) {
 		const svg = `

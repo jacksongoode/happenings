@@ -1,9 +1,7 @@
 import type { Hono } from "hono";
 import type { LinkEntry } from "../../../common/types";
-import {
-	getMimeTypeExtension,
-	isDirectImageUrl,
-} from "../../../common/utils/url";
+import { isDirectImageUrl } from "../../../common/utils/url";
+import { getMimeTypeExtension } from "../../utils/url-server";
 import { D1LinkService } from "../../services/links";
 import { generateImageHash } from "../../utils/helpers";
 import {

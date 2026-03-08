@@ -1,27 +1,29 @@
+import dayjs from "dayjs";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { LinkEntry } from "../../common/types";
-import { parseDisplayDateTime } from "../../common/utils/datetime";
-import { isDateInPast } from "../../common/utils/event";
+import {
+	parseDisplayDateTime,
+	isDateInPast,
+} from "../../common/utils/datetime";
 
-export function createLocalDate(dateStr: string | undefined): Date {
+export function createLocalDate(dateStr: string | undefined): dayjs.Dayjs {
 	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) {
-		return new Date(EVENT_CONSTANTS.FALLBACK_DATE);
+		return dayjs(EVENT_CONSTANTS.FALLBACK_DATE);
 	}
 
 	const { startDate } = parseDisplayDateTime(dateStr);
-	if (startDate) {
-		const [year, month, day] = startDate.split("-").map(Number);
-		return new Date(year, month - 1, day);
-	}
-
-	return new Date(EVENT_CONSTANTS.FALLBACK_DATE);
+	return dayjs(startDate || EVENT_CONSTANTS.FALLBACK_DATE);
 }
 
 export function isInPast(dateStr: string | undefined): boolean {
 	return isDateInPast(dateStr);
 }
 
-export type DateGroup = { date: Date; entries: LinkEntry[]; dateStr: string };
+export type DateGroup = {
+	date: dayjs.Dayjs;
+	entries: LinkEntry[];
+	dateStr: string;
+};
 
 export const groupEntriesByDate = (
 	entriesToGroup: LinkEntry[],
@@ -34,8 +36,8 @@ export const groupEntriesByDate = (
 		if (!entry.details?.date || entry.details.date === EVENT_CONSTANTS.DATE_TBD)
 			return;
 		const eventDate = createLocalDate(entry.details.date);
-		if (Number.isNaN(eventDate.getTime())) return;
-		const dateStr = eventDate.toDateString();
+		if (!eventDate.isValid()) return;
+		const dateStr = eventDate.format("ddd, MMM D, YYYY");
 		if (dateStr !== currentDate) {
 			currentGroup = { date: eventDate, entries: [], dateStr };
 			groups.push(currentGroup);

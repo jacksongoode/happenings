@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-	parseDisplayDateTime,
-	processDateInfo,
-	processTimeInfo,
-} from "../common/utils/datetime";
+import { parseDisplayDateTime, isDateInPast } from "../common/utils/datetime";
+import { processDateInfo, processTimeInfo } from "../src/utils/datetime-server";
 
 describe("unit/utils/datetime-utils: processDateInfo", () => {
 	it("handles single date", () => {
@@ -225,5 +222,12 @@ describe("unit/utils/datetime-utils: parseDisplayDateTime", () => {
 		expect(result.startTime).toBe("02:00 PM");
 		expect(result.endTime).toBe("05:00 PM");
 		expect(result.sortDateTime).toBe("2024-07-19T14:00:00");
+	});
+});
+
+describe("unit/utils/datetime-utils: isDateInPast", () => {
+	it("checks dates correctly", () => {
+		expect(isDateInPast("2000-01-01")).toBe(true);
+		expect(isDateInPast("2099-01-01")).toBe(false);
 	});
 });

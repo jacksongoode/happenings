@@ -81,7 +81,7 @@ let shuttingDown = false;
 const cleanup = async () => {
 	if (shuttingDown) return;
 	shuttingDown = true;
-	
+
 	for (const proc of processes) {
 		proc.kill("SIGINT");
 	}

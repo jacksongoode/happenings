@@ -21,13 +21,6 @@ import {
 	normalizeEventUrl,
 	getRequiredElement,
 } from "./utils";
-import {
-	initializeAppAuth,
-	setupAuthDialog,
-	setupUserDialog,
-	clearClientSessionState,
-} from "./ui/auth";
-import { showCalendarDialog } from "./ui/calendar";
 import { handlePhotoUpload } from "./ui/upload";
 
 export const initializeData = async () => {
@@ -400,7 +393,11 @@ function setupGlobalEventHandlers() {
 		"calendarButton",
 	) as HTMLButtonElement | null;
 	if (calendarButton) {
-		calendarButton.addEventListener("click", showCalendarDialog);
+		calendarButton.addEventListener("click", () => {
+			import("./ui/calendar").then(({ showCalendarDialog }) =>
+				showCalendarDialog(),
+			);
+		});
 	}
 }
 
@@ -410,88 +407,63 @@ if (typeof document !== "undefined") {
 		UI.updateFavicon();
 		UI.initEventDelegation();
 
-		// Seed API from State (already loaded from storage)
-		const localUser = $currentUser.get();
-		if (localUser.isAuthenticated) {
-			API.setUser(localUser as any);
-		}
-
 		// Render cached entries immediately to avoid empty list on first paint
 		UI.renderList($localEntries.get());
 
-		initializeAppAuth().catch((error) => {
-			console.error("Critical error during app initialization:", error);
-			clearClientSessionState();
-			UI.emit("statusUpdate", {
-				message: "App failed to initialize properly.",
-				isError: true,
-			});
-		});
+		// Lazy load auth logic
+		import("./ui/auth").then(
+			({
+				initializeAppAuth,
+				setupAuthDialog,
+				setupUserDialog,
+				clearClientSessionState,
+			}) => {
+				initializeAppAuth().catch((error) => {
+					console.error("Critical error during app initialization:", error);
+					clearClientSessionState();
+					UI.emit("statusUpdate", {
+						message: "App failed to initialize properly.",
+						isError: true,
+					});
+				});
 
-		$currentUser.subscribe((user) => {
-			const userButton = document.getElementById(
-				"userButton",
-			) as HTMLButtonElement | null;
-			if (!userButton) return;
+				setupAuthDialog();
+				setupUserDialog(async () => {
+					if (
+						!confirm(
+							"Are you sure you want to clear all events? This cannot be undone.",
+						)
+					)
+						return;
 
-			userButton.classList.toggle("authenticated-user", user.isAuthenticated);
+					await performOptimisticListUpdate(
+						() => {
+							const originalEntries = [...$localEntries.get()];
+							setLocalEntries([]);
+							UI.emit("statusUpdate", { message: "Clearing all events..." });
+							return originalEntries;
+						},
+						() => API.clearAll(),
+						() => {},
+						"All events cleared",
+						"Failed to clear all events",
+					);
+				});
 
-			if (user.isAuthenticated) {
-				userButton.innerHTML = user.username.charAt(0).toUpperCase();
-				userButton.title = `Signed in as ${user.username}`;
-
-				// Focus the input when user becomes authenticated
-				const linkInput = document.getElementById(
-					"linkInput",
-				) as HTMLInputElement | null;
-				if (linkInput) {
-					setTimeout(() => linkInput.focus(), 0);
-				}
-			} else {
-				userButton.innerHTML = Icon("log-in", 20);
-				userButton.title = "Sign In";
-			}
-		});
+				// Listen for global unauthorized events to trigger logout
+				window.addEventListener("happenings:unauthorized", () => {
+					if (!$currentUser.get().isAuthenticated) return;
+					clearClientSessionState();
+					UI.emit("statusUpdate", { message: "Session expired", isError: true });
+					document.getElementById("userButton")?.click();
+				});
+			},
+		);
 
 		setupFormHandlers();
 		setupImagePreloading();
 		setupGlobalEventHandlers();
-		setupAuthDialog();
 		setupDialog("infoDialog", "titleInfoButton");
 		setupImageDialog();
-
-		setupUserDialog(async () => {
-			if (
-				!confirm(
-					"Are you sure you want to clear all events? This cannot be undone.",
-				)
-			)
-				return;
-
-			await performOptimisticListUpdate(
-				() => {
-					const originalEntries = [...$localEntries.get()];
-					setLocalEntries([]);
-					UI.emit("statusUpdate", { message: "Clearing all events..." });
-					return originalEntries;
-				},
-				() => API.clearAll(),
-				() => {},
-				"All events cleared",
-				"Failed to clear all events",
-			);
-		});
-
-		// Listen for global unauthorized events to trigger logout
-		window.addEventListener("happenings:unauthorized", () => {
-			clearClientSessionState();
-			API.clearUserCache();
-			UI.emit("statusUpdate", {
-				message: "Your session has expired. Please log in again.",
-				isError: true,
-			});
-			const userButton = document.getElementById("userButton");
-			userButton?.click(); // Auto-open the login dialog
-		});
 	});
 }

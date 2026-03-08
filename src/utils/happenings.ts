@@ -1,10 +1,7 @@
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
-import {
-	getDomain,
-	isValidUrl,
-	normalizeEventUrl,
-} from "../../common/utils/url";
+import { getDomain, isValidUrl } from "../../common/utils/url";
+import { normalizeEventUrlFull } from "./url-server";
 import type { EventParserService } from "../services/ai-orchestrator";
 import type { D1LinkService } from "../services/links";
 import { ValidationError } from "../api/helpers";
@@ -28,7 +25,7 @@ export const validateAddRequest = (body: UrlRequest): string => {
 	try {
 		if (!body.url) throw new ValidationError("URL is required", 400);
 
-		const normalized = normalizeEventUrl(body.url);
+		const normalized = normalizeEventUrlFull(body.url);
 		if (!normalized || !isValidUrl(normalized))
 			throw new ValidationError("Invalid URL format", 400);
 
@@ -60,14 +57,20 @@ export const processSourceAndCreateEntry = async (
 	switch (sourceInput.type) {
 		case "r2Photo": {
 			const workerUrl = env.PUBLIC_WORKER_URL?.trim();
-			const resolvedBaseUrl = workerUrl ? workerUrl.replace(/\/+$/, "") : requestOrigin;
-			const isLocalDev = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(requestOrigin);
+			const resolvedBaseUrl = workerUrl
+				? workerUrl.replace(/\/+$/, "")
+				: requestOrigin;
+			const isLocalDev = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(
+				requestOrigin,
+			);
 
 			entryPrimaryUrl = `${resolvedBaseUrl}/images/${sourceInput.r2Key}`;
 			let base64Data: string | undefined;
 
 			const head = await retry(async () => {
-				const h = await env.IMAGE_BUCKET.head(sourceInput.r2Key).catch(() => null);
+				const h = await env.IMAGE_BUCKET.head(sourceInput.r2Key).catch(
+					() => null,
+				);
 				if (!h) throw new RetriableError("Image not yet available");
 				return h;
 			}).catch((err) => {
@@ -146,8 +149,9 @@ export const processSourceAndCreateEntry = async (
 	const domain = getDomain(entryPrimaryUrl);
 	if (domain && ctx) {
 		ctx.waitUntil(
-			fetch(`${requestOrigin}/api/favicon?domain=${encodeURIComponent(domain)}`)
-				.catch((err) => console.warn("Favicon pre-warm failed:", err)),
+			fetch(
+				`${requestOrigin}/api/favicon?domain=${encodeURIComponent(domain)}`,
+			).catch((err) => console.warn("Favicon pre-warm failed:", err)),
 		);
 	}
 
