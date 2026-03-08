@@ -1,6 +1,7 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import { Hono } from "hono";
 import { EventParserService } from "../services/ai";
+import { ContentFetcherService } from "../services/content-fetcher";
 import { AiClientFactory } from "../services/ai-client";
 import type { ServerUser } from "../utils/auth-utils";
 import { checkRateLimit } from "../utils/rate-limit";
@@ -113,6 +114,13 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.CEREBRAS_API_KEY,
 		);
 
+		const fetcher = new ContentFetcherService(
+			env.HAPPENINGS as KVNamespace,
+			env.IMAGE_BUCKET as any,
+			env.PUBLIC_WORKER_URL,
+			env.MAX_AI_CONTENT_LENGTH,
+		);
+
 		const eventParserService = new EventParserService(
 			textClient,
 			visionClient,
@@ -126,6 +134,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 					: "openai/gpt-oss-20b"),
 			env.VISION_MODEL || "meta-llama/llama-4-maverick-17b-128e-instruct",
 			env.RETRY_COUNT || 3,
+			fetcher,
 		);
 
 		c.set("services", { eventParserService });

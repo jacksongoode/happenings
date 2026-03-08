@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createTestEventParserService } from "./helpers/mock-event-parser";
-
-const newService = createTestEventParserService;
+import { parseAiResponse } from "../src/services/ai-parser";
 
 describe("unit/services/event-parser: resolveImageUrl integration via parseResponse", () => {
 	it("ignores non-http protocols and returns undefined", () => {
-		const svc = newService();
 		const raw = JSON.stringify({
 			title: "Bad Image",
 			date: { type: "single", start: "2025-10-10" },
@@ -14,16 +11,11 @@ describe("unit/services/event-parser: resolveImageUrl integration via parseRespo
 			location: "Place",
 			is_physical_location: true,
 		});
-		const result = svc.parseResponse(
-			raw,
-			undefined,
-			"https://example.com/base",
-		);
+		const result = parseAiResponse(raw, undefined, "https://example.com/base");
 		expect(result.image).toBeUndefined();
 	});
 
 	it("falls back to extracted image when JSON omits image", () => {
-		const svc = newService();
 		const raw = JSON.stringify({
 			title: "No Inline Image",
 			date: { type: "single", start: "2025-05-05" },
@@ -32,16 +24,11 @@ describe("unit/services/event-parser: resolveImageUrl integration via parseRespo
 			is_physical_location: true,
 		});
 		const fallback = "https://assets.example.com/fallback.png";
-		const result = svc.parseResponse(
-			raw,
-			fallback,
-			"https://host.example/path",
-		);
+		const result = parseAiResponse(raw, fallback, "https://host.example/path");
 		expect(result.image).toBe(fallback);
 	});
 
 	it("returns undefined when neither extracted nor inline image is usable", () => {
-		const svc = newService();
 		const raw = JSON.stringify({
 			title: "No Image",
 			date: { type: "single", start: "2025-06-06" },
@@ -50,11 +37,7 @@ describe("unit/services/event-parser: resolveImageUrl integration via parseRespo
 			location: "Venue",
 			is_physical_location: true,
 		});
-		const result = svc.parseResponse(
-			raw,
-			undefined,
-			"https://example.com/page",
-		);
+		const result = parseAiResponse(raw, undefined, "https://example.com/page");
 		expect(result.image).toBeUndefined();
 	});
 });

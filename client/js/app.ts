@@ -390,7 +390,8 @@ async function initializeAppAuth() {
 	}
 
 	try {
-		const serverUser = await API.getUser();
+		// Force refresh to bypass cache and verify session with the server
+		const serverUser = await API.getUser(true);
 		if (serverUser?.isAuthenticated) {
 			const prev = $currentUser.get();
 			const sameUser =
@@ -1004,5 +1005,17 @@ if (typeof document !== "undefined") {
 		setupDialog("infoDialog", "titleInfoButton");
 		setupImageDialog();
 		setupUserDialog();
+
+		// Listen for global unauthorized events to trigger logout
+		window.addEventListener("happenings:unauthorized", () => {
+			clearClientSessionState();
+			API.clearUserCache();
+			UI.emit("statusUpdate", {
+				message: "Your session has expired. Please log in again.",
+				isError: true,
+			});
+			const userButton = document.getElementById("userButton");
+			userButton?.click(); // Auto-open the login dialog
+		});
 	});
 }

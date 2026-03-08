@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { EventParserService } from "../src/services/ai";
-import { createTestEventParserService } from "./helpers/mock-event-parser";
+import type { ContentFetcherService } from "../src/services/content-fetcher";
+import { createTestContentFetcherService } from "./helpers/mock-event-parser";
 
-describe("integration/services/event-parser", () => {
-	let service: EventParserService;
+describe("integration/services/content-fetcher", () => {
+	let fetcher: ContentFetcherService;
 
 	beforeAll(() => {
-		service = createTestEventParserService();
+		fetcher = createTestContentFetcherService();
 	});
 
 	describe("metascraper integration", () => {
@@ -23,7 +23,7 @@ describe("integration/services/event-parser", () => {
             `;
 			const url =
 				"https://clockshop.org/event/listening-by-moonrise-wadood-and-the-dude-with-the-oud/";
-			const scraper = service.getScraper();
+			const scraper = fetcher.getScraper();
 			const metadata = await scraper({ url, html: htmlContent });
 
 			expect(metadata.title).toBe(

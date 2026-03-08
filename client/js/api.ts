@@ -38,6 +38,11 @@ async function handleApiResponse(response: Response): Promise<any> {
 	}
 
 	if (!response.ok) {
+		if (response.status === 401) {
+			window.dispatchEvent(new CustomEvent("happenings:unauthorized"));
+			throw new Error("Session expired. Please log in again.");
+		}
+
 		let errorMessage: string;
 		try {
 			const errorData = await response.json();
@@ -232,10 +237,11 @@ const API = {
 	/**
 	 * Gets current user info.
 	 * Uses an in-memory cache to minimize redundant network requests.
+	 * @param {boolean} forceRefresh - If true, bypasses cache and hits the server
 	 * @returns {Promise<UserCacheData | { username: string, isAuthenticated: false }>} User info.
 	 */
-	getUser: async (): Promise<UserCacheData | null> => {
-		if (userCache) {
+	getUser: async (forceRefresh = false): Promise<UserCacheData | null> => {
+		if (userCache && !forceRefresh) {
 			return userCache;
 		}
 

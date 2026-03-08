@@ -558,9 +558,7 @@ export const initEventDelegation = (): void => {
 
 const handleListClick = (e: MouseEvent) => {
 	const target = e.target as HTMLElement;
-	const listItem = target.closest(
-		"li.event-card",
-	) as HTMLElement | null;
+	const listItem = target.closest("li.event-card") as HTMLElement | null;
 	if (!listItem) return;
 
 	// Handle Past Events Section Toggle

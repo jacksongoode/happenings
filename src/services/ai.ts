@@ -1,38 +1,13 @@
 import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
-import metascraper from "metascraper";
-import metascraperDescription from "metascraper-description";
-import metascraperImage from "metascraper-image";
-import metascraperTitle from "metascraper-title";
-import { EVENT_CONSTANTS, NETWORK_CONSTANTS } from "../../common/constants";
 import type { EntryDetails } from "../../common/types";
-import {
-	calculateSortDateTime,
-	processDateInfo,
-	processTimeInfo,
-} from "../../common/utils/datetime-utils";
-import { getMapLink } from "../../common/utils/event-utils";
 import { RetriableError, retry } from "../../common/utils/retry-utils";
-import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
-import { generateImageHash } from "../utils/crypto-utils";
-import { tryDiscoverAndStoreFavicon } from "../utils/favicon-utils";
-import { networkRequest } from "../utils/network-utils";
+import { isValidUrl } from "../../common/utils/url-utils";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
-import { ParserRegistry } from "./parsers";
-import { InstagramParser } from "./parsers/instagram";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
-import { cleanHtmlForAi, decodeAllEscapes } from "./text-utils";
-
-const scraper = metascraper([
-	metascraperTitle(),
-	metascraperDescription(),
-	metascraperImage(),
-]);
-
-/** Normalizes optional string fields to `undefined` if null/empty/whitespace. */
-const clean = (v: string | null | undefined): string | undefined =>
-	v?.trim() ? v : undefined;
+import { parseAiResponse, getFallback } from "./ai-parser";
+import { ContentFetcherService } from "./content-fetcher";
 
 /**
  * Service for fetching, parsing, and extracting event details from URLs and photos using AI.
@@ -40,10 +15,6 @@ const clean = (v: string | null | undefined): string | undefined =>
  */
 export class EventParserService {
 	private debugLogger: DebugLogger;
-
-	public getScraper() {
-		return scraper;
-	}
 
 	constructor(
 		private textClient: AiClient,
@@ -55,6 +26,7 @@ export class EventParserService {
 		private textModel: string,
 		private visionModel: string,
 		private retryCount: number,
+		private fetcher: ContentFetcherService,
 	) {
 		this.debugLogger = new DebugLogger(this.kv);
 		// Remove trailing slash if present
@@ -138,7 +110,7 @@ export class EventParserService {
 
 		if (!isValidUrl(photoUrl)) {
 			console.warn("Invalid photo URL provided for analysis:", photoUrl);
-			return this.getFallback();
+			return getFallback();
 		}
 
 		try {
@@ -176,14 +148,14 @@ export class EventParserService {
 
 			if (!text) {
 				console.warn("No content in Groq vision response.");
-				return this.getFallback();
+				return getFallback();
 			}
 
-			const details = this.parseResponse(text, photoUrl, photoUrl);
+			const details = parseAiResponse(text, photoUrl, photoUrl);
 
 			if (!details.title) {
 				console.warn("Missing required fields after photo URL parsing");
-				return this.getFallback();
+				return getFallback();
 			}
 
 			timings.total = performance.now() - startTime;
@@ -194,56 +166,7 @@ export class EventParserService {
 			return details;
 		} catch (error) {
 			console.error(`Error during photo URL parsing for ${photoUrl}:`, error);
-			return this.getFallback();
-		}
-	}
-
-	/**
-	 * Downloads an image from Instagram using specific headers to avoid 403s,
-	 * saves it to R2, and returns the public R2 URL.
-	 */
-	private async persistInstagramImage(
-		imageUrl: string,
-		baseUrl?: string,
-	): Promise<string | null> {
-		if (!imageUrl) return null;
-
-		try {
-			const response = await networkRequest(imageUrl, {
-				headers: {
-					Accept:
-						"image/avif,image/jxl,image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5",
-					"Sec-Fetch-Dest": "image",
-					"Sec-Fetch-Mode": "no-cors",
-					"Sec-Fetch-Site": "cross-site",
-				},
-			});
-
-			if (!response.ok) {
-				console.warn(`Failed to fetch Instagram image: ${response.status}`);
-				return null;
-			}
-
-			const contentType = response.headers.get("Content-Type");
-			const imageBuffer = await response.arrayBuffer();
-			const shortHashHex = await generateImageHash(imageBuffer);
-			const fileExtension = getMimeTypeExtension(contentType);
-			const objectKey = `uploads/${shortHashHex}.${fileExtension}`;
-
-			await this.imageBucket.put(objectKey, imageBuffer, {
-				httpMetadata: {
-					contentType: contentType || "application/octet-stream",
-				},
-				customMetadata: { filename: `${shortHashHex}.${fileExtension}` },
-			});
-
-			const domain = baseUrl
-				? baseUrl.replace(/\/+$/, "")
-				: this.publicWorkerUrl;
-			return `${domain}/images/${objectKey}`;
-		} catch (error) {
-			console.error("Error persisting Instagram image:", error);
-			return null;
+			return getFallback();
 		}
 	}
 
@@ -272,7 +195,11 @@ export class EventParserService {
 				imageUploadPromise,
 				postDateHint,
 				image: initialImage,
-			} = await this.fetchAndPrepareContent(decodedUrl, baseUrl, timings);
+			} = await this.fetcher.fetchAndPrepareContent(
+				decodedUrl,
+				baseUrl,
+				timings,
+			);
 			image = initialImage;
 
 			const text = await this.runTextExtraction(
@@ -286,18 +213,18 @@ export class EventParserService {
 			const r2Url = await imageUploadPromise;
 			if (r2Url) image = r2Url;
 
-			if (!text) return this.getFallback({ image });
+			if (!text) return getFallback({ image });
 
 			timings.total = performance.now() - startTime;
 			console.log(
 				`[Link Analysis] ${decodedUrl} took ${timings.total.toFixed(0)}ms (Fetch: ${timings.fetch?.toFixed(0)}ms, AI: ${timings.ai?.toFixed(0)}ms)`,
 			);
 
-			const details = this.parseResponse(text, image, decodedUrl);
+			const details = parseAiResponse(text, image, decodedUrl);
 
 			if (!details.title) {
 				console.error("Missing required fields after parsing");
-				return this.getFallback({ image });
+				return getFallback({ image });
 			}
 
 			if (ctx) {
@@ -333,131 +260,8 @@ export class EventParserService {
 			return details;
 		} catch (error) {
 			console.error(`Error during event URL parsing for ${url}:`, error);
-			return this.getFallback({ image });
+			return getFallback({ image });
 		}
-	}
-
-	private async fetchAndPrepareContent(
-		decodedUrl: string,
-		baseUrl: string | undefined,
-		timings: Record<string, number>,
-	): Promise<{
-		parser: any;
-		initialContent: string | Record<string, any>;
-		contentForAI: string;
-		imageUploadPromise: Promise<string | null>;
-		postDateHint?: string;
-		image?: string;
-	}> {
-		let initialContent: string | Record<string, any> = "";
-		let contentType: "json" | "html" = "html";
-
-		const fetchStart = performance.now();
-		const parser = ParserRegistry.getParser(decodedUrl);
-
-		if (parser instanceof InstagramParser) {
-			try {
-				const result = await parser.fetchContent(decodedUrl);
-				initialContent =
-					result.type === "json"
-						? {
-								...(result.content as Record<string, any>),
-								og_data: result.og_data,
-							}
-						: result.content;
-				contentType = result.type;
-			} catch (error) {
-				console.warn("Parser fetch failed:", error);
-			}
-		}
-
-		if (!initialContent) {
-			const response = await networkRequest(decodedUrl);
-			initialContent = await response.text();
-			contentType = "html";
-		}
-		timings.fetch = performance.now() - fetchStart;
-
-		const processStart = performance.now();
-		let contentForAI: string;
-		let imageUploadPromise: Promise<string | null> = Promise.resolve(null);
-		let postDateHint: string | undefined;
-		let image: string | undefined;
-
-		tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent);
-
-		if (parser instanceof InstagramParser) {
-			const details = parser.parseContent(initialContent, contentType, decodedUrl);
-			const imageUrl = clean(details?.image);
-
-			if (imageUrl && isValidUrl(imageUrl)) {
-				imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
-			}
-			image = imageUrl;
-			postDateHint = details?.startDate;
-
-			contentForAI = JSON.stringify(
-				{
-					_type: "instagram",
-					caption: details?.description || "",
-					accessibility_caption: details?.accessibility_caption || "",
-					image: imageUrl,
-					hashtags: details?.hashtags || [],
-					mentions: details?.mentions || [],
-					user: details?.user?.username,
-					location_title: details?.location_title,
-					location: details?.location,
-					post_date: details?.startDate,
-				},
-				null,
-				2,
-			);
-		} else {
-			const htmlContent =
-				typeof initialContent === "string"
-					? initialContent
-					: JSON.stringify(initialContent);
-
-			const truncatedHtml = htmlContent.slice(
-				0,
-				NETWORK_CONSTANTS.MAX_PROCESSING_HTML_CHARS,
-			);
-
-			const [metadata, textContent] = await Promise.all([
-				scraper({ url: decodedUrl, html: truncatedHtml }),
-				Promise.resolve().then(() => cleanHtmlForAi(truncatedHtml)),
-			]);
-
-			image = clean(metadata.image);
-
-			const jsonLdScripts =
-				truncatedHtml.match(
-					/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
-				) || [];
-			const jsonLdContent = jsonLdScripts
-				.map((script) => {
-					const match = script.match(/>([\s\S]*?)<\/script>/);
-					return match ? match[1].trim() : "";
-				})
-				.join("\n\n");
-
-			contentForAI =
-				`${metadata.title}\n${metadata.description}\n\n${jsonLdContent}\n\n${textContent}`.slice(
-					0,
-					this.maxContentLength,
-				);
-		}
-
-		timings.process = performance.now() - processStart;
-
-		return {
-			parser,
-			initialContent,
-			contentForAI,
-			imageUploadPromise,
-			postDateHint,
-			image,
-		};
 	}
 
 	private async runTextExtraction(
@@ -563,135 +367,6 @@ export class EventParserService {
 		} catch (error) {
 			console.warn("Non-critical analysis persistence failed:", error);
 		}
-	}
-
-	/**
-	 * Parse AI response and format it for display.
-	 */
-	parseResponse(
-		text: string,
-		extractedImage: string | undefined,
-		sourceUrl: string,
-	): EntryDetails {
-		if (!text) {
-			console.warn("parseResponse received empty text.");
-			return this.getFallback({
-				description: "Unable to parse event: LLM returned empty response",
-				url: sourceUrl,
-			});
-		}
-
-		try {
-			const data = JSON.parse(decodeAllEscapes(text));
-			this.cleanAllTextFields(data);
-
-			const { startDate, endDate, displayDate } = processDateInfo(data.date);
-			const { startTime, endTime, displayTime } = processTimeInfo(data.time);
-			const sortDateTime = calculateSortDateTime(startDate, startTime);
-
-			const locationTitle = data.location_title || "";
-			const location = data.location || EVENT_CONSTANTS.LOCATION_TBD;
-			const isPhysical = data.is_physical_location === true;
-			const mapLink = isPhysical ? getMapLink(location) : undefined;
-
-			// Extract image from parsed data if not already provided
-			const aiImage =
-				data.image ||
-				data.display_url ||
-				(Array.isArray(data.media) && data.media[0]?.url);
-
-			return {
-				title: data.title || "Untitled Event",
-				date: displayDate,
-				time: displayTime,
-				location_title: locationTitle,
-				location,
-				mapLink,
-				description: data.description || "No description available",
-				accessibility_caption: data.accessibility_caption || "",
-				price: data.price || EVENT_CONSTANTS.PRICE_TBD,
-				organizer: data.organizer || EVENT_CONSTANTS.ORGANIZER_TBD,
-				image: this.resolveImageUrl(extractedImage ?? aiImage, sourceUrl),
-				startDate,
-				endDate,
-				startTime,
-				endTime,
-				sortDateTime,
-				timezone: data.timezone || undefined,
-				isPhysicalLocation: isPhysical,
-			};
-		} catch (error) {
-			console.warn("Warning during JSON parsing in parseResponse:", error);
-			const fallback = this.getFallback({ image: extractedImage });
-			return {
-				...fallback,
-				sortDateTime: fallback.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE,
-			};
-		}
-	}
-
-	/** Recursively decodes escaped characters in all string fields of an object. */
-	private cleanAllTextFields(obj: any): void {
-		if (!obj || typeof obj !== "object") return;
-		for (const key in obj) {
-			if (Object.hasOwn(obj, key)) {
-				const value = obj[key];
-				if (typeof value === "string") {
-					obj[key] = decodeAllEscapes(value);
-				} else if (typeof value === "object" && value !== null) {
-					this.cleanAllTextFields(value);
-				}
-			}
-		}
-	}
-
-	/** Public method specifically for testing the text decoding functionality. */
-	testDecodeText(text: string): string {
-		return decodeAllEscapes(text);
-	}
-
-	/** Returns a default fallback object when parsing fails. */
-	private getFallback(fallbackData?: Partial<EntryDetails>): EntryDetails {
-		const defaults: EntryDetails = {
-			title: EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE,
-			description: "No description available.",
-			date: EVENT_CONSTANTS.DATE_TBD,
-			time: EVENT_CONSTANTS.TIME_TBD,
-			location_title: "",
-			location: EVENT_CONSTANTS.LOCATION_TBD,
-			price: EVENT_CONSTANTS.PRICE_TBD,
-			organizer: EVENT_CONSTANTS.ORGANIZER_TBD,
-			accessibility_caption: "",
-			startDate: undefined,
-			endDate: undefined,
-			startTime: undefined,
-			endTime: undefined,
-			sortDateTime: EVENT_CONSTANTS.FALLBACK_DATE,
-		};
-		return { ...defaults, ...fallbackData };
-	}
-
-	/** Resolves an image URL, handling relative paths based on the source URL. */
-	private resolveImageUrl(
-		imageUrl: string | undefined,
-		sourceUrl: string,
-	): string | undefined {
-		if (!imageUrl) return undefined;
-		try {
-			const resolvedUrl = new URL(imageUrl, sourceUrl);
-			if (
-				resolvedUrl.protocol === "http:" ||
-				resolvedUrl.protocol === "https:"
-			) {
-				return resolvedUrl.href;
-			}
-			console.warn(
-				`Resolved URL "${resolvedUrl.href}" has non-HTTP(S) protocol.`,
-			);
-		} catch {
-			// Ignore resolving errors
-		}
-		return undefined;
 	}
 
 	/** Utility method to retrieve debug content from KV storage. */

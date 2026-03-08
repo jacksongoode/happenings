@@ -43,6 +43,7 @@
 		"groq-sdk": "^0.37.0",
 		"hono": "^4.11.10",
 		"ical-generator": "^10.0.0",
+		"jsonrepair": "^3.13.2",
 		"metascraper": "^5.49.24",
 		"metascraper-description": "^5.49.24",
 		"metascraper-image": "^5.49.24",

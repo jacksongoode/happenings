@@ -1,0 +1,164 @@
+import { jsonrepair } from "jsonrepair";
+import { EVENT_CONSTANTS } from "../../common/constants";
+import type { EntryDetails } from "../../common/types";
+import {
+	calculateSortDateTime,
+	processDateInfo,
+	processTimeInfo,
+} from "../../common/utils/datetime-utils";
+import { getMapLink } from "../../common/utils/event-utils";
+import { decodeAllEscapes } from "./text-utils";
+
+/** Returns a default fallback object when parsing fails. */
+export function getFallback(
+	fallbackData?: Partial<EntryDetails>,
+): EntryDetails {
+	const defaults: EntryDetails = {
+		title: EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE,
+		description: "No description available.",
+		date: EVENT_CONSTANTS.DATE_TBD,
+		time: EVENT_CONSTANTS.TIME_TBD,
+		location_title: "",
+		location: EVENT_CONSTANTS.LOCATION_TBD,
+		price: EVENT_CONSTANTS.PRICE_TBD,
+		organizer: EVENT_CONSTANTS.ORGANIZER_TBD,
+		accessibility_caption: "",
+		startDate: undefined,
+		endDate: undefined,
+		startTime: undefined,
+		endTime: undefined,
+		sortDateTime: EVENT_CONSTANTS.FALLBACK_DATE,
+	};
+	return { ...defaults, ...fallbackData };
+}
+
+/** Resolves an image URL, handling relative paths based on the source URL. */
+export function resolveImageUrl(
+	imageUrl: string | undefined,
+	sourceUrl: string,
+): string | undefined {
+	if (!imageUrl) return undefined;
+	try {
+		const resolvedUrl = new URL(imageUrl, sourceUrl);
+		if (resolvedUrl.protocol === "http:" || resolvedUrl.protocol === "https:") {
+			return resolvedUrl.href;
+		}
+		console.warn(
+			`Resolved URL "${resolvedUrl.href}" has non-HTTP(S) protocol.`,
+		);
+	} catch {
+		// Ignore resolving errors
+	}
+	return undefined;
+}
+
+/** Recursively decodes escaped characters in all string fields of an object. */
+export function cleanAllTextFields(obj: any): void {
+	if (!obj || typeof obj !== "object") return;
+	for (const key in obj) {
+		if (Object.hasOwn(obj, key)) {
+			const value = obj[key];
+			if (typeof value === "string") {
+				obj[key] = decodeAllEscapes(value);
+			} else if (typeof value === "object" && value !== null) {
+				cleanAllTextFields(value);
+			}
+		}
+	}
+}
+
+/**
+ * Parses and validates the JSON response from the LLM.
+ * Uses jsonrepair to fix common malformations (e.g. trailing commas, missing quotes).
+ */
+export function parseAiResponse(
+	text: string,
+	extractedImage: string | undefined,
+	sourceUrl: string,
+): EntryDetails {
+	if (!text) {
+		console.warn("parseAiResponse received empty text.");
+		return getFallback({
+			description: "Unable to parse event: LLM returned empty response",
+			url: sourceUrl,
+		});
+	}
+
+	try {
+		// Clean the text from escapes
+		const unescapedText = decodeAllEscapes(text);
+
+		// Attempt to repair the JSON before parsing to handle markdown wrappers or slight malformations
+		let parsedData: any;
+		try {
+			parsedData = JSON.parse(unescapedText);
+		} catch {
+			console.warn("Initial JSON.parse failed, attempting jsonrepair...");
+			try {
+				const repairedJson = jsonrepair(unescapedText);
+				parsedData = JSON.parse(repairedJson);
+			} catch (repairError) {
+				throw new Error("Failed to parse JSON even after jsonrepair", {
+					cause: repairError,
+				});
+			}
+		}
+
+		if (
+			typeof parsedData !== "object" ||
+			parsedData === null ||
+			Array.isArray(parsedData)
+		) {
+			throw new Error("Parsed JSON is not an object");
+		}
+
+		cleanAllTextFields(parsedData);
+
+		const { startDate, endDate, displayDate } = processDateInfo(
+			parsedData.date,
+		);
+		const { startTime, endTime, displayTime } = processTimeInfo(
+			parsedData.time,
+		);
+		const sortDateTime = calculateSortDateTime(startDate, startTime);
+
+		const locationTitle = parsedData.location_title || "";
+		const location = parsedData.location || EVENT_CONSTANTS.LOCATION_TBD;
+		const isPhysical = parsedData.is_physical_location === true;
+		const mapLink = isPhysical ? getMapLink(location) : undefined;
+
+		// Extract image from parsed data if not already provided
+		const aiImage =
+			parsedData.image ||
+			parsedData.display_url ||
+			(Array.isArray(parsedData.media) && parsedData.media[0]?.url);
+
+		return {
+			title: parsedData.title || "Untitled Event",
+			date: displayDate,
+			time: displayTime,
+			location_title: locationTitle,
+			location,
+			mapLink,
+			description: parsedData.description || "No description available",
+			accessibility_caption: parsedData.accessibility_caption || "",
+			price: parsedData.price || EVENT_CONSTANTS.PRICE_TBD,
+			organizer: parsedData.organizer || EVENT_CONSTANTS.ORGANIZER_TBD,
+			image: resolveImageUrl(extractedImage ?? aiImage, sourceUrl),
+			startDate,
+			endDate,
+			startTime,
+			endTime,
+			sortDateTime,
+			timezone: parsedData.timezone || undefined,
+			isPhysicalLocation: isPhysical,
+		};
+	} catch (error) {
+		console.warn("Warning during JSON parsing in parseAiResponse:", error);
+		const fallback = getFallback({ image: extractedImage });
+		return {
+			...fallback,
+			sortDateTime: fallback.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE,
+		};
+	}
+}

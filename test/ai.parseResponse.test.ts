@@ -1,19 +1,22 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { EVENT_CONSTANTS } from "../common/constants";
-import type { EventParserService } from "../src/services/ai";
-import { createTestEventParserService } from "./helpers/mock-event-parser";
+import { parseAiResponse } from "../src/services/ai-parser";
 
 describe("EventParserService", () => {
-	let service: EventParserService;
-
-	// Setup a dummy service instance before each test
-	beforeEach(() => {
-		service = createTestEventParserService();
-	});
 	describe("parseResponse", () => {
-		it("falls back gracefully on malformed JSON", () => {
-			const result = service.parseResponse(
-				'{"title": "Broken", "date": ',
+		it("repairs malformed JSON gracefully", () => {
+			const result = parseAiResponse(
+				'{"title": "Fixed", "date": ',
+				undefined,
+				"https://example.com/original/page",
+			);
+			expect(result.title).toBe("Fixed");
+			expect(result.sortDateTime).toBe(EVENT_CONSTANTS.FALLBACK_DATE);
+		});
+
+		it("falls back gracefully on completely unrepairable JSON", () => {
+			const result = parseAiResponse(
+				"I am literally just garbage text, no JSON to be found here!",
 				undefined,
 				"https://example.com/original/page",
 			);
@@ -35,11 +38,7 @@ describe("EventParserService", () => {
 				organizer: "City Org",
 			});
 
-			const result = service.parseResponse(
-				json,
-				undefined,
-				"https://host.test/x",
-			);
+			const result = parseAiResponse(json, undefined, "https://host.test/x");
 			expect(result.title).toBe("Sample Event");
 			expect(result.date).toBe("Fri, Jul 4, 2025");
 			expect(result.time).toBe("09:15 AM");
@@ -57,7 +56,7 @@ describe("EventParserService", () => {
 				is_physical_location: true,
 			});
 
-			const result = service.parseResponse(
+			const result = parseAiResponse(
 				json,
 				undefined,
 				"https://events.dev/2025/hackathon",
@@ -80,7 +79,7 @@ describe("EventParserService", () => {
 				image: "/assets/posters/opening.png",
 			});
 
-			const result = service.parseResponse(
+			const result = parseAiResponse(
 				json,
 				undefined,
 				"https://art.example.com/events/opening-night",
@@ -101,7 +100,7 @@ describe("EventParserService", () => {
 			});
 
 			const extracted = "https://cdn.corp.net/override/banner.png";
-			const result = service.parseResponse(
+			const result = parseAiResponse(
 				json,
 				extracted,
 				"https://example.com/music/night",
@@ -121,11 +120,7 @@ describe("EventParserService", () => {
 					{ type: "image", url: "https://cdn.site.com/b.png" },
 				],
 			});
-			const result = service.parseResponse(
-				json,
-				undefined,
-				"https://host/anything",
-			);
+			const result = parseAiResponse(json, undefined, "https://host/anything");
 			expect(result.image).toBe("https://cdn.site.com/a.png");
 		});
 
@@ -137,11 +132,7 @@ describe("EventParserService", () => {
 				location: "Unknown",
 				is_physical_location: false,
 			});
-			const result = service.parseResponse(
-				json,
-				undefined,
-				"https://host/undated",
-			);
+			const result = parseAiResponse(json, undefined, "https://host/undated");
 			expect(result.title).toBe("Undated Event");
 			expect(result.date).toBe(EVENT_CONSTANTS.DATE_TBD);
 			expect(result.time).toBe(EVENT_CONSTANTS.TIME_TBD);
@@ -153,7 +144,7 @@ describe("EventParserService", () => {
 	describe("getFallback", () => {
 		it("returns fallback with error when parsing fails", () => {
 			// Passing empty JSON or invalid structure that causes parseResponse to fail/fallback
-			const result = service.parseResponse("", undefined, "http://example.com");
+			const result = parseAiResponse("", undefined, "http://example.com");
 
 			expect(result.title).toBe(EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE); // Check that the error property we added earlier is present
 			// Note: The error message might vary based on how parseResponse handles empty input
