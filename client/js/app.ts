@@ -1,44 +1,34 @@
 import type { LinkEntry } from "../../common/types";
 import { API } from "./api";
-import { API_CONFIG, IMAGE_CONFIG } from "./constants";
+import { API_CONFIG } from "./constants";
 /**
  * Fetches initial data from the API and populates the local state.
  */
 import {
-	compressImage,
-	formatFileSize,
-	getOptimalFormat,
-} from "./image-compress";
-import {
 	$currentUser,
 	$localEntries,
 	mergeInitialEntries,
-	setAuthenticatedUser,
 	setLocalEntries,
-	USER_ENTRIES_STORAGE_KEY,
 } from "./state";
 import ThemeManager from "./theme";
 import { Icon } from "./ui/templates";
-import { UI } from "./ui";
+import { UI } from "./ui/index";
 import {
 	compareUrls,
 	getImageProxyUrl,
 	handleDirectPasteImage,
 	isValidUrl,
 	normalizeEventUrl,
+	getRequiredElement,
 } from "./utils";
-
-/**
- * Helper to get a DOM element and throw a clear error if not found.
- * Reduces repetitive null checks for essential UI elements.
- */
-function getRequiredElement<T extends HTMLElement>(id: string): T {
-	const element = document.getElementById(id) as T | null;
-	if (!element) {
-		throw new Error(`Required element with ID "${id}" not found.`);
-	}
-	return element;
-}
+import {
+	initializeAppAuth,
+	setupAuthDialog,
+	setupUserDialog,
+	clearClientSessionState,
+} from "./ui/auth";
+import { showCalendarDialog } from "./ui/calendar";
+import { handlePhotoUpload } from "./ui/upload";
 
 export const initializeData = async () => {
 	try {
@@ -198,97 +188,6 @@ async function handleSubmit(e: Event) {
  * Handles the photo upload process, from selection to analysis.
  * @param file The image file to upload.
  */
-async function handlePhotoUpload(file: File) {
-	if (!file) {
-		return UI.emit("statusUpdate", {
-			message: "No photo selected",
-			isError: true,
-		});
-	}
-
-	UI.clearInput();
-	handleInputValidation();
-
-	const tempId = `temp-photo-${Date.now()}`;
-	const tempImageUrl = URL.createObjectURL(file);
-	const loadingEntry: LinkEntry = {
-		id: tempId,
-		url: tempImageUrl, // Use blob URL as temporary ID/URL until server responds
-		details: null,
-		tempPreviewUrl: tempImageUrl,
-	};
-
-	await performOptimisticListUpdate(
-		() => {
-			setLocalEntries([loadingEntry, ...$localEntries.get()]);
-			UI.emit("statusUpdate", { message: "Compressing photo..." });
-			return loadingEntry;
-		},
-		async () => {
-			const timeoutPromise = new Promise<never>((_, reject) =>
-				setTimeout(
-					() => reject(new Error("Photo analysis timed out")),
-					API_CONFIG.TIMEOUTS.PHOTO_ANALYSIS,
-				),
-			);
-			try {
-				const maxBytes = IMAGE_CONFIG.MAX_FILE_SIZE_MB * 1024 * 1024;
-				if (file.size > maxBytes) {
-					throw new Error(
-						`Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${IMAGE_CONFIG.MAX_FILE_SIZE_MB}MB allowed.`,
-					);
-				}
-
-				// Compress image before upload
-				UI.emit("statusUpdate", { message: "Compressing photo..." });
-				const targetFormat = getOptimalFormat(file);
-				const { blob, originalSize, compressedSize } = await compressImage(
-					file,
-					{
-						maxWidth: IMAGE_CONFIG.COMPRESSION.MAX_WIDTH,
-						maxHeight: IMAGE_CONFIG.COMPRESSION.MAX_HEIGHT,
-						quality: IMAGE_CONFIG.COMPRESSION.QUALITY,
-						targetFormat,
-					},
-				);
-
-				const savings = ((1 - compressedSize / originalSize) * 100).toFixed(0);
-				if (compressedSize < originalSize) {
-					UI.emit("statusUpdate", {
-						message: `Compressed ${formatFileSize(originalSize)} → ${formatFileSize(compressedSize)} (${savings}% smaller)`,
-					});
-				}
-
-				UI.emit("statusUpdate", { message: "Uploading photo..." });
-				const uploadResult = await API.uploadPhoto(blob, file.name);
-				const r2Key = uploadResult.key;
-				UI.emit("statusUpdate", { message: "Analyzing photo..." });
-				return await Promise.race([
-					API.analyzePhotoByKey(r2Key, file.name),
-					timeoutPromise,
-				]);
-			} catch (error) {
-				URL.revokeObjectURL(tempImageUrl);
-				throw error;
-			}
-		},
-		(response, optimisticEntry) => {
-			const finalEntry = response;
-			if (optimisticEntry.tempPreviewUrl) {
-				URL.revokeObjectURL(optimisticEntry.tempPreviewUrl);
-			}
-			if (finalEntry?.id) {
-				const currentEntries = $localEntries.get();
-				const updatedEntries = currentEntries.map((entry) =>
-					entry.id === optimisticEntry.id ? finalEntry : entry,
-				);
-				setLocalEntries(updatedEntries);
-			}
-		},
-		"Photo added successfully",
-		"Failed to add photo",
-	);
-}
 
 /**
  * Handles the deletion of an event by its ID.
@@ -301,27 +200,6 @@ export async function handleDeleteById(id: string) {
 /**
  * Handles the clearing of all events after user confirmation.
  */
-async function handleClearAll() {
-	if (
-		!confirm(
-			"Are you sure you want to clear all events? This cannot be undone.",
-		)
-	)
-		return;
-
-	await performOptimisticListUpdate(
-		() => {
-			const originalEntries = [...$localEntries.get()];
-			setLocalEntries([]);
-			UI.emit("statusUpdate", { message: "Clearing all events..." });
-			return originalEntries;
-		},
-		() => API.clearAll(),
-		() => {},
-		"All events cleared",
-		"Failed to clear all events",
-	);
-}
 
 /**
  * Sets up a dialog with a trigger button.
@@ -354,307 +232,29 @@ function setupDialog(dialogId: string, triggerButtonId: string) {
 /**
  * Handles pasting text from the clipboard into the input field.
  */
-async function handlePaste() {
-	try {
-		if (navigator.clipboard?.readText) {
-			const text = await navigator.clipboard.readText();
-			if (text) {
-				const input = document.getElementById(
-					"linkInput",
-				) as HTMLInputElement | null;
-				if (input) {
-					input.value = text;
-					const form = document.getElementById(
-						"linkForm",
-					) as HTMLFormElement | null;
-					if (form) {
-						form.requestSubmit();
-					}
-				}
-			}
-		}
-	} catch (error) {
-		console.error("Paste failed:", error);
-	}
-}
 
 /**
  * Initializes the application's authentication state on startup.
  */
-async function initializeAppAuth() {
-	const localUser = $currentUser.get();
-	if (localUser?.isAuthenticated) {
-		setAuthenticatedUser(localUser);
-		// Start fetching fresh data immediately if we have a local session
-		initializeData().catch(console.error);
-	}
-
-	try {
-		// Force refresh to bypass cache and verify session with the server
-		const serverUser = await API.getUser(true);
-		if (serverUser?.isAuthenticated) {
-			const prev = $currentUser.get();
-			const sameUser =
-				prev.isAuthenticated && prev.username === serverUser.username;
-
-			if (!sameUser) {
-				setLocalEntries([]);
-				await initializeData();
-			} else if (!localUser?.isAuthenticated) {
-				// We weren't authed locally, but we are on the server
-				await initializeData();
-			}
-			setAuthenticatedUser(serverUser);
-		} else {
-			clearClientSessionState();
-		}
-	} catch (error) {
-		console.error("API auth verification failed:", error);
-	}
-}
 
 /**
  * Clears the client-side session state (user and entries).
  */
-function clearClientSessionState() {
-	setAuthenticatedUser(null);
-	setLocalEntries([]);
-	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
-
-	const linkListElement = document.getElementById("linkList");
-	if (linkListElement) {
-		linkListElement.classList.remove("list-visible");
-	}
-}
 /**
  * Handles the authentication form submission (Login or Register).
  */
-async function handleAuthSubmit(
-	authForm: HTMLFormElement,
-	usernameInput: HTMLInputElement,
-	passwordField: HTMLInputElement,
-	authDialog: HTMLDialogElement,
-	submitAuthBtn: HTMLButtonElement,
-) {
-	const username = usernameInput.value;
-	const password = passwordField.value;
-
-	if (!authForm.reportValidity()) return;
-
-	if (!password) {
-		usernameInput.setCustomValidity("Please select an emoji as your password");
-		authForm.reportValidity();
-		return;
-	}
-
-	try {
-		submitAuthBtn.disabled = true;
-		submitAuthBtn.textContent =
-			authForm.dataset.mode === "register" ? "Creating..." : "Signing in...";
-
-		const authMethod =
-			authForm.dataset.mode === "register" ? API.register : API.login;
-		const response = await authMethod(username, password);
-
-		authDialog.close();
-		API.clearUserCache();
-		setAuthenticatedUser(response);
-
-		UI.emit("statusUpdate", { message: `Welcome, ${response.username}!` });
-		await initializeAppAuth();
-	} catch (error: any) {
-		let errorMessage = "Authentication failed. Please try again.";
-		const rawMessage = error?.message?.toLowerCase() || "";
-
-		if (rawMessage.includes("user not found")) {
-			errorMessage = "Account does not exist. Please register.";
-		} else if (rawMessage.includes("invalid credentials")) {
-			errorMessage = "Incorrect password. Please try again.";
-		} else if (rawMessage.includes("username already exists")) {
-			errorMessage = "Username is already taken.";
-		}
-
-		usernameInput.setCustomValidity(errorMessage);
-		authForm.reportValidity();
-	} finally {
-		submitAuthBtn.disabled = false;
-		submitAuthBtn.textContent =
-			authForm.dataset.mode === "register" ? "Register" : "Login";
-	}
-}
 
 /**
  * Initializes and wires up the emoji picker password field.
  */
-function setupEmojiPicker(
-	emojiPickerBtn: HTMLElement,
-	emojiPickerContainer: HTMLElement,
-	passwordField: HTMLInputElement,
-	authDialog: HTMLDialogElement,
-) {
-	let picker: any;
-	let pickerVisible = false;
-
-	const updatePickerTheme = () => {
-		if (!picker) return;
-		const isDark = document.documentElement.classList.contains("dark");
-		picker.classList.toggle("dark", isDark);
-		picker.classList.toggle("light", !isDark);
-	};
-
-	const adjustPickerWidth = () => {
-		if (!picker) return;
-		const dialogWidth = authDialog.offsetWidth;
-		if (dialogWidth > 0) {
-			emojiPickerContainer.style.width = `${dialogWidth - 48}px`;
-		}
-	};
-
-	emojiPickerBtn.addEventListener("click", () => {
-		if (!picker) {
-			picker = document.createElement("emoji-picker");
-			updatePickerTheme();
-			picker.addEventListener("emoji-click", (event: any) => {
-				passwordField.value = event.detail.unicode;
-				emojiPickerBtn.textContent = event.detail.unicode;
-				emojiPickerContainer.classList.add("hidden");
-				pickerVisible = false;
-				const usernameInput = document.getElementById(
-					"username",
-				) as HTMLInputElement;
-				if (usernameInput) usernameInput.setCustomValidity("");
-			});
-			emojiPickerContainer.appendChild(picker);
-		}
-		pickerVisible = true;
-		emojiPickerContainer.classList.remove("hidden");
-		adjustPickerWidth();
-	});
-
-	const themeObserver = new MutationObserver(() => updatePickerTheme());
-	themeObserver.observe(document.documentElement, { attributes: true });
-
-	document.addEventListener("click", (e: MouseEvent) => {
-		const target = e.target as Node | null;
-		if (
-			pickerVisible &&
-			!emojiPickerBtn.contains(target) &&
-			!emojiPickerContainer.contains(target)
-		) {
-			emojiPickerContainer.classList.add("hidden");
-			pickerVisible = false;
-		}
-	});
-}
 
 /**
  * Sets up the authentication dialog, including form submission and UI toggling.
  */
-function setupAuthDialog() {
-	const authDialog = getRequiredElement<HTMLDialogElement>("authDialog");
-	const userButton = getRequiredElement<HTMLButtonElement>("userButton");
-	const authForm = getRequiredElement<HTMLFormElement>("authForm");
-	const authTitle = document.getElementById("authTitle");
-	const authToggleBtn = document.getElementById("authToggleBtn");
-	const submitAuthBtn = getRequiredElement<HTMLButtonElement>("submitAuthBtn");
-	const emojiPickerBtn =
-		getRequiredElement<HTMLButtonElement>("emojiPickerBtn");
-	const emojiPickerContainer = getRequiredElement("emojiPickerContainer");
-	const passwordField = getRequiredElement<HTMLInputElement>("password");
-	const usernameInput = getRequiredElement<HTMLInputElement>("username");
-
-	const resetAuthForm = () => {
-		authForm.reset();
-		authForm.dataset.mode = "login";
-		if (authTitle) authTitle.textContent = "Sign In";
-		submitAuthBtn.textContent = "Login";
-		if (authToggleBtn) authToggleBtn.textContent = "New user? Create account";
-		emojiPickerBtn.textContent = "😀";
-		emojiPickerContainer.classList.add("hidden");
-		usernameInput.setCustomValidity("");
-		passwordField.value = "";
-	};
-
-	let emojiPickerLoaded = false;
-	const preloadEmojiPicker = () => {
-		if (!emojiPickerLoaded) {
-			emojiPickerLoaded = true;
-			import("emoji-picker-element");
-		}
-	};
-
-	userButton.addEventListener("click", () => {
-		if ($currentUser.get().isAuthenticated) {
-			showUserDialog();
-		} else {
-			preloadEmojiPicker();
-			resetAuthForm();
-			authDialog.showModal();
-		}
-	});
-
-	authDialog.addEventListener("click", (e) => {
-		if (e.target === authDialog) authDialog.close();
-	});
-
-	authToggleBtn?.addEventListener("click", () => {
-		const isLogin = authForm.dataset.mode === "login";
-		authForm.dataset.mode = isLogin ? "register" : "login";
-		if (authTitle)
-			authTitle.textContent = isLogin ? "Create Account" : "Sign In";
-		submitAuthBtn.textContent = isLogin ? "Register" : "Login";
-		if (authToggleBtn) {
-			authToggleBtn.textContent = isLogin
-				? "Already have an account? Sign in"
-				: "New user? Create account";
-		}
-		usernameInput.setCustomValidity("");
-	});
-
-	usernameInput.addEventListener("input", () => {
-		usernameInput.setCustomValidity("");
-	});
-
-	authForm.addEventListener("submit", (e) => {
-		e.preventDefault();
-		handleAuthSubmit(
-			authForm,
-			usernameInput,
-			passwordField,
-			authDialog,
-			submitAuthBtn,
-		);
-	});
-
-	setupEmojiPicker(
-		emojiPickerBtn,
-		emojiPickerContainer,
-		passwordField,
-		authDialog,
-	);
-}
 
 /**
  * Handles the user logout process.
  */
-function handleLogout() {
-	UI.emit("statusUpdate", { message: "Logging out..." });
-
-	clearClientSessionState();
-	API.clearUserCache();
-
-	API.logout()
-		.then(() => {
-			UI.emit("statusUpdate", { message: "Logged out successfully" });
-		})
-		.catch((error) => {
-			console.error("Logout API call failed:", error);
-			UI.emit("statusUpdate", {
-				message: "Logout failed on server, but you are logged out locally.",
-				isError: true,
-			});
-		});
-}
 
 /**
  * Sets up the image preview dialog.
@@ -681,182 +281,25 @@ function setupImageDialog() {
 /**
  * Cached user dialog elements
  */
-let userDialogElements: {
-	dialog: HTMLDialogElement;
-	accountUsername: HTMLElement;
-	logoutBtn: HTMLButtonElement;
-	deleteAccountBtn: HTMLButtonElement;
-	clearAllEventsBtn: HTMLButtonElement;
-} | null = null;
 
 /**
  * Sets up the user dialog for account management.
  */
-function setupUserDialog() {
-	const userDialog = getRequiredElement<HTMLDialogElement>("userDialog");
-	const accountUsername = getRequiredElement("accountUsername");
-	const logoutBtn = getRequiredElement<HTMLButtonElement>("logoutBtn");
-	const deleteAccountBtn =
-		getRequiredElement<HTMLButtonElement>("deleteAccountBtn");
-	const clearAllEventsBtn =
-		getRequiredElement<HTMLButtonElement>("clearAllEventsBtn");
-
-	// Cache elements for reuse
-	userDialogElements = {
-		dialog: userDialog,
-		accountUsername,
-		logoutBtn,
-		deleteAccountBtn,
-		clearAllEventsBtn,
-	};
-
-	userDialog.addEventListener("click", (e: MouseEvent) => {
-		if (e.target === userDialog) userDialog.close();
-	});
-
-	userDialog.addEventListener("cancel", (e: Event) => {
-		e.preventDefault();
-		userDialog.close();
-	});
-
-	logoutBtn.addEventListener("click", () => {
-		userDialog.close();
-		handleLogout();
-	});
-
-	clearAllEventsBtn.addEventListener("click", () => {
-		handleClearAll();
-		userDialog.close();
-	});
-
-	deleteAccountBtn.addEventListener("click", () => {
-		if (
-			confirm(
-				"Are you sure you want to delete your account? This action cannot be undone.",
-			)
-		) {
-			handleDeleteAccount();
-			userDialog.close();
-		}
-	});
-}
 
 /**
  * Shows the user dialog with current user information.
  */
-function showUserDialog() {
-	if (!userDialogElements) return;
-
-	const user = $currentUser.get();
-	userDialogElements.accountUsername.textContent = user.username;
-	userDialogElements.clearAllEventsBtn.disabled =
-		$localEntries.get().length === 0;
-
-	userDialogElements.dialog.showModal();
-}
 /**
  * Handles the account deletion process.
  */
-async function handleDeleteAccount() {
-	try {
-		UI.emit("statusUpdate", { message: "Deleting account..." });
-		await API.deleteAccount();
-		UI.emit("statusUpdate", { message: "Account deleted successfully" });
-		clearClientSessionState();
-		API.clearUserCache();
-	} catch (error: any) {
-		console.error("Account deletion failed:", error);
-		UI.emit("statusUpdate", {
-			message: error?.message || "Failed to delete account",
-			isError: true,
-		});
-	}
-}
 
 /**
  * Fetches and updates the calendar URL display in the dialog.
  */
-async function updateCalendarUrlDisplay(isRegeneration = false) {
-	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");
-	const copyBtn = getRequiredElement<HTMLButtonElement>("copyCalendarUrlBtn");
-	const regenBtn = getRequiredElement<HTMLButtonElement>("regenerateTokenBtn");
-
-	urlInput.value = "";
-	urlInput.placeholder = isRegeneration ? "Regenerating..." : "Loading URL...";
-	copyBtn.disabled = true;
-	regenBtn.disabled = true;
-
-	try {
-		const calendarUrl = isRegeneration
-			? await API.regenerateCalendarToken()
-			: await API.getCalendarUrl();
-
-		urlInput.value = calendarUrl;
-		urlInput.placeholder = "Failed to load URL";
-		copyBtn.disabled = false;
-		regenBtn.disabled = false;
-		copyBtn.textContent = "📋";
-		if (isRegeneration) {
-			UI.emit("statusUpdate", { message: "Calendar URL regenerated" });
-		}
-	} catch (error: any) {
-		console.error("Calendar URL operation failed:", error);
-		urlInput.placeholder = "Error processing URL";
-		regenBtn.disabled = false;
-	}
-}
 
 /**
  * Shows the calendar subscription dialog and fetches the user's calendar URL.
  */
-async function showCalendarDialog() {
-	const dialog = getRequiredElement<HTMLDialogElement>("calendarDialog");
-	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");
-	const copyBtn = getRequiredElement<HTMLButtonElement>("copyCalendarUrlBtn");
-	const regenBtn = getRequiredElement<HTMLButtonElement>("regenerateTokenBtn");
-	const closeBtn = getRequiredElement<HTMLButtonElement>(
-		"closeCalendarDialogBtn",
-	);
-
-	const isDarkMode = document.documentElement.classList.contains("dark");
-	dialog.classList.toggle("dark", isDarkMode);
-	dialog.showModal();
-
-	updateCalendarUrlDisplay();
-
-	copyBtn.onclick = () => {
-		if (navigator.clipboard && urlInput.value) {
-			navigator.clipboard
-				.writeText(urlInput.value)
-				.then(() => {
-					copyBtn.textContent = "✅";
-					setTimeout(() => {
-						copyBtn.textContent = "📋";
-					}, 1500);
-				})
-				.catch((err) => {
-					console.error("Failed to copy URL:", err);
-					UI.emit("statusUpdate", {
-						message: "Failed to copy URL",
-						isError: true,
-					});
-				});
-		}
-	};
-
-	regenBtn.onclick = async () => {
-		if (
-			confirm("Regenerating the URL will invalidate the old one. Continue?")
-		) {
-			updateCalendarUrlDisplay(true);
-		}
-	};
-
-	closeBtn.onclick = () => dialog.close();
-	dialog.onclick = (e) => {
-		if (e.target === dialog) dialog.close();
-	};
-}
 
 /**
  * Sets up form-related event handlers.
@@ -885,7 +328,19 @@ function setupFormHandlers() {
 		"pasteButton",
 	) as HTMLButtonElement | null;
 	if (pasteButton) {
-		pasteButton.addEventListener("click", handlePaste);
+		pasteButton.addEventListener("click", async () => {
+			try {
+				if (navigator.clipboard?.readText) {
+					const text = await navigator.clipboard.readText();
+					if (text && linkInput) {
+						linkInput.value = text;
+						if (linkForm) linkForm.requestSubmit();
+					}
+				}
+			} catch (error) {
+				console.error("Paste failed:", error);
+			}
+		});
 	}
 
 	const uploadPhotoButton = document.getElementById(
@@ -1004,7 +459,28 @@ if (typeof document !== "undefined") {
 		setupAuthDialog();
 		setupDialog("infoDialog", "titleInfoButton");
 		setupImageDialog();
-		setupUserDialog();
+
+		setupUserDialog(async () => {
+			if (
+				!confirm(
+					"Are you sure you want to clear all events? This cannot be undone.",
+				)
+			)
+				return;
+
+			await performOptimisticListUpdate(
+				() => {
+					const originalEntries = [...$localEntries.get()];
+					setLocalEntries([]);
+					UI.emit("statusUpdate", { message: "Clearing all events..." });
+					return originalEntries;
+				},
+				() => API.clearAll(),
+				() => {},
+				"All events cleared",
+				"Failed to clear all events",
+			);
+		});
 
 		// Listen for global unauthorized events to trigger logout
 		window.addEventListener("happenings:unauthorized", () => {

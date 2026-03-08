@@ -1,6 +1,5 @@
 import { Cerebras } from "@cerebras/cerebras_cloud_sdk";
 import Groq from "groq-sdk";
-import type { AiProvider } from "../declarations";
 
 // Define a unified interface for AI chat completion clients.
 export interface AiClient {

@@ -3,7 +3,7 @@ import {
 	isValidEmojiPassword,
 	isValidUsername,
 	verifySessionValue,
-} from "../src/utils/auth-utils";
+} from "../src/utils/auth";
 import { createMockD1 } from "./helpers/mock-d1";
 
 describe("unit/utils/auth-utils: isValidUsername", () => {

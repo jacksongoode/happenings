@@ -1,6 +1,6 @@
 import { NETWORK_CONSTANTS } from "../../common/constants";
-import { RetriableError, retry } from "../../common/utils/retry-utils";
-import { determineReferer } from "../../common/utils/url-utils";
+import { RetriableError, retry } from "../../common/utils/retry";
+import { determineReferer } from "../../common/utils/url";
 import { USER_AGENTS } from "./user-agents";
 
 /**

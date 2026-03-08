@@ -6,7 +6,7 @@ import {
 	isValidEmojiPassword,
 	isValidUsername,
 	verifyPassword,
-} from "../../utils/auth-utils";
+} from "../../utils/auth";
 import {
 	createErrorResponse,
 	createSuccessResponse,

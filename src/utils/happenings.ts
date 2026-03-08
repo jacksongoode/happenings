@@ -1,13 +1,14 @@
-import type { EntryDetails, LinkEntry } from "../../../common/types";
-import { RetriableError, retry } from "../../../common/utils/retry-utils";
+import type { EntryDetails, LinkEntry } from "../../common/types";
+import { RetriableError, retry } from "../../common/utils/retry";
 import {
 	getDomain,
 	isValidUrl,
 	normalizeEventUrl,
-} from "../../../common/utils/url-utils";
-import type { EventParserService } from "../../services/ai";
-import type { D1LinkService } from "../../services/links";
-import { ValidationError } from "../helpers";
+} from "../../common/utils/url";
+import type { EventParserService } from "../services/ai-orchestrator";
+import type { D1LinkService } from "../services/links";
+import { ValidationError } from "../api/helpers";
+import { Buffer } from "node:buffer";
 
 export interface UrlRequest {
 	url?: string;
@@ -58,38 +59,40 @@ export const processSourceAndCreateEntry = async (
 
 	switch (sourceInput.type) {
 		case "r2Photo": {
-			// Small helpers for clarity
-			const publicBaseUrl = () => {
-				const u = env.PUBLIC_WORKER_URL?.trim();
-				return u && u.length > 0 ? u.replace(/\/+$/, "") : requestOrigin;
-			};
-			const ensureR2Available = async (key: string) =>
-				retry(async () => {
-					const head = await env.IMAGE_BUCKET.head(key).catch(() => null);
-					if (!head) throw new RetriableError("Image not yet available");
-				});
+			const workerUrl = env.PUBLIC_WORKER_URL?.trim();
+			const resolvedBaseUrl = workerUrl ? workerUrl.replace(/\/+$/, "") : requestOrigin;
+			const isLocalDev = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(requestOrigin);
 
-			entryPrimaryUrl = `${publicBaseUrl()}/images/${sourceInput.r2Key}`;
-			await ensureR2Available(sourceInput.r2Key).catch((err) => {
+			entryPrimaryUrl = `${resolvedBaseUrl}/images/${sourceInput.r2Key}`;
+			let base64Data: string | undefined;
+
+			const head = await retry(async () => {
+				const h = await env.IMAGE_BUCKET.head(sourceInput.r2Key).catch(() => null);
+				if (!h) throw new RetriableError("Image not yet available");
+				return h;
+			}).catch((err) => {
 				console.error("Failed to verify R2 object availability", err);
 				throw new ValidationError("Public image is not available", 504);
 			});
+
+			if (isLocalDev && (!workerUrl || workerUrl.includes("localhost"))) {
+				const object = await env.IMAGE_BUCKET.get(sourceInput.r2Key);
+				if (object) {
+					const buffer = await object.arrayBuffer();
+					const contentType = head?.httpMetadata?.contentType || "image/jpeg";
+					base64Data = `data:${contentType};base64,${Buffer.from(buffer).toString("base64")}`;
+				}
+			}
+
 			details = await eventParser.parseEventDetailsFromPhotoUrl(
 				entryPrimaryUrl,
 				visitorTimezone,
 				visitorLanguage,
+				base64Data,
 			);
 
 			if (!details) {
-				console.warn("R2 Photo analysis failed", {
-					r2Key: sourceInput.r2Key,
-					url: entryPrimaryUrl,
-				});
 				await env.IMAGE_BUCKET.delete(sourceInput.r2Key);
-				throw new ValidationError(
-					"Failed to analyze R2 photo details sufficiently",
-					422,
-				);
 			}
 
 			isPhotoSource = true;
@@ -103,18 +106,6 @@ export const processSourceAndCreateEntry = async (
 				visitorTimezone,
 				visitorLanguage,
 			);
-
-			if (!details) {
-				console.warn("Direct photo URL analysis failed", {
-					url: entryPrimaryUrl,
-					filenameProvided: !!sourceInput.filename,
-				});
-				throw new ValidationError(
-					"Failed to analyze direct photo URL details sufficiently",
-					422,
-				);
-			}
-
 			isPhotoSource = true;
 			break;
 		}
@@ -128,15 +119,6 @@ export const processSourceAndCreateEntry = async (
 				requestOrigin,
 				ctx,
 			);
-
-			if (!details) {
-				console.warn("URL analysis failed", { url: entryPrimaryUrl });
-				throw new ValidationError(
-					"Failed to analyze URL details sufficiently",
-					422,
-				);
-			}
-
 			break;
 		}
 
@@ -148,14 +130,8 @@ export const processSourceAndCreateEntry = async (
 	}
 
 	if (!details) {
-		console.warn("Critical: Details object is null after processing.", {
-			sourceInput,
-			entryPrimaryUrl,
-		});
-		throw new ValidationError(
-			"Analysis resulted in no details due to an unexpected internal state.",
-			500,
-		);
+		console.warn("Analysis failed", { sourceInput, entryPrimaryUrl });
+		throw new ValidationError("Failed to analyze details sufficiently", 422);
 	}
 
 	if (isPhotoSource) {
@@ -164,20 +140,16 @@ export const processSourceAndCreateEntry = async (
 		details.image = entryPrimaryUrl;
 	}
 
-	details.timezone = details.timezone || visitorTimezone;
-	details.url = details.url || entryPrimaryUrl;
+	details.timezone ||= visitorTimezone;
+	details.url ||= entryPrimaryUrl;
 
-	// Robust Favicon Pre-warm: Fetch our own favicon proxy to populate Cloudflare Cache
 	const domain = getDomain(entryPrimaryUrl);
 	if (domain && ctx) {
-		const faviconProxyUrl = `${requestOrigin}/api/favicon?domain=${encodeURIComponent(domain)}`;
 		ctx.waitUntil(
-			fetch(faviconProxyUrl).catch((err) =>
-				console.warn("Favicon pre-warm failed:", err),
-			),
+			fetch(`${requestOrigin}/api/favicon?domain=${encodeURIComponent(domain)}`)
+				.catch((err) => console.warn("Favicon pre-warm failed:", err)),
 		);
 	}
 
-	const newEntry = await links.addLink(entryPrimaryUrl, details);
-	return newEntry;
+	return links.addLink(entryPrimaryUrl, details);
 };

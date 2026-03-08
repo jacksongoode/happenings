@@ -1,11 +1,11 @@
 import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import type { EntryDetails } from "../../common/types";
-import { RetriableError, retry } from "../../common/utils/retry-utils";
-import { isValidUrl } from "../../common/utils/url-utils";
+import { RetriableError, retry } from "../../common/utils/retry";
+import { isValidUrl } from "../../common/utils/url";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
-import eventPhotoPromptTemplate from "./prompts/event_photo.txt?raw";
+import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
 import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService } from "./content-fetcher";
 
@@ -31,6 +31,17 @@ export class EventParserService {
 		this.debugLogger = new DebugLogger(this.kv);
 		// Remove trailing slash if present
 		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
+	}
+
+	private stripBase64DataUris(text: string | null): string | null {
+		if (!text) return text;
+		if (text.includes("data:image")) {
+			return text.replace(
+				/data:image\/[^;]+;base64,[a-zA-Z0-9+/]+=*/g,
+				"[IMAGE_DATA_REMOVED]",
+			);
+		}
+		return text;
 	}
 
 	private async callVision(
@@ -104,11 +115,12 @@ export class EventParserService {
 		photoUrl: string,
 		visitorTimezone?: string,
 		visitorLanguage?: string,
+		base64Data?: string,
 	) {
 		const startTime = performance.now();
 		const timings: Record<string, number> = {};
 
-		if (!isValidUrl(photoUrl)) {
+		if (!base64Data && !isValidUrl(photoUrl)) {
 			console.warn("Invalid photo URL provided for analysis:", photoUrl);
 			return getFallback();
 		}
@@ -122,6 +134,10 @@ export class EventParserService {
 			);
 			timings.process = performance.now() - processStart;
 
+			const imageUrlPayload = base64Data
+				? { url: base64Data }
+				: { url: photoUrl };
+
 			// Prepare messages for Groq Vision API using the photo URL
 			const messages: any = [
 				{ role: "system", content: processedPrompt },
@@ -134,14 +150,14 @@ export class EventParserService {
 						},
 						{
 							type: "image_url",
-							image_url: { url: photoUrl },
+							image_url: imageUrlPayload,
 						},
 					],
 				},
 			];
 
 			const aiStart = performance.now();
-			const text = await this.callVision(messages);
+			let text = await this.callVision(messages);
 			timings.ai = performance.now() - aiStart;
 
 			if (text === null) return null;
@@ -151,7 +167,10 @@ export class EventParserService {
 				return getFallback();
 			}
 
-			const details = parseAiResponse(text, photoUrl, photoUrl);
+			// Architecturally prevent base64 data URIs from leaking back into our DB or KV if the LLM hallucinates it.
+			text = this.stripBase64DataUris(text);
+
+			const details = parseAiResponse(text!, photoUrl, photoUrl);
 
 			if (!details.title) {
 				console.warn("Missing required fields after photo URL parsing");

@@ -4,13 +4,13 @@ import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
 import { NETWORK_CONSTANTS } from "../../common/constants";
-import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url-utils";
-import { generateImageHash } from "../utils/crypto-utils";
-import { tryDiscoverAndStoreFavicon } from "../utils/favicon-utils";
-import { networkRequest } from "../utils/network-utils";
+import { getMimeTypeExtension, isValidUrl } from "../../common/utils/url";
+import { generateImageHash } from "../utils/helpers";
+import { tryDiscoverAndStoreFavicon } from "../utils/helpers";
+import { networkRequest } from "../utils/network";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
-import { cleanHtmlForAi } from "./text-utils";
+import { cleanHtmlForAi } from "../utils/text";
 
 export interface FetchResult {
 	parser: any;

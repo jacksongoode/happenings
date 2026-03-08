@@ -5,9 +5,9 @@ import {
 	calculateSortDateTime,
 	processDateInfo,
 	processTimeInfo,
-} from "../../common/utils/datetime-utils";
-import { getMapLink } from "../../common/utils/event-utils";
-import { decodeAllEscapes } from "./text-utils";
+} from "../../common/utils/datetime";
+import { getMapLink } from "../../common/utils/event";
+import { decodeAllEscapes } from "../utils/text";
 
 /** Returns a default fallback object when parsing fails. */
 export function getFallback(
@@ -84,9 +84,19 @@ export function parseAiResponse(
 		});
 	}
 
+	// Architecturally prevent base64 data URIs from leaking back into our DB or KV
+	// if the LLM hallucinates an image data URI or copies it from the prompt context.
+	let sanitizedText = text;
+	if (sanitizedText.includes("data:image")) {
+		sanitizedText = sanitizedText.replace(
+			/data:image\/[^;]+;base64,[a-zA-Z0-9+/]+=*/g,
+			"[IMAGE_DATA_REMOVED]",
+		);
+	}
+
 	try {
 		// Clean the text from escapes
-		const unescapedText = decodeAllEscapes(text);
+		const unescapedText = decodeAllEscapes(sanitizedText);
 
 		// Attempt to repair the JSON before parsing to handle markdown wrappers or slight malformations
 		let parsedData: any;

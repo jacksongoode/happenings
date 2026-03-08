@@ -1,6 +1,6 @@
 import type { LinkEntry } from "../../../common/types";
-import { networkRequest } from "../../utils/network-utils";
-import { decodeAllEscapes } from "../text-utils";
+import { networkRequest } from "../../utils/network";
+import { decodeAllEscapes } from "../../utils/text";
 
 /**
  * Instagram Parser

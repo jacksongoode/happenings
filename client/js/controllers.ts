@@ -1,7 +1,7 @@
-import { EVENT_CONSTANTS } from "../../../common/constants";
-import type { LinkEntry } from "../../../common/types";
-import { parseDisplayDateTime } from "../../../common/utils/datetime-utils";
-import { isDateInPast } from "../../../common/utils/event-utils";
+import { EVENT_CONSTANTS } from "../../common/constants";
+import type { LinkEntry } from "../../common/types";
+import { parseDisplayDateTime } from "../../common/utils/datetime";
+import { isDateInPast } from "../../common/utils/event";
 
 export function createLocalDate(dateStr: string | undefined): Date {
 	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) {

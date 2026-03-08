@@ -1,5 +1,5 @@
 import type { EntryDetails } from "../../../common/types";
-import { isInstagramUrl } from "../../../common/utils/url-utils";
+import { isInstagramUrl } from "../../../common/utils/url";
 import { InstagramParser } from "./instagram";
 
 /**

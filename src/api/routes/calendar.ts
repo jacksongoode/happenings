@@ -12,7 +12,7 @@ import ical, {
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
-import type { ServerUser } from "../../utils/auth-utils";
+import type { ServerUser } from "../../utils/auth";
 import {
 	createErrorResponse,
 	createSuccessResponse,

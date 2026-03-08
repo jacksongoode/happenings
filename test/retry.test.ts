@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RetriableError, retry } from "../common/utils/retry-utils";
+import { RetriableError, retry } from "../common/utils/retry";
 
 describe("retry", () => {
 	it("should return the result of the function on the first attempt if it succeeds", async () => {

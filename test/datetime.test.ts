@@ -3,7 +3,7 @@ import {
 	parseDisplayDateTime,
 	processDateInfo,
 	processTimeInfo,
-} from "../common/utils/datetime-utils";
+} from "../common/utils/datetime";
 
 describe("unit/utils/datetime-utils: processDateInfo", () => {
 	it("handles single date", () => {

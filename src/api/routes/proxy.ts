@@ -1,8 +1,8 @@
 import { decodeHTML } from "entities";
 import type { Hono } from "hono";
-import { isSafeUrl } from "../../../common/utils/url-utils";
-import { getFaviconKvKey } from "../../utils/favicon-utils";
-import { networkRequest } from "../../utils/network-utils";
+import { isSafeUrl } from "../../../common/utils/url";
+import { getFaviconKvKey } from "../../utils/helpers";
+import { networkRequest } from "../../utils/network";
 import { createErrorResponse, handleApiError } from "../helpers";
 import type { HonoEnv } from "../index";
 

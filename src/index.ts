@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { createApiRouter } from "./api/index";
-import { type ServerUser, verifySessionValue } from "./utils/auth-utils";
+import { type ServerUser, verifySessionValue } from "./utils/auth";
 
 /**
  * Hono app instance with Bindings type safety.

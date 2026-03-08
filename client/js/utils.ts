@@ -1,13 +1,13 @@
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { LinkEntry } from "../../common/types";
-import { retry } from "../../common/utils/retry-utils";
+import { retry } from "../../common/utils/retry";
 import {
 	compareUrls,
 	getDomain,
 	isValidUrl,
 	normalizeEventUrl,
 	normalizeInstagramUrl,
-} from "../../common/utils/url-utils";
+} from "../../common/utils/url";
 
 // Re-export shared functions needed directly by other client modules
 export {
@@ -106,4 +106,16 @@ export async function handleDirectPasteImage(
 		}
 	}
 	return false; // No image handled, allow default paste
+}
+
+/**
+ * Helper to get a DOM element and throw a clear error if not found.
+ * Reduces repetitive null checks for essential UI elements.
+ */
+export function getRequiredElement<T extends HTMLElement>(id: string): T {
+	const element = document.getElementById(id) as T | null;
+	if (!element) {
+		throw new Error(`Required element with ID "${id}" not found.`);
+	}
+	return element;
 }

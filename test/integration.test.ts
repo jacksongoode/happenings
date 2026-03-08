@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ParserRegistry } from "../src/services/parsers";
 import { InstagramParser } from "../src/services/parsers/instagram";
-import { cleanHtmlForAi } from "../src/services/text-utils";
-import { networkRequest } from "../src/utils/network-utils";
+import { cleanHtmlForAi } from "../src/utils/text";
+import { networkRequest } from "../src/utils/network";
 
 /**
  * INTEGRATION VALIDATION

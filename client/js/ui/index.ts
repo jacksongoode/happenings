@@ -6,7 +6,7 @@ import { handleDeleteById } from "../app";
 import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
-import { groupEntriesByDate, isInPast } from "./logic";
+import { groupEntriesByDate, isInPast } from "../controllers";
 import {
 	CardExpanded,
 	CardHeader,

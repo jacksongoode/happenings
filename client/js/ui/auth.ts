@@ -5,6 +5,7 @@ import {
 	USER_ENTRIES_STORAGE_KEY,
 	setAuthenticatedUser,
 	setLocalEntries,
+	$localEntries,
 } from "../state";
 import { initializeData } from "../app";
 import { UI } from "./index";

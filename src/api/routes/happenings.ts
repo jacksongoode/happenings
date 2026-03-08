@@ -3,9 +3,9 @@ import type { LinkEntry } from "../../../common/types";
 import {
 	getMimeTypeExtension,
 	isDirectImageUrl,
-} from "../../../common/utils/url-utils";
+} from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
-import { generateImageHash } from "../../utils/crypto-utils";
+import { generateImageHash } from "../../utils/helpers";
 import {
 	createErrorResponse,
 	createSuccessResponse,
@@ -18,7 +18,7 @@ import {
 	type SourceInput,
 	type UrlRequest,
 	validateAddRequest,
-} from "./happenings-utils";
+} from "../../utils/happenings";
 
 export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 	api.get("/happenings", async (c) => {

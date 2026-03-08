@@ -77,6 +77,27 @@ const processes = [
 ];
 
 // Handle termination
-process.on("SIGINT", () => {
-	for (const proc of processes) proc.kill();
-});
+let shuttingDown = false;
+const cleanup = async () => {
+	if (shuttingDown) return;
+	shuttingDown = true;
+	
+	for (const proc of processes) {
+		proc.kill("SIGINT");
+	}
+
+	// Force exit after a short timeout in case child processes hang
+	setTimeout(() => {
+		process.exit(0);
+	}, 2000).unref?.();
+
+	try {
+		await Promise.all(processes.map((p) => p.exited));
+		process.exit(0);
+	} catch {
+		process.exit(1);
+	}
+};
+
+process.on("SIGINT", cleanup);
+process.on("SIGTERM", cleanup);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeAllEscapes } from "../src/services/text-utils";
+import { decodeAllEscapes } from "../src/utils/text";
 
 describe("unit/utils/string-utils: decodeAllEscapes", () => {
 	it("returns empty string as-is", () => {

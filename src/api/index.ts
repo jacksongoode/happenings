@@ -1,10 +1,10 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import { Hono } from "hono";
-import { EventParserService } from "../services/ai";
+import { EventParserService } from "../services/ai-orchestrator";
 import { ContentFetcherService } from "../services/content-fetcher";
 import { AiClientFactory } from "../services/ai-client";
-import type { ServerUser } from "../utils/auth-utils";
-import { checkRateLimit } from "../utils/rate-limit";
+import type { ServerUser } from "../utils/auth";
+import { checkRateLimit } from "../utils/helpers";
 import { registerAuthRoutes } from "./routes/auth";
 import { registerCalendarRoutes } from "./routes/calendar";
 import { registerDebugRoutes } from "./routes/debug";

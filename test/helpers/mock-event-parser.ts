@@ -1,4 +1,4 @@
-import { EventParserService } from "../../src/services/ai";
+import { EventParserService } from "../../src/services/ai-orchestrator";
 import { ContentFetcherService } from "../../src/services/content-fetcher";
 import { createMockKV } from "./mock-kv";
 

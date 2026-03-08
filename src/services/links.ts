@@ -1,10 +1,10 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
-import { parseDisplayDateTime } from "../../common/utils/datetime-utils";
-import { getMapLink } from "../../common/utils/event-utils";
-import { isValidUrl, normalizeEventUrl } from "../../common/utils/url-utils";
-import type { ServerUser } from "../utils/auth-utils";
+import { parseDisplayDateTime } from "../../common/utils/datetime";
+import { getMapLink } from "../../common/utils/event";
+import { isValidUrl, normalizeEventUrl } from "../../common/utils/url";
+import type { ServerUser } from "../utils/auth";
 
 /**
  * Service for managing user-scoped event data in Cloudflare D1 and associated assets in R2.
@@ -164,31 +164,18 @@ export class D1LinkService {
 		const currentDetails = JSON.parse(existing.details_json);
 
 		// Regenerate mapLink if location is updated
-		let mapLinkToUpdate = currentDetails.mapLink;
-		if (Object.hasOwn(details, "location")) {
-			mapLinkToUpdate = getMapLink(details.location);
-		}
+		const mapLinkToUpdate = "location" in details ? getMapLink(details.location) : currentDetails.mapLink;
 
 		// Recalculate structured date/time fields if needed
 		let dateTimeUpdates: Partial<EntryDetails> = {};
-		if (Object.hasOwn(details, "date") || Object.hasOwn(details, "time")) {
-			const dateToRecalculate =
-				details.date !== undefined ? details.date : currentDetails.date;
-			const timeToRecalculate =
-				details.time !== undefined ? details.time : currentDetails.time;
+		if ("date" in details || "time" in details) {
+			const { startDate, endDate, startTime, endTime, sortDateTime } =
+				parseDisplayDateTime(
+					details.date ?? currentDetails.date,
+					details.time ?? currentDetails.time,
+				);
 
-			const recalculated = parseDisplayDateTime(
-				dateToRecalculate,
-				timeToRecalculate,
-			);
-
-			dateTimeUpdates = {
-				startDate: recalculated.startDate,
-				endDate: recalculated.endDate,
-				startTime: recalculated.startTime,
-				endTime: recalculated.endTime,
-				sortDateTime: recalculated.sortDateTime,
-			};
+			dateTimeUpdates = { startDate, endDate, startTime, endTime, sortDateTime };
 		}
 
 		const updatedDetails: EntryDetails = {
@@ -241,7 +228,7 @@ export class D1LinkService {
 			.all();
 
 		for (const row of results) {
-			await this.deleteR2ImageIfPresent(row.details_json as string);
+			await this.deleteR2ImageIfPresent(row.details_json as string, ids);
 		}
 
 		await this.db
@@ -257,12 +244,14 @@ export class D1LinkService {
 	 */
 	async clearAll(): Promise<void> {
 		const { results } = await this.db
-			.prepare("SELECT details_json FROM happenings WHERE user_id = ?")
+			.prepare("SELECT id, details_json FROM happenings WHERE user_id = ?")
 			.bind(this.user.id)
 			.all();
 
+		const ids = results.map((row: any) => row.id as string);
+
 		for (const row of results) {
-			await this.deleteR2ImageIfPresent(row.details_json as string);
+			await this.deleteR2ImageIfPresent(row.details_json as string, ids);
 		}
 
 		await this.db
@@ -274,7 +263,7 @@ export class D1LinkService {
 	/**
 	 * Internal helper to delete an R2 image if the details contains an R2 URL.
 	 */
-	private async deleteR2ImageIfPresent(detailsJson: string): Promise<void> {
+	private async deleteR2ImageIfPresent(detailsJson: string, excludeIds: string[] = []): Promise<void> {
 		if (!this.bucket) return;
 
 		try {
@@ -282,22 +271,21 @@ export class D1LinkService {
 			const imageUrl = details.image || details.url;
 			if (!imageUrl) return;
 
-			// Logic: Verify if URL is hosted on our worker or is a relative path
-			const isOurWorkerUrl =
-				this.publicUrl && imageUrl.startsWith(this.publicUrl);
-			const isRelativeImagePath =
-				!imageUrl.startsWith("http") && imageUrl.includes("/images/uploads/");
-			const containsUploadPath = imageUrl.includes("/images/uploads/");
-
-			if ((isOurWorkerUrl || isRelativeImagePath) && containsUploadPath) {
+			if (
+				imageUrl.includes("/images/uploads/") &&
+				(!imageUrl.startsWith("http") || (this.publicUrl && imageUrl.startsWith(this.publicUrl)))
+			) {
 				const key = imageUrl.split("/images/")[1];
-				if (key) {
-					// Check if any other happening still references this image URL
+				if (key && imageUrl.length < 2000) {
+					// Check if any other happening still references this image URL safely without LIKE
+					const excludePlaceholders = excludeIds.map(() => "?").join(",");
+					const excludeClause = excludeIds.length > 0 ? `AND id NOT IN (${excludePlaceholders})` : "";
+
 					const otherReference = await this.db
 						.prepare(
-							"SELECT id FROM happenings WHERE details_json LIKE ? LIMIT 1",
+							`SELECT id FROM happenings WHERE (url = ? OR json_extract(details_json, '$.image') = ? OR json_extract(details_json, '$.previewThumbnail') = ?) ${excludeClause} LIMIT 1`,
 						)
-						.bind(`%${imageUrl}%`)
+						.bind(imageUrl, imageUrl, imageUrl, ...excludeIds)
 						.first();
 
 					if (!otherReference) {
