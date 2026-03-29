@@ -136,7 +136,7 @@ export class ContentFetcherService {
 		let postDateHint: string | undefined;
 		let image: string | undefined;
 
-		tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent);
+		tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent).catch(() => {});
 
 		if (parser instanceof InstagramParser) {
 			const details = parser.parseContent(
