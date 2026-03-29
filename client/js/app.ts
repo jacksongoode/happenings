@@ -11,7 +11,6 @@ import {
 	setLocalEntries,
 } from "./state";
 import ThemeManager from "./theme";
-import { Icon } from "./ui/templates";
 import { UI } from "./ui/index";
 import {
 	compareUrls,
@@ -454,7 +453,10 @@ if (typeof document !== "undefined") {
 				window.addEventListener("happenings:unauthorized", () => {
 					if (!$currentUser.get().isAuthenticated) return;
 					clearClientSessionState();
-					UI.emit("statusUpdate", { message: "Session expired", isError: true });
+					UI.emit("statusUpdate", {
+						message: "Session expired",
+						isError: true,
+					});
 					document.getElementById("userButton")?.click();
 				});
 			},

@@ -20,8 +20,8 @@ database_id = "633a1515-bdb3-48c6-b0f6-2bdeb52298d5"
 PUBLIC_WORKER_URL = "https://happenings.now" # Replace with your actual deployed worker URL
 MAX_AI_CONTENT_LENGTH = 15000
 AI_PROVIDER = "cerebras"
-TEXT_MODEL = "gpt-oss-120b"
-VISION_MODEL = "meta-llama/llama-4-maverick-17b-128e-instruct"
+TEXT_MODEL = "qwen-3-235b-a22b-instruct-2507"
+VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
 RETRY_COUNT = 3
 
 [[r2_buckets]]

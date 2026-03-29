@@ -3,7 +3,6 @@ import { ParserRegistry } from "../src/services/parsers";
 import { InstagramParser } from "../src/services/parsers/instagram";
 import { cleanHtmlForAi } from "../src/utils/text";
 import { networkRequest } from "../src/utils/network";
-import { determineReferer } from "../src/utils/url-server";
 
 /**
  * INTEGRATION VALIDATION

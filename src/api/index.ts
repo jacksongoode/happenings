@@ -52,7 +52,10 @@ export function createApiRouter(): Hono<HonoEnv> {
 			path.endsWith("/login") ||
 			path.endsWith("/register") ||
 			path.endsWith("/logout") ||
-			path.includes("/calendar/");
+			path.includes("/calendar/") ||
+			path.includes("/debug/content/") ||
+			path.includes("/proxy") ||
+			path.includes("/favicon");
 
 		if (!isPublicRoute && (!user || !user.isAuthenticated)) {
 			return c.json(
@@ -130,9 +133,9 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.MAX_AI_CONTENT_LENGTH,
 			env.TEXT_MODEL ||
 				(env.AI_PROVIDER === "cerebras"
-					? "gpt-oss-120b"
+					? "qwen-3-235b-a22b-instruct-2507"
 					: "openai/gpt-oss-20b"),
-			env.VISION_MODEL || "meta-llama/llama-4-maverick-17b-128e-instruct",
+			env.VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
 			env.RETRY_COUNT || 3,
 			fetcher,
 		);

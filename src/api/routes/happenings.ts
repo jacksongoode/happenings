@@ -77,7 +77,24 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			const visitorTimezone =
 				timezone || c.req.header("X-Client-Timezone") || undefined;
 			const visitorLanguage = language || undefined;
-			const requestOrigin = new URL(c.req.url).origin;
+			const urlObj = new URL(c.req.url);
+			const originHeader = c.req.header("origin");
+			const refererHeader = c.req.header("referer");
+			const host = c.req.header("host");
+
+			let requestOrigin = urlObj.origin;
+			if (originHeader) {
+				requestOrigin = originHeader;
+			} else if (refererHeader) {
+				requestOrigin = new URL(refererHeader).origin;
+			} else if (host) {
+				requestOrigin = `${urlObj.protocol}//${host}`;
+			}
+
+			// In local dev, wrangler spoofing can make origin look like production
+			if (urlObj.protocol === "http:" && !requestOrigin.includes("localhost")) {
+				requestOrigin = "http://localhost:8787";
+			}
 
 			if (!key) {
 				return c.json(
@@ -118,7 +135,24 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			const visitorTimezone =
 				timezone || c.req.header("X-Client-Timezone") || undefined;
 			const visitorLanguage = language || undefined;
-			const requestOrigin = new URL(c.req.url).origin;
+			const urlObj = new URL(c.req.url);
+			const originHeader = c.req.header("origin");
+			const refererHeader = c.req.header("referer");
+			const host = c.req.header("host");
+
+			let requestOrigin = urlObj.origin;
+			if (originHeader) {
+				requestOrigin = originHeader;
+			} else if (refererHeader) {
+				requestOrigin = new URL(refererHeader).origin;
+			} else if (host) {
+				requestOrigin = `${urlObj.protocol}//${host}`;
+			}
+
+			// In local dev, wrangler spoofing can make origin look like production
+			if (urlObj.protocol === "http:" && !requestOrigin.includes("localhost")) {
+				requestOrigin = "http://localhost:8787";
+			}
 
 			const sourceInput: SourceInput = isDirectImageUrl(validatedUrl)
 				? { type: "directPhotoUrl", photoUrl: validatedUrl }

@@ -57,12 +57,13 @@ export const processSourceAndCreateEntry = async (
 	switch (sourceInput.type) {
 		case "r2Photo": {
 			const workerUrl = env.PUBLIC_WORKER_URL?.trim();
-			const resolvedBaseUrl = workerUrl
-				? workerUrl.replace(/\/+$/, "")
-				: requestOrigin;
 			const isLocalDev = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(
 				requestOrigin,
 			);
+			const resolvedBaseUrl =
+				isLocalDev || !workerUrl
+					? requestOrigin
+					: workerUrl.replace(/\/+$/, "");
 
 			entryPrimaryUrl = `${resolvedBaseUrl}/images/${sourceInput.r2Key}`;
 			let base64Data: string | undefined;
@@ -78,7 +79,7 @@ export const processSourceAndCreateEntry = async (
 				throw new ValidationError("Public image is not available", 504);
 			});
 
-			if (isLocalDev && (!workerUrl || workerUrl.includes("localhost"))) {
+			if (isLocalDev) {
 				const object = await env.IMAGE_BUCKET.get(sourceInput.r2Key);
 				if (object) {
 					const buffer = await object.arrayBuffer();

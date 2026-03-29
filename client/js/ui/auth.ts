@@ -18,8 +18,12 @@ function syncUserUi(user: any) {
 	const btn = document.getElementById("userButton");
 	if (!btn) return;
 	btn.classList.toggle("authenticated-user", user.isAuthenticated);
-	btn.innerHTML = user.isAuthenticated ? user.username[0].toUpperCase() : Icon("log-in", 20);
-	btn.title = user.isAuthenticated ? `Signed in as ${user.username}` : "Sign In";
+	btn.innerHTML = user.isAuthenticated
+		? user.username[0].toUpperCase()
+		: Icon("log-in", 20);
+	btn.title = user.isAuthenticated
+		? `Signed in as ${user.username}`
+		: "Sign In";
 	if (user.isAuthenticated) {
 		document.getElementById("linkInput")?.focus();
 	}
