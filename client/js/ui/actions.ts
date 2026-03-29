@@ -1,5 +1,6 @@
 import { FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails } from "../../../common/types";
+import { safeJsonParse } from "../../../common/utils/url";
 import { API } from "../api";
 import { $localEntries, setLocalEntries } from "../state";
 import { getImageProxyUrl, syncTheme } from "../utils";
@@ -133,40 +134,38 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 };
 
 export const restoreFields = (item: HTMLElement, keepValues = false) => {
-	try {
-		if (!keepValues && item.dataset.originals) {
-			const originals = JSON.parse(item.dataset.originals);
-			item.querySelectorAll(".edit-input").forEach((input) => {
-				const inputElement = input as HTMLTextAreaElement;
-				const field = document.createElement("span");
-				field.className = "editable";
-				if (inputElement.dataset.field) {
-					field.dataset.field = inputElement.dataset.field;
-					field.textContent = originals[inputElement.dataset.field] || "";
-				}
-				inputElement.replaceWith(field);
-			});
-		} else {
-			item.querySelectorAll(".edit-input").forEach((input) => {
-				const inputElement = input as HTMLTextAreaElement;
-				const field = document.createElement("span");
-				field.className = "editable";
-				if (inputElement.dataset.field) {
-					field.dataset.field = inputElement.dataset.field;
-					field.textContent = inputElement.value;
-				}
-				inputElement.replaceWith(field);
-			});
-		}
-
-		const editBtn = item.querySelector(".edit-mode-btn");
-		if (editBtn) editBtn.textContent = "Edit";
-		item.classList.remove("editing");
-		item.querySelector(".cancel-edit")?.remove();
-		delete item.dataset.originals;
-	} catch (e) {
-		console.error("Error restoring fields:", e);
+	if (!keepValues && item.dataset.originals) {
+		const originals = safeJsonParse<Record<string, string>>(
+			item.dataset.originals,
+		);
+		item.querySelectorAll(".edit-input").forEach((input) => {
+			const inputElement = input as HTMLTextAreaElement;
+			const field = document.createElement("span");
+			field.className = "editable";
+			if (inputElement.dataset.field) {
+				field.dataset.field = inputElement.dataset.field;
+				field.textContent = originals?.[inputElement.dataset.field] || "";
+			}
+			inputElement.replaceWith(field);
+		});
+	} else {
+		item.querySelectorAll(".edit-input").forEach((input) => {
+			const inputElement = input as HTMLTextAreaElement;
+			const field = document.createElement("span");
+			field.className = "editable";
+			if (inputElement.dataset.field) {
+				field.dataset.field = inputElement.dataset.field;
+				field.textContent = inputElement.value;
+			}
+			inputElement.replaceWith(field);
+		});
 	}
+
+	const editBtn = item.querySelector(".edit-mode-btn");
+	if (editBtn) editBtn.textContent = "Edit";
+	item.classList.remove("editing");
+	item.querySelector(".cancel-edit")?.remove();
+	delete item.dataset.originals;
 };
 
 export const showImagePreview = (

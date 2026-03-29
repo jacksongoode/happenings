@@ -3,7 +3,7 @@ import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime";
 import { getMapLink } from "../../common/utils/event";
-import { isValidUrl } from "../../common/utils/url";
+import { isValidUrl, safeJsonParse } from "../../common/utils/url";
 import { normalizeEventUrlFull as normalizeEventUrl } from "../utils/url-server";
 import type { ServerUser } from "../utils/auth";
 
@@ -63,16 +63,8 @@ export class D1LinkService {
 	}
 
 	private mapRowToEntry(row: any): LinkEntry {
-		let details: any = {};
-		try {
-			if (row.details_json) {
-				details = JSON.parse(row.details_json);
-			}
-		} catch (e) {
-			console.error(`Failed to parse details for event ${row.id}`, e);
-		}
+		const details = safeJsonParse<EntryDetails>(row.details_json) ?? {};
 
-		// Overlay normalized columns to ensure sync with SQL authority
 		return {
 			id: row.id,
 			url: row.url,
@@ -105,10 +97,12 @@ export class D1LinkService {
 			.first<any>();
 
 		if (existing) {
+			const parsedDetails =
+				safeJsonParse<EntryDetails>(existing.details_json) ?? {};
 			return {
 				id: existing.id,
 				url: existing.url,
-				details: JSON.parse(existing.details_json),
+				details: parsedDetails,
 			};
 		}
 
@@ -162,7 +156,8 @@ export class D1LinkService {
 			throw new Error(`Link with ID ${id} not found for update`);
 		}
 
-		const currentDetails = JSON.parse(existing.details_json);
+		const currentDetails =
+			safeJsonParse<EntryDetails>(existing.details_json) ?? {};
 
 		// Regenerate mapLink if location is updated
 		const mapLinkToUpdate =
@@ -279,44 +274,37 @@ export class D1LinkService {
 	): Promise<void> {
 		if (!this.bucket) return;
 
-		try {
-			const details = JSON.parse(detailsJson) as EntryDetails;
-			const imageUrl = details.image || details.url;
-			if (!imageUrl) return;
+		const details = safeJsonParse<EntryDetails>(detailsJson);
+		if (!details) return;
 
-			if (
-				imageUrl.includes("/images/uploads/") &&
-				(!imageUrl.startsWith("http") ||
-					(this.publicUrl && imageUrl.startsWith(this.publicUrl)))
-			) {
-				const key = imageUrl.split("/images/")[1];
-				if (key && imageUrl.length < 2000) {
-					// Check if any other happening still references this image URL safely without LIKE
-					const excludePlaceholders = excludeIds.map(() => "?").join(",");
-					const excludeClause =
-						excludeIds.length > 0
-							? `AND id NOT IN (${excludePlaceholders})`
-							: "";
+		const imageUrl = details.image || details.url;
+		if (!imageUrl) return;
 
-					const otherReference = await this.db
-						.prepare(
-							`SELECT id FROM happenings WHERE (url = ? OR json_extract(details_json, '$.image') = ? OR json_extract(details_json, '$.previewThumbnail') = ?) ${excludeClause} LIMIT 1`,
-						)
-						.bind(imageUrl, imageUrl, imageUrl, ...excludeIds)
-						.first();
+		if (
+			imageUrl.includes("/images/uploads/") &&
+			(!imageUrl.startsWith("http") ||
+				(this.publicUrl && imageUrl.startsWith(this.publicUrl)))
+		) {
+			const key = imageUrl.split("/images/")[1];
+			if (key && imageUrl.length < 2000) {
+				const excludePlaceholders = excludeIds.map(() => "?").join(",");
+				const excludeClause =
+					excludeIds.length > 0 ? `AND id NOT IN (${excludePlaceholders})` : "";
 
-					if (!otherReference) {
-						console.debug(`Deleting orphaned R2 image: ${key}`);
-						await this.bucket.delete(key);
-					} else {
-						console.debug(
-							`Skipping R2 deletion; image still referenced: ${key}`,
-						);
-					}
+				const otherReference = await this.db
+					.prepare(
+						`SELECT id FROM happenings WHERE (url = ? OR json_extract(details_json, '$.image') = ? OR json_extract(details_json, '$.previewThumbnail') = ?) ${excludeClause} LIMIT 1`,
+					)
+					.bind(imageUrl, imageUrl, imageUrl, ...excludeIds)
+					.first();
+
+				if (!otherReference) {
+					console.debug(`Deleting orphaned R2 image: ${key}`);
+					await this.bucket.delete(key);
+				} else {
+					console.debug(`Skipping R2 deletion; image still referenced: ${key}`);
 				}
 			}
-		} catch (e) {
-			console.error("Failed to cleanup R2 image during deletion:", e);
 		}
 	}
 }

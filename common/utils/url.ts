@@ -95,3 +95,15 @@ export const isDirectImageUrl = (url: string): boolean => {
 		return false;
 	}
 };
+
+/**
+ * Safely parses JSON, returning null on failure instead of throwing.
+ */
+export function safeJsonParse<T>(value: string | null | undefined): T | null {
+	if (value == null || value === "") return null;
+	try {
+		return JSON.parse(value) as T;
+	} catch {
+		return null;
+	}
+}

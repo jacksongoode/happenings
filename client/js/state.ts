@@ -1,5 +1,6 @@
 import { atom, onSet } from "nanostores";
 import type { LinkEntry, User } from "../../common/types";
+import { safeJsonParse } from "../../common/utils/url";
 import { sortEntries } from "./utils";
 
 export const USER_STORAGE_KEY = "happenings_user";
@@ -110,16 +111,10 @@ function getUserFromStorage(): User {
 	if (typeof localStorage === "undefined") {
 		return { username: "anonymous", isAuthenticated: false };
 	}
-	try {
-		const userData = localStorage.getItem(USER_STORAGE_KEY);
-		if (userData) {
-			const parsed = JSON.parse(userData);
-			if (parsed?.isAuthenticated && parsed.username) {
-				return parsed as User;
-			}
-		}
-	} catch (e) {
-		console.error("Error retrieving user from storage:", e);
+	const userData = localStorage.getItem(USER_STORAGE_KEY);
+	const parsed = safeJsonParse<User>(userData);
+	if (parsed?.isAuthenticated && parsed.username) {
+		return parsed;
 	}
 	return { username: "anonymous", isAuthenticated: false };
 }
@@ -129,22 +124,15 @@ function getUserEntriesFromStorage(): LinkEntry[] {
 		return [];
 	}
 	const entriesData = localStorage.getItem(USER_ENTRIES_STORAGE_KEY);
-	if (!entriesData) {
-		return [];
+	const parsed = safeJsonParse<LinkEntry[]>(entriesData);
+	if (Array.isArray(parsed)) {
+		return parsed;
 	}
-	try {
-		const parsed = JSON.parse(entriesData);
-		if (Array.isArray(parsed)) {
-			return parsed as LinkEntry[];
-		}
+	if (entriesData) {
 		console.warn(
 			"User entries from storage was not an array. Clearing malformed data.",
 		);
-	} catch {
-		console.error(
-			"Error parsing user entries from storage. Clearing potentially corrupted data.",
-		);
+		localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
 	}
-	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
 	return [];
 }
