@@ -289,6 +289,7 @@ export class EventParserService {
 		visitorLanguage: string | undefined,
 		postDateHint: string | undefined,
 		timings: Record<string, number>,
+		retryDelayMs = 500,
 	): Promise<string | null> {
 		const processedPrompt = this._preparePromptContext(
 			eventPromptTemplate,
@@ -298,17 +299,38 @@ export class EventParserService {
 		);
 
 		const aiStart = performance.now();
-		const completion = await (this.textClient as any).chat.completions.create({
-			model: this.textModel,
-			messages: [
-				{ role: "system", content: processedPrompt },
-				{ role: "user", content: contentForAI },
-			],
-			temperature: 0.1,
-			response_format: { type: "json_object" },
+		const text = await retry(
+			async () => {
+				try {
+					const completion =
+						await (this.textClient as any).chat.completions.create({
+							model: this.textModel,
+							messages: [
+								{ role: "system", content: processedPrompt },
+								{ role: "user", content: contentForAI },
+							],
+							temperature: 0.1,
+							response_format: { type: "json_object" },
+						});
+					const content = completion.choices[0]?.message?.content;
+					if (!content) {
+						throw new RetriableError("No content in AI text response");
+					}
+					return content;
+				} catch (err) {
+					if (err instanceof RetriableError) throw err;
+					console.warn("AI text API error, retrying...", err);
+					throw new RetriableError("AI text API error");
+				}
+			},
+			1,
+			retryDelayMs,
+		).catch((err) => {
+			console.error("AI text API error (after retries):", err);
+			return null;
 		});
 		timings.ai = performance.now() - aiStart;
-		return completion.choices[0].message.content;
+		return text;
 	}
 
 	private buildDebugInfoBase(
