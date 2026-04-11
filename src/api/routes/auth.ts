@@ -2,9 +2,12 @@ import type { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { D1LinkService } from "../../services/links";
 import {
+	createSession,
 	hashPassword,
 	isValidEmojiPassword,
 	isValidUsername,
+	isSecure,
+	SESSION_MAX_AGE,
 	verifyPassword,
 } from "../../utils/auth";
 import {
@@ -14,6 +17,20 @@ import {
 	NO_CACHE_HEADERS,
 } from "../helpers";
 import type { AuthenticatedEnv, HonoEnv } from "../index";
+
+const setSessionCookie = (c: any, sessionId: string) => {
+	setCookie(c, "happenings_session", sessionId, {
+		path: "/",
+		httpOnly: true,
+		sameSite: "Lax",
+		secure: isSecure(c.req.url),
+		maxAge: SESSION_MAX_AGE,
+	});
+};
+
+const clearSessionCookie = (c: any) => {
+	setCookie(c, "happenings_session", "", { path: "/", maxAge: 0 });
+};
 
 export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 	api.post("/register", async (c) => {
@@ -59,23 +76,8 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				.bind(userId, username, hashedPassword, crypto.randomUUID())
 				.run();
 
-			const sessionId = crypto.randomUUID();
-			const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-				.toISOString()
-				.replace("T", " ")
-				.substring(0, 19);
-			await c.env.DB.prepare(
-				"INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
-			)
-				.bind(sessionId, userId, expiresAt)
-				.run();
-
-			setCookie(c, "happenings_session", sessionId, {
-				path: "/",
-				httpOnly: true,
-				sameSite: "Lax",
-				maxAge: 2592000,
-			});
+			const { sessionId } = await createSession(c.env.DB as any, userId);
+			setSessionCookie(c, sessionId);
 
 			return c.json(
 				createSuccessResponse({ id: userId, username, isAuthenticated: true }),
@@ -112,23 +114,8 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				);
 			}
 
-			const sessionId = crypto.randomUUID();
-			const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-				.toISOString()
-				.replace("T", " ")
-				.substring(0, 19);
-			await c.env.DB.prepare(
-				"INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
-			)
-				.bind(sessionId, storedUser.id, expiresAt)
-				.run();
-
-			setCookie(c, "happenings_session", sessionId, {
-				path: "/",
-				httpOnly: true,
-				sameSite: "Lax",
-				maxAge: 2592000,
-			});
+			const { sessionId } = await createSession(c.env.DB as any, storedUser.id);
+			setSessionCookie(c, sessionId);
 
 			return c.json(
 				createSuccessResponse({
@@ -151,7 +138,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				.bind(sessionId)
 				.run();
 		}
-		setCookie(c, "happenings_session", "", { path: "/", maxAge: 0 });
+		clearSessionCookie(c);
 		return c.json(
 			createSuccessResponse({ success: true }),
 			200,
@@ -182,7 +169,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 			await c.env.DB.prepare("DELETE FROM users WHERE id = ?")
 				.bind(user.id)
 				.run();
-			setCookie(c, "happenings_session", "", { path: "/", maxAge: 0 });
+			clearSessionCookie(c);
 			return c.json(createSuccessResponse({ success: true }));
 		} catch (error) {
 			return handleApiError(c, error, "Failed to delete account");

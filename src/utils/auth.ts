@@ -8,6 +8,40 @@ export type User = {
 
 export type ServerUser = User;
 
+export const SESSION_MAX_AGE = 365 * 24 * 60 * 60;
+
+export const isSecure = (url: string) => new URL(url).protocol === "https:";
+
+export const createSession = async (
+	db: D1Database,
+	userId: string,
+): Promise<{ sessionId: string; expiresAt: string }> => {
+	const sessionId = crypto.randomUUID();
+	const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000)
+		.toISOString()
+		.replace("T", " ")
+		.substring(0, 19);
+	await db
+		.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
+		.bind(sessionId, userId, expiresAt)
+		.run();
+	return { sessionId, expiresAt };
+};
+
+export const refreshSession = async (
+	db: D1Database,
+	sessionId: string,
+): Promise<void> => {
+	const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000)
+		.toISOString()
+		.replace("T", " ")
+		.substring(0, 19);
+	await db
+		.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
+		.bind(expiresAt, sessionId)
+		.run();
+};
+
 export const isValidUsername = (username: string): boolean => {
 	return /^[a-z0-9-]{3,20}$/.test(username);
 };
@@ -89,18 +123,19 @@ export const verifyPassword = async (
 export const verifySessionValue = async (
 	sessionId: string | null | undefined,
 	db: D1Database,
-): Promise<ServerUser | null> => {
+): Promise<(ServerUser & { sessionId: string }) | null> => {
 	if (!sessionId) return null;
 	try {
 		const session = await db
 			.prepare(
-				`SELECT s.user_id, u.username FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.id = ? AND s.expires_at > CURRENT_TIMESTAMP`,
+				`SELECT s.id, s.user_id, u.username FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.id = ? AND s.expires_at > CURRENT_TIMESTAMP`,
 			)
 			.bind(sessionId)
 			.first<any>();
 
 		if (session) {
 			return {
+				sessionId: session.id,
 				id: session.user_id,
 				username: session.username,
 				isAuthenticated: true,

@@ -1,31 +1,41 @@
 import { Hono } from "hono";
-import { getCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { createApiRouter } from "./api/index";
-import { type ServerUser, verifySessionValue } from "./utils/auth";
+import {
+	SESSION_MAX_AGE,
+	type ServerUser,
+	verifySessionValue,
+	refreshSession,
+	isSecure,
+} from "./utils/auth";
 
-/**
- * Hono app instance with Bindings type safety.
- */
 const app = new Hono<{ Bindings: Env; Variables: { user?: ServerUser } }>();
 
-// Enable CORS for all API routes
 app.use("/api/*", cors());
 
-/**
- * Authentication Middleware
- * Only applies to /api/* to avoid unnecessary DB hits on static assets and images.
- */
 app.use("/api/*", async (c, next) => {
-	const sessionValue = getCookie(c, "happenings_session");
+	const sessionId = getCookie(c, "happenings_session");
 
-	if (!sessionValue) {
+	if (!sessionId) {
 		c.set("user", undefined);
 		return await next();
 	}
 
-	const verifiedUser = await verifySessionValue(sessionValue, c.env.DB as any);
-	c.set("user", verifiedUser || undefined);
+	const result = await verifySessionValue(sessionId, c.env.DB as any);
+	if (result) {
+		c.set("user", result);
+		await refreshSession(c.env.DB as any, result.sessionId);
+		setCookie(c, "happenings_session", result.sessionId, {
+			path: "/",
+			httpOnly: true,
+			sameSite: "Lax",
+			secure: isSecure(c.req.url),
+			maxAge: SESSION_MAX_AGE,
+		});
+	} else {
+		c.set("user", undefined);
+	}
 
 	await next();
 });
