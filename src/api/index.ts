@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { EventParserService } from "../services/ai-orchestrator";
 import { ContentFetcherService } from "../services/content-fetcher";
 import { AiClientFactory } from "../services/ai-client";
+import type { AiProvider } from "../services/ai-client";
 import type { ServerUser } from "../utils/auth";
 import { checkRateLimit } from "../utils/helpers";
 import { registerAuthRoutes } from "./routes/auth";
@@ -106,15 +107,20 @@ export function createApiRouter(): Hono<HonoEnv> {
 	api.use("*", async (c, next) => {
 		const env = c.env;
 
+		const textProvider = env.AI_PROVIDER as AiProvider;
 		const textClient = AiClientFactory.createClient(
-			env.AI_PROVIDER,
+			textProvider,
 			env.GROQ_API_KEY,
 			env.CEREBRAS_API_KEY,
+			env.AI as any,
 		);
+		const visionProvider: AiProvider =
+			textProvider === "cloudflare" ? "cloudflare" : "groq";
 		const visionClient = AiClientFactory.createClient(
-			"groq", // Vision is always Groq for now
+			visionProvider,
 			env.GROQ_API_KEY,
 			env.CEREBRAS_API_KEY,
+			env.AI as any,
 		);
 
 		const fetcher = new ContentFetcherService(

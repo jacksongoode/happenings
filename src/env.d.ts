@@ -3,4 +3,4 @@ declare module "*?raw" {
 	export default content;
 }
 
-type AiProvider = "groq" | "cerebras";
+type AiProvider = "groq" | "cerebras" | "cloudflare";
