@@ -302,16 +302,17 @@ export class EventParserService {
 		const text = await retry(
 			async () => {
 				try {
-					const completion =
-						await (this.textClient as any).chat.completions.create({
-							model: this.textModel,
-							messages: [
-								{ role: "system", content: processedPrompt },
-								{ role: "user", content: contentForAI },
-							],
-							temperature: 0.1,
-							response_format: { type: "json_object" },
-						});
+					const completion = await (
+						this.textClient as any
+					).chat.completions.create({
+						model: this.textModel,
+						messages: [
+							{ role: "system", content: processedPrompt },
+							{ role: "user", content: contentForAI },
+						],
+						temperature: 0.1,
+						response_format: { type: "json_object" },
+					});
 					const content = completion.choices[0]?.message?.content;
 					if (!content) {
 						throw new RetriableError("No content in AI text response");

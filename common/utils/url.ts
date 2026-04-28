@@ -33,6 +33,11 @@ export const isInstagramUrl = (url: string): boolean =>
 	getDomain(url) === "instagram.com";
 
 /**
+ * Check if URL is a Resident Advisor event URL.
+ */
+export const isRaUrl = (url: string): boolean => getDomain(url) === "ra.co";
+
+/**
  * Normalize Instagram URLs to a consistent format.
  */
 export const normalizeInstagramUrl = (url: string): string => {

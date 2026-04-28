@@ -11,6 +11,7 @@ import { tryDiscoverAndStoreFavicon } from "../utils/helpers";
 import { networkRequest } from "../utils/network";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
+import { RaParser } from "./parsers/ra";
 import { cleanHtmlForAi } from "../utils/text";
 
 export interface FetchResult {
@@ -107,16 +108,10 @@ export class ContentFetcherService {
 		const fetchStart = performance.now();
 		const parser = ParserRegistry.getParser(decodedUrl);
 
-		if (parser instanceof InstagramParser) {
+		if (parser?.fetchContent) {
 			try {
 				const result = await parser.fetchContent(decodedUrl);
-				initialContent =
-					result.type === "json"
-						? {
-								...(result.content as Record<string, any>),
-								og_data: result.og_data,
-							}
-						: result.content;
+				initialContent = result.content;
 				contentType = result.type;
 			} catch (error) {
 				console.warn("Parser fetch failed:", error);
@@ -140,7 +135,7 @@ export class ContentFetcherService {
 			() => {},
 		);
 
-		if (parser instanceof InstagramParser) {
+		if (parser) {
 			const details = parser.parseContent(
 				initialContent,
 				contentType,
@@ -149,23 +144,17 @@ export class ContentFetcherService {
 			const imageUrl = clean(details?.image);
 
 			if (imageUrl && isValidUrl(imageUrl)) {
-				imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
+				if (parser instanceof InstagramParser) {
+					imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
+				}
+				image = imageUrl;
 			}
-			image = imageUrl;
 			postDateHint = details?.startDate;
 
 			contentForAI = JSON.stringify(
 				{
-					_type: "instagram",
-					caption: details?.description || "",
-					accessibility_caption: details?.accessibility_caption || "",
-					image: imageUrl,
-					hashtags: details?.hashtags || [],
-					mentions: details?.mentions || [],
-					user: details?.user?.username,
-					location_title: details?.location_title,
-					location: details?.location,
-					post_date: details?.startDate,
+					_type: parser.constructor.name.replace("Parser", "").toLowerCase(),
+					...details,
 				},
 				null,
 				2,

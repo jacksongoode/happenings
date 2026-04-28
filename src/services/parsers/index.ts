@@ -1,6 +1,7 @@
 import type { EntryDetails } from "../../../common/types";
-import { isInstagramUrl } from "../../../common/utils/url";
+import { isInstagramUrl, isRaUrl } from "../../../common/utils/url";
 import { InstagramParser } from "./instagram";
+import { RaParser } from "./ra";
 
 /**
  * Interface for website-specific content parsers.
@@ -20,11 +21,13 @@ export interface Parser {
 	 * Parse content that has already been fetched, avoiding duplicate fetching.
 	 * @param content The already-fetched content.
 	 * @param type The content type ('json' or 'html').
+	 * @param url Optional source URL for context (e.g. img_index params).
 	 * @returns The parsed LinkEntry details.
 	 */
 	parseContent(
 		content: string | Record<string, any>,
 		type: "json" | "html",
+		url?: string,
 	): EntryDetails | null;
 }
 
@@ -39,7 +42,8 @@ export const ParserRegistry = {
 	 * @returns An instance of the appropriate Parser, or null if no specific parser is found.
 	 */
 	getParser(url: string): Parser | null {
-		if (!isInstagramUrl(url)) return null;
-		return new InstagramParser();
+		if (isInstagramUrl(url)) return new InstagramParser();
+		if (isRaUrl(url)) return new RaParser();
+		return null;
 	},
 };
