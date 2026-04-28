@@ -1,6 +1,17 @@
 import type { EntryDetails } from "../../../common/types";
-import { isInstagramUrl, isRaUrl } from "../../../common/utils/url";
+import {
+	isEventbriteUrl,
+	isInstagramUrl,
+	isLumaUrl,
+	isMeetupUrl,
+	isPartifulUrl,
+	isRaUrl,
+} from "../../../common/utils/url";
+import { EventbriteParser } from "./eventbrite";
 import { InstagramParser } from "./instagram";
+import { LumaParser } from "./luma";
+import { MeetupParser } from "./meetup";
+import { PartifulParser } from "./partiful";
 import { RaParser } from "./ra";
 
 /**
@@ -37,13 +48,16 @@ export interface Parser {
 export const ParserRegistry = {
 	/**
 	 * Retrieves a parser instance suitable for the given URL, if one exists.
-	 * Currently only supports Instagram.
 	 * @param url The URL to find a parser for.
 	 * @returns An instance of the appropriate Parser, or null if no specific parser is found.
 	 */
 	getParser(url: string): Parser | null {
 		if (isInstagramUrl(url)) return new InstagramParser();
 		if (isRaUrl(url)) return new RaParser();
+		if (isEventbriteUrl(url)) return new EventbriteParser();
+		if (isLumaUrl(url)) return new LumaParser();
+		if (isMeetupUrl(url)) return new MeetupParser();
+		if (isPartifulUrl(url)) return new PartifulParser();
 		return null;
 	},
 };

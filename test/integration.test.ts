@@ -1,67 +1,48 @@
 import { describe, expect, it } from "vitest";
 import { ParserRegistry } from "../src/services/parsers";
-import { InstagramParser } from "../src/services/parsers/instagram";
 import { cleanHtmlForAi } from "../src/utils/text";
 import { networkRequest } from "../src/utils/network";
 
 /**
  * INTEGRATION VALIDATION
- * This test fetches real URLs to ensure our "Stealth" fetching and "Surgical" cleaning
- * are working correctly. It prints the first 500 chars of cleaned content for human verification.
+ * Fetches real URLs to verify parser extraction against live pages.
+ * Tests both specific parsers (JSON-LD/GraphQL) and generic fallback.
  */
 
-const TEST_LINKS = [
-	"https://clockshop.org/event/listening-by-moonrise-ivana-dama-and-ears-to-the-ground/",
+const TEST_URLS = [
+	// Specific parsers
 	"https://www.eventbrite.com/e/wireless-global-congress-apac-january-27-2026-tickets-1713969973329?aff=ehometext",
-	"https://tokyocheapo.com/events/shinjuku-childrens-festival/",
+	"https://lu.ma/write-only-code-summit",
 	"https://www.meetup.com/tokyo-expat-social-club/events/311989963/",
+	// Generic fallback (no parser match)
+	"https://clockshop.org/event/listening-by-moonrise-ivana-dama-and-ears-to-the-ground/",
+	"https://tokyocheapo.com/events/shinjuku-childrens-festival/",
 ];
 
-describe("Integration: Real-world Scraper Validation", () => {
-	for (const url of TEST_LINKS) {
-		it(`should successfully scrape: ${url}`, async () => {
-			console.log(`\n--- Testing: ${url} ---`);
-
+describe("Integration: Real-world Parser Validation", () => {
+	for (const url of TEST_URLS) {
+		it(`should extract from: ${url}`, async () => {
 			const parser = ParserRegistry.getParser(url);
-			let resultType: string | undefined;
-			let isOk = false;
-			let hasMinLength = false;
-			let cleanedHasMinLength = false;
-			let contentValid = false;
-			let cleanedContent = "";
+			const response = await networkRequest(url);
+			const html = await response.text();
 
-			if (parser instanceof InstagramParser) {
-				const result = await parser.fetchContent(url);
-				resultType = result.type;
-
-				const details = parser.parseContent(result.content, result.type);
-				const description = details?.description || "";
-				const accessibility = details?.accessibility_caption || "";
-				contentValid = !!(description || accessibility);
-				cleanedContent = JSON.stringify(details, null, 2);
-				console.log("Instagram Extraction Success!");
+			if (parser) {
+				const details = parser.parseContent(html, "html", url);
+				expect(details).toBeTruthy();
+				expect(details?.title).toBeTruthy();
+				console.log(`✓ ${url}`);
+				console.log(`  title: ${details?.title}`);
+				console.log(`  startDate: ${details?.startDate}`);
+				console.log(
+					`  location: ${details?.location_title || details?.location}`,
+				);
 			} else {
-				const response = await networkRequest(url);
-				isOk = response.ok;
-
-				const html = await response.text();
-				hasMinLength = html.length > 100;
-
-				cleanedContent = cleanHtmlForAi(html);
-				cleanedHasMinLength = cleanedContent.length > 50;
-				console.log("Generic Scrape & Clean Success!");
+				const cleaned = cleanHtmlForAi(html);
+				expect(response.ok).toBe(true);
+				expect(html.length).toBeGreaterThan(100);
+				expect(cleaned.length).toBeGreaterThan(50);
+				console.log(`✓ ${url} (generic scrape)`);
 			}
-
-			const success =
-				parser instanceof InstagramParser
-					? resultType !== undefined && contentValid
-					: isOk && hasMinLength && cleanedHasMinLength;
-
-			expect(success).toBe(true);
-
-			// Print snippet for human verification
-			console.log("Cleaned Snippet (First 300 chars):");
-			console.log(`${cleanedContent.substring(0, 300).replace(/\n/g, " ")}...`);
 		}, 30000);
 	}
 });

@@ -38,6 +38,29 @@ export const isInstagramUrl = (url: string): boolean =>
 export const isRaUrl = (url: string): boolean => getDomain(url) === "ra.co";
 
 /**
+ * Check if URL is an Eventbrite event URL.
+ */
+export const isEventbriteUrl = (url: string): boolean =>
+	getDomain(url) === "eventbrite.com";
+
+/**
+ * Check if URL is a Luma event URL.
+ */
+export const isLumaUrl = (url: string): boolean => getDomain(url) === "lu.ma";
+
+/**
+ * Check if URL is a Meetup event URL.
+ */
+export const isMeetupUrl = (url: string): boolean =>
+	getDomain(url) === "meetup.com";
+
+/**
+ * Check if URL is a Partiful event URL.
+ */
+export const isPartifulUrl = (url: string): boolean =>
+	getDomain(url) === "partiful.com";
+
+/**
  * Normalize Instagram URLs to a consistent format.
  */
 export const normalizeInstagramUrl = (url: string): string => {

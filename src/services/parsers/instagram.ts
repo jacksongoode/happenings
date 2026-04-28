@@ -1,6 +1,15 @@
 import type { LinkEntry } from "../../../common/types";
 import { networkRequest } from "../../utils/network";
 import { decodeAllEscapes } from "../../utils/text";
+import {
+	extractImageUrl,
+	extractString,
+	extractTextPatterns,
+	findValueByKey,
+	firstString,
+	firstValid,
+	getOgData,
+} from "./utils";
 
 /**
  * Instagram Parser
@@ -43,7 +52,7 @@ export class InstagramParser {
 			}
 
 			const htmlText = await response.text();
-			const ogData = this.getOgData(htmlText);
+			const ogData = getOgData(htmlText);
 
 			const matches = htmlText.matchAll(
 				/<script type="application\/json"[^>]*>(.*?)<\/script>/g,
@@ -52,17 +61,17 @@ export class InstagramParser {
 				if (match[1]) {
 					try {
 						const jsonData = JSON.parse(match[1]);
-						const relevantData = this._getFirstValidData([
+						const relevantData = firstValid([
 							() =>
-								this.findValueByKey(
+								findValueByKey(
 									jsonData,
 									"xdt_api__v1__media__shortcode__web_info",
 								)?.items?.[0],
-							() => this.findValueByKey(jsonData, "xdt_shortcode_media"),
-							() => this.findValueByKey(jsonData, "shortcode_media"),
-							() => this.findValueByKey(jsonData, "xig_polaris_media"),
+							() => findValueByKey(jsonData, "xdt_shortcode_media"),
+							() => findValueByKey(jsonData, "shortcode_media"),
+							() => findValueByKey(jsonData, "xig_polaris_media"),
 							() => {
-								const items = this.findValueByKey(jsonData, "items");
+								const items = findValueByKey(jsonData, "items");
 								return Array.isArray(items) && items[0]?.media_type
 									? items[0]
 									: null;
@@ -95,32 +104,6 @@ export class InstagramParser {
 		}
 	}
 
-	private getOgData(html: string): Record<string, string> {
-		const ogData: Record<string, string> = {};
-		const ogMatches = html.matchAll(
-			/<meta\s+(?:property|name)="og:([^"]+)"\s+content="([^"]*)"/g,
-		);
-		for (const match of ogMatches) {
-			if (match[1] && match[2]) {
-				ogData[match[1]] = decodeAllEscapes(match[2]);
-			}
-		}
-
-		if (!ogData.description) {
-			const descMatch = html.match(
-				/<meta\s+name="description"\s+content="([^"]*)"/i,
-			);
-			if (descMatch?.[1]) ogData.description = decodeAllEscapes(descMatch[1]);
-		}
-
-		if (!ogData.title) {
-			const titleMatch = html.match(/<title[^>]*>(.*?)<\/title>/i);
-			if (titleMatch?.[1]) ogData.title = decodeAllEscapes(titleMatch[1]);
-		}
-
-		return ogData;
-	}
-
 	private extractCaptionFromMeta(text: string | undefined): string | null {
 		if (!text) return null;
 		const quotedMatch = text.match(/.* on .*:\s+"(.*)"/s);
@@ -142,39 +125,6 @@ export class InstagramParser {
 
 		const descMatch = text.match(/ - (.*) on \w+ \d+, \d+/);
 		if (descMatch?.[1]) return descMatch[1].trim();
-		return null;
-	}
-
-	private _extractStringWithRegex(
-		text: string,
-		pattern: RegExp,
-		groupIndex: number = 1,
-	): string | undefined {
-		const match = text.match(pattern);
-		return match?.[groupIndex]
-			? decodeAllEscapes(match[groupIndex])
-			: undefined;
-	}
-
-	private findValueByKey(obj: any, key: string): any | null {
-		if (obj === null || typeof obj !== "object") return null;
-		if (key in obj) return obj[key];
-		if (Array.isArray(obj)) {
-			for (const item of obj) {
-				const result = this.findValueByKey(item, key);
-				if (result !== null) return result;
-			}
-		} else {
-			for (const prop in obj) {
-				if (Object.hasOwn(obj, prop)) {
-					const value = obj[prop];
-					if (typeof value === "object") {
-						const result = this.findValueByKey(value, key);
-						if (result !== null) return result;
-					}
-				}
-			}
-		}
 		return null;
 	}
 
@@ -209,46 +159,6 @@ export class InstagramParser {
 		return undefined;
 	}
 
-	private extractTextPatterns(
-		text: string | undefined,
-		pattern: RegExp,
-	): string[] {
-		if (!text) return [];
-		const matches = text.match(pattern) || [];
-		return matches.map((match) => match.slice(1).trim());
-	}
-
-	private extractImageUrl(data: any): string | undefined {
-		if (typeof data !== "object" || data === null) return undefined;
-
-		const versions = this.findValueByKey(data, "image_versions2");
-		const candidates = versions?.candidates || data.candidates;
-		if (Array.isArray(candidates) && candidates.length > 0) {
-			const best = [...candidates].sort((a, b) => {
-				const resA = (a.width || 0) * (a.height || 0);
-				const resB = (b.width || 0) * (b.height || 0);
-				return resB - resA;
-			})[0];
-			if (best?.url) return best.url;
-		}
-
-		const resources = this.findValueByKey(data, "display_resources");
-		if (Array.isArray(resources) && resources.length > 0) {
-			const best = [...resources].sort((a, b) => {
-				const resA = (a.config_width || 0) * (a.config_height || 0);
-				const resB = (b.config_width || 0) * (b.config_height || 0);
-				return resB - resA;
-			})[0];
-			if (best?.src) return best.src;
-		}
-
-		return (
-			this.findValueByKey(data, "display_url") ||
-			data.graphql?.shortcode_media?.display_url ||
-			data.og_data?.image
-		);
-	}
-
 	parseContent(
 		content: string | Record<string, any>,
 		type: "json" | "html",
@@ -274,52 +184,51 @@ export class InstagramParser {
 		data: Record<string, any>,
 		imgIndex = 0,
 	): LinkEntry["details"] {
-		const carouselMedia = this.findValueByKey(data, "carousel_media");
+		const carouselMedia = findValueByKey(data, "carousel_media");
 		let mediaItem = data;
 		if (Array.isArray(carouselMedia) && carouselMedia.length > 0) {
 			mediaItem = carouselMedia[imgIndex] || carouselMedia[0];
 		}
 
-		const accessibilityCaption = this._getFirstValidString([
-			() => this.findValueByKey(mediaItem, "accessibility_caption"),
+		const accessibilityCaption = firstString([
+			() => findValueByKey(mediaItem, "accessibility_caption"),
 			() => {
-				const ac = this.findValueByKey(data, "accessibility_caption");
+				const ac = findValueByKey(data, "accessibility_caption");
 				return typeof ac === "string" ? ac : ac?.text;
 			},
 			() => this.extractAccessibilityCaption(data.raw_html),
 		]);
 
-		const caption = this._getFirstValidString([
-			() => this.findValueByKey(data, "caption")?.text,
+		const caption = firstString([
+			() => findValueByKey(data, "caption")?.text,
 			() => data.edge_media_to_caption?.edges?.[0]?.node?.text,
 			() => this.extractCaptionFromMeta(data.og_data?.description),
 			() => this.extractCaptionFromMeta(data.og_data?.title),
 		]);
 
-		const imageUrl =
-			this.extractImageUrl(mediaItem) || this.extractImageUrl(data);
+		const imageUrl = extractImageUrl(mediaItem) || extractImageUrl(data);
 
-		const username = this._getFirstValidString([
-			() => this.findValueByKey(data, "user")?.username,
+		const username = firstString([
+			() => findValueByKey(data, "user")?.username,
 			() => this.extractUsernameFromMeta(data.og_data?.title),
 			() => this.extractUsernameFromMeta(data.og_data?.description),
 			() => data.og_data?.site_name,
 			() => data.owner?.username,
-			() => this.findValueByKey(data, "username"),
+			() => findValueByKey(data, "username"),
 		]);
 
-		const location = this.findValueByKey(data, "location");
+		const location = findValueByKey(data, "location");
 		const timestamp =
-			this.findValueByKey(data, "taken_at_timestamp") ||
-			this.findValueByKey(data, "taken_at");
+			findValueByKey(data, "taken_at_timestamp") ||
+			findValueByKey(data, "taken_at");
 
 		return {
 			title: "Instagram Post",
 			description: caption || accessibilityCaption || "",
 			accessibility_caption: accessibilityCaption,
 			image: imageUrl,
-			hashtags: this.extractTextPatterns(caption, /#\w+/g),
-			mentions: this.extractTextPatterns(caption, /@\w+/g),
+			hashtags: extractTextPatterns(caption, /#\w+/g),
+			mentions: extractTextPatterns(caption, /@\w+/g),
 			user: { username: username || "Instagram" },
 			location_title: location?.name,
 			location: location?.address
@@ -332,10 +241,10 @@ export class InstagramParser {
 	}
 
 	private parseHtml(html: string): LinkEntry["details"] {
-		const ogData = this.getOgData(html);
-		const caption = this._getFirstValidString([
+		const ogData = getOgData(html);
+		const caption = firstString([
 			() =>
-				this._extractStringWithRegex(
+				extractString(
 					html,
 					/"edge_media_to_caption":\s*{\s*"edges":\s*\[\s*{\s*"node":\s*{\s*"text":\s*"((?:\\\\"|[^"])*)"/i,
 				),
@@ -343,39 +252,32 @@ export class InstagramParser {
 			() => this.extractCaptionFromMeta(ogData.title),
 		]);
 
-		const accessibilityCaption = this._getFirstValidString([
+		const accessibilityCaption = firstString([
 			() => this.extractAccessibilityCaption(html),
 		]);
 
-		const image = this._getFirstValidString([
+		const image = firstString([
+			() => extractString(html, /"display_url"\s*:\s*"([^"]+)"/i),
 			() =>
-				this._extractStringWithRegex(html, /"display_url"\s*:\s*"([^"]+)"/i),
-			() =>
-				this._extractStringWithRegex(
+				extractString(
 					html,
 					/"display_resources"\s*:\s*\[\s*{\s*"src"\s*:\s*"([^"]+)"/i,
 				),
 			() => ogData.image || "",
 			() =>
-				this._extractStringWithRegex(
-					html,
-					/<meta\s+property="og:image"\s+content="([^"]*)"/i,
-				),
+				extractString(html, /<meta\s+property="og:image"\s+content="([^"]*)"/i),
 		]);
 
-		const username = this._getFirstValidString([
+		const username = firstString([
 			() => this.extractUsernameFromMeta(ogData.title),
 			() => this.extractUsernameFromMeta(ogData.description),
 			() => ogData.site_name,
 		]);
 
-		const timestampStr = this._extractStringWithRegex(
-			html,
-			/"taken_at_timestamp":\s*(\d+)/i,
-		);
+		const timestampStr = extractString(html, /"taken_at_timestamp":\s*(\d+)/i);
 		const timestamp = timestampStr ? parseInt(timestampStr, 10) : undefined;
 
-		const locationName = this._extractStringWithRegex(
+		const locationName = extractString(
 			html,
 			/"location":\s*{\s*"name":\s*"([^"]+)"/i,
 		);
@@ -385,33 +287,13 @@ export class InstagramParser {
 			description: caption || accessibilityCaption || "",
 			accessibility_caption: accessibilityCaption,
 			image,
-			hashtags: this.extractTextPatterns(caption, /#\w+/g),
-			mentions: this.extractTextPatterns(caption, /@\w+/g),
+			hashtags: extractTextPatterns(caption, /#\w+/g),
+			mentions: extractTextPatterns(caption, /@\w+/g),
 			user: { username: username || "Instagram" },
 			location_title: locationName,
 			startDate: timestamp
 				? new Date(timestamp * 1000).toISOString().split("T")[0]
 				: undefined,
 		};
-	}
-
-	private _getFirstValidData<T>(
-		getters: (() => T | null | undefined)[],
-	): T | null {
-		for (const getter of getters) {
-			const value = getter();
-			if (value !== null && value !== undefined) return value;
-		}
-		return null;
-	}
-
-	private _getFirstValidString(
-		getters: (() => string | null | undefined)[],
-	): string {
-		for (const getter of getters) {
-			const value = getter();
-			if (typeof value === "string" && value.trim()) return value.trim();
-		}
-		return "";
 	}
 }

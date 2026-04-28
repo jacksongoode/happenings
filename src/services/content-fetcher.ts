@@ -11,7 +11,6 @@ import { tryDiscoverAndStoreFavicon } from "../utils/helpers";
 import { networkRequest } from "../utils/network";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
-import { RaParser } from "./parsers/ra";
 import { cleanHtmlForAi } from "../utils/text";
 
 export interface FetchResult {
