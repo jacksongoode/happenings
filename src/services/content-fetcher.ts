@@ -181,22 +181,41 @@ export class ContentFetcherService {
 			image = clean(structured?.image ?? metadata.image);
 			postDateHint = structured?.startDate;
 
-			const jsonLdScripts =
-				truncatedHtml.match(
-					/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
-				) || [];
-			const jsonLdContent = jsonLdScripts
-				.map((script) => {
-					const match = script.match(/>([\s\S]*?)<\/script>/);
-					return match ? match[1].trim() : "";
-				})
-				.join("\n\n");
-
-			contentForAI =
-				`${metadata.title}\n${metadata.description}\n\n${jsonLdContent}\n\n${textContent}`.slice(
-					0,
-					this.maxContentLength,
+			if (structured?.title && structured?.startDate) {
+				contentForAI = JSON.stringify(
+					{
+						title: structured.title,
+						description: structured.description,
+						startDate: structured.startDate,
+						endDate: structured.endDate,
+						startTime: structured.startTime,
+						endTime: structured.endTime,
+						location_title: structured.location_title,
+						location: structured.location,
+						organizer: structured.organizer,
+						price: structured.price,
+					},
+					null,
+					2,
 				);
+			} else {
+				const jsonLdScripts =
+					truncatedHtml.match(
+						/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+					) || [];
+				const jsonLdContent = jsonLdScripts
+					.map((script) => {
+						const match = script.match(/>([\s\S]*?)<\/script>/);
+						return match ? match[1].trim() : "";
+					})
+					.join("\n\n");
+
+				contentForAI =
+					`${metadata.title}\n${metadata.description}\n\n${jsonLdContent}\n\n${textContent}`.slice(
+						0,
+						this.maxContentLength,
+					);
+			}
 		}
 
 		timings.process = performance.now() - processStart;

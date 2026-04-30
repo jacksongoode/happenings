@@ -133,7 +133,7 @@ export function extractString(
 export function fromSchemaEvent(event: any): EntryDetails | null {
 	if (!event) return null;
 	const loc = event.location ?? {};
-	const addr = loc.address ?? {};
+	const addr = typeof loc.address === "object" ? loc.address : {};
 	const startIso = event.startDate;
 	const endIso = event.endDate;
 	const startDate = startIso?.slice(0, 10);
@@ -149,7 +149,9 @@ export function fromSchemaEvent(event: any): EntryDetails | null {
 			addr.addressCountry,
 		]
 			.filter(Boolean)
-			.join(", ") || loc.name;
+			.join(", ") ||
+		loc.name ||
+		(typeof loc.address === "string" ? loc.address : undefined);
 	const price = event.offers?.price
 		? `${event.offers.priceCurrency || "$"}${event.offers.price}`
 		: undefined;
