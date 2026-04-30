@@ -2,16 +2,10 @@ import type { EntryDetails } from "../../../common/types";
 import {
 	isEventbriteUrl,
 	isInstagramUrl,
-	isLumaUrl,
-	isMeetupUrl,
-	isPartifulUrl,
 	isRaUrl,
 } from "../../../common/utils/url";
 import { EventbriteParser } from "./eventbrite";
 import { InstagramParser } from "./instagram";
-import { LumaParser } from "./luma";
-import { MeetupParser } from "./meetup";
-import { PartifulParser } from "./partiful";
 import { RaParser } from "./ra";
 
 /**
@@ -55,9 +49,6 @@ export const ParserRegistry = {
 		if (isInstagramUrl(url)) return new InstagramParser();
 		if (isRaUrl(url)) return new RaParser();
 		if (isEventbriteUrl(url)) return new EventbriteParser();
-		if (isLumaUrl(url)) return new LumaParser();
-		if (isMeetupUrl(url)) return new MeetupParser();
-		if (isPartifulUrl(url)) return new PartifulParser();
 		return null;
 	},
 };

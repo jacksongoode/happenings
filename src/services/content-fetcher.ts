@@ -11,6 +11,7 @@ import { tryDiscoverAndStoreFavicon } from "../utils/helpers";
 import { networkRequest } from "../utils/network";
 import { ParserRegistry } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
+import { findJsonLdByType, fromSchemaEvent } from "./parsers/utils";
 import { cleanHtmlForAi } from "../utils/text";
 
 export interface FetchResult {
@@ -174,7 +175,11 @@ export class ContentFetcherService {
 				Promise.resolve().then(() => cleanHtmlForAi(truncatedHtml)),
 			]);
 
-			image = clean(metadata.image);
+			const structured = fromSchemaEvent(
+				findJsonLdByType(truncatedHtml, "Event"),
+			);
+			image = clean(structured?.image ?? metadata.image);
+			postDateHint = structured?.startDate;
 
 			const jsonLdScripts =
 				truncatedHtml.match(
