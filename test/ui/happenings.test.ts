@@ -101,7 +101,7 @@ async function setupFullApp() {
 	UI.renderList($localEntries.get());
 }
 
-describe("Happenings High-Fidelity UI Tests", () => {
+describe("UI", () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		localStorage.clear();
@@ -121,14 +121,14 @@ describe("Happenings High-Fidelity UI Tests", () => {
 		window.HTMLElement.prototype.scrollIntoView = vi.fn();
 	});
 
-	describe("Authentication Flow", () => {
-		it("should show restricted UI when unauthenticated", () => {
+	describe("Auth", () => {
+		it("shows restricted UI when unauthenticated", () => {
 			expect(document.querySelector(".auth-message")).toBeVisible();
 			expect(document.querySelector("#linkForm")).not.toBeVisible();
 			expect(document.querySelector("#linkList")).not.toBeVisible();
 		});
 
-		it("should open auth dialog from Get Started button", async () => {
+		it("opens auth dialog from Get Started", async () => {
 			const startBtn = document.getElementById("signInPromptBtn");
 			const authDialog = document.getElementById(
 				"authDialog",
@@ -147,7 +147,7 @@ describe("Happenings High-Fidelity UI Tests", () => {
 			expect(authDialog.showModal).toHaveBeenCalled();
 		});
 
-		it("should handle login success", async () => {
+		it("handles login", async () => {
 			const authForm = document.getElementById("authForm") as HTMLFormElement;
 			const usernameInput = document.getElementById(
 				"username",
@@ -186,7 +186,7 @@ describe("Happenings High-Fidelity UI Tests", () => {
 			expect(authDialog.close).toHaveBeenCalled();
 		});
 
-		it("should handle logout", async () => {
+		it("handles logout", async () => {
 			setAuthenticatedUser({
 				id: "u-1",
 				username: "johndoe",
@@ -215,7 +215,7 @@ describe("Happenings High-Fidelity UI Tests", () => {
 			expect(document.documentElement).toHaveClass("unauthenticated");
 		});
 
-		it("should toggle theme", async () => {
+		it("toggles theme", async () => {
 			const themeToggle = document.getElementById("theme-toggle");
 			const html = document.documentElement;
 
@@ -233,7 +233,7 @@ describe("Happenings High-Fidelity UI Tests", () => {
 		});
 	});
 
-	describe("Event Interactions", () => {
+	describe("Events", () => {
 		beforeEach(() => {
 			setAuthenticatedUser({
 				id: "u-1",
@@ -243,7 +243,7 @@ describe("Happenings High-Fidelity UI Tests", () => {
 			document.documentElement.className = "authenticated";
 		});
 
-		it("should expand card on Enter key", async () => {
+		it("expands card on Enter", async () => {
 			setLocalEntries([
 				{
 					id: "k-1",
