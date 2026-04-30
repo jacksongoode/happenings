@@ -3,13 +3,14 @@ import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
 import metascraperTitle from "metascraper-title";
+import type { EntryDetails } from "../../common/types";
 import { NETWORK_CONSTANTS } from "../../common/constants";
 import { isValidUrl } from "../../common/utils/url";
 import { getMimeTypeExtension } from "../utils/url-server";
 import { generateImageHash } from "../utils/helpers";
 import { tryDiscoverAndStoreFavicon } from "../utils/helpers";
 import { networkRequest } from "../utils/network";
-import { ParserRegistry } from "./parsers";
+import { ParserRegistry, type Parser } from "./parsers";
 import { InstagramParser } from "./parsers/instagram";
 import { findJsonLdByType, fromSchemaEvent } from "./parsers/utils";
 import { cleanHtmlForAi } from "../utils/text";
@@ -23,15 +24,50 @@ export interface FetchResult {
 	image?: string;
 }
 
+interface ProcessResult {
+	contentForAI: string;
+	image?: string;
+	imageUploadPromise: Promise<string | null>;
+	postDateHint?: string;
+}
+
 const scraper = metascraper([
 	metascraperTitle(),
 	metascraperDescription(),
 	metascraperImage(),
 ]);
 
-/** Normalizes optional string fields to `undefined` if null/empty/whitespace. */
 const clean = (v: string | null | undefined): string | undefined =>
 	v?.trim() ? v : undefined;
+
+/** Build structured JSON content for AI from parsed event details. */
+const buildStructuredContent = (d: EntryDetails): string =>
+	JSON.stringify(
+		{
+			title: d.title,
+			description: d.description,
+			startDate: d.startDate,
+			endDate: d.endDate,
+			startTime: d.startTime,
+			endTime: d.endTime,
+			location_title: d.location_title,
+			location: d.location,
+			organizer: d.organizer,
+			price: d.price,
+		},
+		null,
+		2,
+	);
+
+/** Extract raw JSON-LD script blocks from HTML. */
+const extractJsonLdScripts = (html: string): string =>
+	(
+		html.match(
+			/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+		) || []
+	)
+		.map((s) => s.match(/>([\s\S]*?)<\/script>/)?.[1]?.trim() ?? "")
+		.join("\n\n");
 
 export class ContentFetcherService {
 	constructor(
@@ -40,7 +76,6 @@ export class ContentFetcherService {
 		private publicWorkerUrl: string,
 		private maxContentLength: number,
 	) {
-		// Remove trailing slash if present
 		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
 	}
 
@@ -48,10 +83,6 @@ export class ContentFetcherService {
 		return scraper;
 	}
 
-	/**
-	 * Downloads an image from Instagram using specific headers to avoid 403s,
-	 * saves it to R2, and returns the public R2 URL.
-	 */
 	public async persistInstagramImage(
 		imageUrl: string,
 		baseUrl?: string,
@@ -97,136 +128,146 @@ export class ContentFetcherService {
 		}
 	}
 
-	public async fetchAndPrepareContent(
-		decodedUrl: string,
+	private resolveImage(
+		imageUrl: string | undefined,
+		parser: Parser | null,
 		baseUrl: string | undefined,
-		timings: Record<string, number>,
-	): Promise<FetchResult> {
-		let initialContent: string | Record<string, any> = "";
-		let contentType: "json" | "html" = "html";
+	): { image?: string; imageUploadPromise: Promise<string | null> } {
+		const cleaned = clean(imageUrl);
+		if (!cleaned || !isValidUrl(cleaned)) return {};
 
-		const fetchStart = performance.now();
-		const parser = ParserRegistry.getParser(decodedUrl);
+		return {
+			image: cleaned,
+			imageUploadPromise:
+				parser instanceof InstagramParser
+					? this.persistInstagramImage(cleaned, baseUrl)
+					: Promise.resolve(null),
+		};
+	}
 
+	private async fetchContent(
+		decodedUrl: string,
+		parser: Parser | null,
+	): Promise<{ content: string | Record<string, any>; type: "json" | "html" }> {
 		if (parser?.fetchContent) {
 			try {
-				const result = await parser.fetchContent(decodedUrl);
-				initialContent = result.content;
-				contentType = result.type;
+				return await parser.fetchContent(decodedUrl);
 			} catch (error) {
 				console.warn("Parser fetch failed:", error);
 			}
 		}
 
-		if (!initialContent) {
-			const response = await networkRequest(decodedUrl);
-			initialContent = await response.text();
-			contentType = "html";
-		}
-		timings.fetch = performance.now() - fetchStart;
+		const response = await networkRequest(decodedUrl);
+		return { content: await response.text(), type: "html" };
+	}
 
-		const processStart = performance.now();
-		let contentForAI: string;
-		let imageUploadPromise: Promise<string | null> = Promise.resolve(null);
-		let postDateHint: string | undefined;
-		let image: string | undefined;
-
-		tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent).catch(
-			() => {},
+	private processWithParser(
+		parser: Parser,
+		initialContent: string | Record<string, any>,
+		contentType: "json" | "html",
+		decodedUrl: string,
+		baseUrl: string | undefined,
+	): ProcessResult {
+		const details = parser.parseContent(
+			initialContent,
+			contentType,
+			decodedUrl,
+		);
+		const { image, imageUploadPromise } = this.resolveImage(
+			details?.image,
+			parser,
+			baseUrl,
 		);
 
-		if (parser) {
-			const details = parser.parseContent(
-				initialContent,
-				contentType,
-				decodedUrl,
-			);
-			const imageUrl = clean(details?.image);
-
-			if (imageUrl && isValidUrl(imageUrl)) {
-				if (parser instanceof InstagramParser) {
-					imageUploadPromise = this.persistInstagramImage(imageUrl, baseUrl);
-				}
-				image = imageUrl;
-			}
-			postDateHint = details?.startDate;
-
-			contentForAI = JSON.stringify(
+		return {
+			contentForAI: JSON.stringify(
 				{
 					_type: parser.constructor.name.replace("Parser", "").toLowerCase(),
 					...details,
 				},
 				null,
 				2,
-			);
-		} else {
-			const htmlContent =
-				typeof initialContent === "string"
-					? initialContent
-					: JSON.stringify(initialContent);
+			),
+			image,
+			imageUploadPromise,
+			postDateHint: details?.startDate,
+		};
+	}
 
-			const truncatedHtml = htmlContent.slice(
-				0,
-				NETWORK_CONSTANTS.MAX_PROCESSING_HTML_CHARS,
-			);
+	private async processGeneric(
+		initialContent: string | Record<string, any>,
+		decodedUrl: string,
+		baseUrl: string | undefined,
+	): Promise<ProcessResult> {
+		const htmlContent =
+			typeof initialContent === "string"
+				? initialContent
+				: JSON.stringify(initialContent);
 
-			const [metadata, textContent] = await Promise.all([
-				scraper({ url: decodedUrl, html: truncatedHtml }),
-				Promise.resolve().then(() => cleanHtmlForAi(truncatedHtml)),
-			]);
+		const truncatedHtml = htmlContent.slice(
+			0,
+			NETWORK_CONSTANTS.MAX_PROCESSING_HTML_CHARS,
+		);
 
-			const structured = fromSchemaEvent(
-				findJsonLdByType(truncatedHtml, "Event"),
-			);
-			image = clean(structured?.image ?? metadata.image);
-			postDateHint = structured?.startDate;
+		const [metadata, textContent] = await Promise.all([
+			scraper({ url: decodedUrl, html: truncatedHtml }),
+			Promise.resolve().then(() => cleanHtmlForAi(truncatedHtml)),
+		]);
 
-			if (structured?.title && structured?.startDate) {
-				contentForAI = JSON.stringify(
-					{
-						title: structured.title,
-						description: structured.description,
-						startDate: structured.startDate,
-						endDate: structured.endDate,
-						startTime: structured.startTime,
-						endTime: structured.endTime,
-						location_title: structured.location_title,
-						location: structured.location,
-						organizer: structured.organizer,
-						price: structured.price,
-					},
-					null,
-					2,
-				);
-			} else {
-				const jsonLdScripts =
-					truncatedHtml.match(
-						/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
-					) || [];
-				const jsonLdContent = jsonLdScripts
-					.map((script) => {
-						const match = script.match(/>([\s\S]*?)<\/script>/);
-						return match ? match[1].trim() : "";
-					})
-					.join("\n\n");
+		const structured = fromSchemaEvent(
+			findJsonLdByType(truncatedHtml, "Event"),
+		);
+		const { image, imageUploadPromise } = this.resolveImage(
+			structured?.image ?? metadata.image,
+			null,
+			baseUrl,
+		);
 
-				contentForAI =
-					`${metadata.title}\n${metadata.description}\n\n${jsonLdContent}\n\n${textContent}`.slice(
+		const contentForAI =
+			structured?.title && structured?.startDate
+				? buildStructuredContent(structured)
+				: `${metadata.title}\n${metadata.description}\n\n${extractJsonLdScripts(truncatedHtml)}\n\n${textContent}`.slice(
 						0,
 						this.maxContentLength,
 					);
-			}
-		}
+
+		return {
+			contentForAI,
+			image,
+			imageUploadPromise,
+			postDateHint: structured?.startDate,
+		};
+	}
+
+	public async fetchAndPrepareContent(
+		decodedUrl: string,
+		baseUrl: string | undefined,
+		timings: Record<string, number>,
+	): Promise<FetchResult> {
+		const parser = ParserRegistry.getParser(decodedUrl);
+
+		const fetchStart = performance.now();
+		const { content: initialContent, type: contentType } =
+			await this.fetchContent(decodedUrl, parser);
+		timings.fetch = performance.now() - fetchStart;
+
+		const processStart = performance.now();
+		tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent).catch(
+			() => {},
+		);
+
+		const result = parser
+			? this.processWithParser(
+					parser,
+					initialContent,
+					contentType,
+					decodedUrl,
+					baseUrl,
+				)
+			: await this.processGeneric(initialContent, decodedUrl, baseUrl);
 
 		timings.process = performance.now() - processStart;
 
-		return {
-			parser,
-			initialContent,
-			contentForAI,
-			imageUploadPromise,
-			postDateHint,
-			image,
-		};
+		return { parser, initialContent, ...result };
 	}
 }
