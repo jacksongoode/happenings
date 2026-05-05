@@ -156,12 +156,17 @@ export function fromSchemaEvent(event: any): EntryDetails | null {
 		? `${event.offers.priceCurrency || "$"}${event.offers.price}`
 		: undefined;
 
+	// Schema.org image can be a string, ImageObject, or an array of either.
+	const rawImage = Array.isArray(event.image) ? event.image[0] : event.image;
+	const imageUrl =
+		typeof rawImage === "string" ? rawImage : rawImage?.url;
+
 	return {
 		title: event.name,
 		description: event.description,
 		location_title: loc.name,
 		location,
-		image: event.image,
+		image: imageUrl,
 		organizer: event.organizer?.name,
 		price,
 		startDate,
