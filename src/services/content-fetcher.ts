@@ -37,8 +37,8 @@ const scraper = metascraper([
 	metascraperImage(),
 ]);
 
-const clean = (v: string | null | undefined): string | undefined =>
-	v?.trim() ? v : undefined;
+const clean = (v: unknown): string | undefined =>
+	typeof v === "string" && v.trim() ? v : undefined;
 
 /** Build structured JSON content for AI from parsed event details. */
 const buildStructuredContent = (d: EntryDetails): string =>

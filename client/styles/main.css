@@ -274,6 +274,7 @@
 		max-height: 90vh;
 		overflow-y: auto;
 		padding: 0;
+		overscroll-behavior: contain;
 	}
 
 	.event-modal-popover .event-card {
@@ -284,6 +285,13 @@
 	.dark [popover]::backdrop,
 	.dark dialog::backdrop {
 		background-color: var(--neutral-backdrop-dark);
+	}
+
+	/* Lock background scroll when any dialog is open */
+	html:has(dialog[open]),
+	body:has(dialog[open]) {
+		overflow: hidden;
+		touch-action: none;
 	}
 
 	/* Standard dialog styling */
