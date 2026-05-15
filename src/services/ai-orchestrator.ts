@@ -324,7 +324,7 @@ export class EventParserService {
 					throw new RetriableError("AI text API error");
 				}
 			},
-			1,
+			this.retryCount,
 			retryDelayMs,
 		).catch((err) => {
 			console.error("AI text API error (after retries):", err);
