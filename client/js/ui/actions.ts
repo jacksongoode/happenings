@@ -101,14 +101,13 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 		) as HTMLButtonElement | null;
 		if (cancelButton) cancelButton.disabled = true;
 
-		const currentEntries = $localEntries.get();
 		const optimisticEntry = {
 			...entryToUpdate,
 			details: { ...entryToUpdate.details, ...updates },
 		};
 
 		setLocalEntries(
-			currentEntries.map((entry) =>
+			$localEntries.get().map((entry) =>
 				entry.id === entryId ? optimisticEntry : entry,
 			),
 		);
@@ -128,7 +127,11 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 					message: "Failed to save changes",
 					isError: true,
 				});
-				setLocalEntries(currentEntries);
+				setLocalEntries(
+					$localEntries.get().map((entry) =>
+						entry.id === entryId ? entryToUpdate : entry,
+					),
+				);
 			});
 	}
 };
