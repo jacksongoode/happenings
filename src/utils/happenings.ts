@@ -156,5 +156,5 @@ export const processSourceAndCreateEntry = async (
 		);
 	}
 
-	return links.addLink(entryPrimaryUrl, details);
+	return links.addLink(entryPrimaryUrl, details, isPhotoSource);
 };
