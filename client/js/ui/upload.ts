@@ -38,13 +38,6 @@ export async function handlePhotoUpload(file: File) {
 	setLocalEntries([loadingEntry, ...$localEntries.get()]);
 	UI.emit("statusUpdate", { message: "Compressing photo..." });
 
-	const timeoutPromise = new Promise<never>((_, reject) =>
-		setTimeout(
-			() => reject(new Error("Photo analysis timed out")),
-			API_CONFIG.TIMEOUTS.PHOTO_ANALYSIS,
-		),
-	);
-
 	try {
 		const maxBytes = IMAGE_CONFIG.MAX_FILE_SIZE_MB * 1024 * 1024;
 		if (file.size > maxBytes) {
@@ -77,7 +70,12 @@ export async function handlePhotoUpload(file: File) {
 		UI.emit("statusUpdate", { message: "Analyzing photo..." });
 		const finalEntry = await Promise.race([
 			API.analyzePhotoByKey(r2Key, file.name),
-			timeoutPromise,
+			new Promise<never>((_, reject) =>
+				setTimeout(
+					() => reject(new Error("Photo analysis timed out")),
+					API_CONFIG.TIMEOUTS.PHOTO_ANALYSIS,
+				),
+			),
 		]);
 
 		if (!finalEntry?.id) {
@@ -97,6 +95,7 @@ export async function handlePhotoUpload(file: File) {
 			message: `Failed to add photo: ${error?.message || "Unknown error"}`,
 			isError: true,
 		});
+		UI.refreshList();
 	} finally {
 		URL.revokeObjectURL(tempImageUrl);
 	}
