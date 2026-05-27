@@ -1,6 +1,9 @@
-/**
- * Manages the theme of the application (light/dark mode).
- */
+const THEME_CYCLE: Record<string, string> = {
+	light: "dark",
+	dark: "auto",
+	auto: "light",
+};
+
 const ThemeManager = {
 	/**
 	 * Initializes the theme manager.
@@ -9,41 +12,32 @@ const ThemeManager = {
 		const toggle = document.getElementById("theme-toggle");
 		if (!toggle) return;
 
-		this.applyTheme(this.getPreferredTheme());
-
-		this.updateToggleText(toggle);
+		this.applyTheme(this.resolveTheme());
 
 		toggle.addEventListener("click", () => {
-			const newTheme = document.documentElement.classList.contains("dark")
-				? "light"
-				: "dark";
-			this.saveTheme(newTheme);
-			this.applyTheme(newTheme);
-			this.updateToggleText(toggle);
+			const current = this.getUserTheme() || "auto";
+			const next = THEME_CYCLE[current];
+			this.saveTheme(next);
+			this.applyTheme(this.resolveTheme(next));
 		});
 
 		window
 			.matchMedia("(prefers-color-scheme: dark)")
 			.addEventListener("change", (e) => {
-				if (!this.getUserTheme()) {
-					const newTheme = e.matches ? "dark" : "light";
-					this.applyTheme(newTheme);
-					this.updateToggleText(toggle);
+				if (!this.getUserTheme() || this.getUserTheme() === "auto") {
+					this.applyTheme(e.matches ? "dark" : "light");
 				}
 			});
 	},
 
-	/**
-	 * Gets the preferred theme from local storage or system settings.
-	 * @returns {string} The preferred theme ('light' or 'dark').
-	 */
-	getPreferredTheme() {
-		const userTheme = this.getUserTheme();
-		if (userTheme) return userTheme;
-
-		return window.matchMedia("(prefers-color-scheme: dark)").matches
-			? "dark"
-			: "light";
+	resolveTheme(pref?: string | null) {
+		const p = pref ?? this.getUserTheme();
+		if (!p || p === "auto") {
+			return window.matchMedia("(prefers-color-scheme: dark)").matches
+				? "dark"
+				: "light";
+		}
+		return p;
 	},
 
 	/**
@@ -52,47 +46,25 @@ const ThemeManager = {
 	 */
 	getUserTheme() {
 		try {
-			return localStorage.getItem("theme");
-		} catch (e) {
-			console.error("Failed to access localStorage:", e);
+			const val = localStorage.getItem("theme");
+			return val === "light" || val === "dark" ? val : null;
+		} catch {
 			return null;
 		}
 	},
 
-	/**
-	 * Saves the selected theme to local storage.
-	 * @param {string} theme The theme to save.
-	 */
-	saveTheme(theme) {
-		try {
-			localStorage.setItem("theme", theme);
-		} catch (e) {
-			console.error("Failed to save theme to localStorage:", e);
-		}
-	},
-
-	/**
-	 * Applies the selected theme to the document.
-	 * @param {string} theme The theme to apply.
-	 */
-	applyTheme(theme) {
-		if (theme === "dark") {
-			document.documentElement.classList.add("dark");
+	saveTheme(theme: string) {
+		if (theme === "auto") {
+			localStorage.removeItem("theme");
+			document.documentElement.removeAttribute("data-theme");
 		} else {
-			document.documentElement.classList.remove("dark");
+			localStorage.setItem("theme", theme);
+			document.documentElement.dataset.theme = theme;
 		}
 	},
 
-	/**
-	 * Updates the theme toggle button's icon and ARIA label.
-	 * @param {HTMLElement} toggle The toggle button element.
-	 */
-	updateToggleText(toggle) {
-		const isDark = document.documentElement.classList.contains("dark");
-		toggle.setAttribute(
-			"aria-label",
-			isDark ? "Switch to light mode" : "Switch to dark mode",
-		);
+	applyTheme(theme: string) {
+		document.documentElement.classList.toggle("dark", theme === "dark");
 	},
 };
 

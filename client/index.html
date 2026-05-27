@@ -24,20 +24,24 @@
 				const doc = document.documentElement;
 				const l = localStorage;
 
-			// Theme detection
-			const theme = l.getItem("theme");
-			if (theme === "light" || theme === "dark") doc.dataset.theme = theme;
-			if (
-				theme === "dark" ||
-				((!theme || theme === "auto") &&
-					window.matchMedia("(prefers-color-scheme: dark)").matches)
-			) {
-				doc.classList.add("dark");
-			}
+				// Theme detection
+				const theme = l.getItem("theme");
+				if (theme === "light" || theme === "dark")
+					doc.dataset.theme = theme;
+				if (
+					theme === "dark" ||
+					((!theme || theme === "auto") &&
+						window.matchMedia("(prefers-color-scheme: dark)")
+							.matches)
+				) {
+					doc.classList.add("dark");
+				}
 
 				// Auth & cache
 				try {
-					const user = JSON.parse(l.getItem("happenings_user") || "{}");
+					const user = JSON.parse(
+						l.getItem("happenings_user") || "{}",
+					);
 					if (user.isAuthenticated) {
 						doc.classList.add("authenticated");
 						if (l.getItem("happenings_list_html"))
@@ -67,10 +71,16 @@
 		</style>
 		<style>
 			.theme-icon-sun,
-			.theme-icon-moon { display: none; }
+			.theme-icon-moon {
+				display: none;
+			}
 			[data-theme="light"] .theme-icon-moon,
-			[data-theme="dark"] .theme-icon-sun { display: block; }
-			[data-theme] .theme-icon-auto { display: none; }
+			[data-theme="dark"] .theme-icon-sun {
+				display: block;
+			}
+			[data-theme] .theme-icon-auto {
+				display: none;
+			}
 		</style>
 		<link href="/styles.css" rel="stylesheet" />
 		<link rel="manifest" href="/manifest.json" />
@@ -142,7 +152,9 @@
 								stroke-linejoin="round"
 								class="lucide lucide-log-in"
 							>
-								<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+								<path
+									d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"
+								/>
 								<polyline points="10 17 15 12 10 7" />
 								<line x1="15" x2="3" y1="12" y2="12" />
 							</svg>
@@ -200,11 +212,13 @@
 								stroke-linejoin="round"
 								class="lucide lucide-sun-moon theme-icon-auto"
 							>
-								<path d="M12 2v2"/>
-								<path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"/>
-								<path d="M16 12a4 4 0 0 0-4-4"/>
-								<path d="m19 5-1.256 1.256"/>
-								<path d="M20 12h2"/>
+								<path d="M12 2v2" />
+								<path
+									d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"
+								/>
+								<path d="M16 12a4 4 0 0 0-4-4" />
+								<path d="m19 5-1.256 1.256" />
+								<path d="M20 12h2" />
 							</svg>
 						</button>
 					</div>
@@ -247,7 +261,12 @@
 						placeholder="Add an event link or upload a photo"
 						class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden placeholder-neutral-500 dark:placeholder-neutral-400"
 					/>
-					<input type="file" id="photoInput" accept="image/*" class="hidden" />
+					<input
+						type="file"
+						id="photoInput"
+						accept="image/*"
+						class="hidden"
+					/>
 					<button
 						type="button"
 						id="uploadPhotoButton"
@@ -303,10 +322,14 @@
 			<div
 				class="auth-message mt-4 flex flex-col items-center justify-center p-6 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white/50 dark:bg-neutral-800/50 backdrop-blur-sm"
 			>
-				<h2 class="text-lg font-medium text-neutral-800 dark:text-neutral-200">
+				<h2
+					class="text-lg font-medium text-neutral-800 dark:text-neutral-200"
+				>
 					What's going on?
 				</h2>
-				<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-4">
+				<p
+					class="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-4"
+				>
 					Track all your events in one place
 				</p>
 				<button
@@ -325,9 +348,13 @@
 				(function () {
 					try {
 						if (
-							document.documentElement.classList.contains("has-cached-entries")
+							document.documentElement.classList.contains(
+								"has-cached-entries",
+							)
 						) {
-							const html = localStorage.getItem("happenings_list_html");
+							const html = localStorage.getItem(
+								"happenings_list_html",
+							);
 							const list = document.getElementById("linkList");
 							if (html && list) {
 								list.innerHTML = html;
@@ -342,7 +369,9 @@
 				id="emptyState"
 				class="auth-required flex flex-col items-center justify-center py-12 px-4 text-center"
 			>
-				<h3 class="text-lg font-medium text-neutral-800 dark:text-neutral-200">
+				<h3
+					class="text-lg font-medium text-neutral-800 dark:text-neutral-200"
+				>
 					Nothing happening?
 				</h3>
 				<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-1">
@@ -382,15 +411,18 @@
 
 		<dialog id="infoDialog" class="p-6">
 			<h2>What is this?</h2>
-			<div class="space-y-4 text-sm text-neutral-600 dark:text-neutral-400">
+			<div
+				class="space-y-4 text-sm text-neutral-600 dark:text-neutral-400"
+			>
 				<p>It's easy to lose track of events.</p>
 				<p>
-					Posted randomly across chats, photos taken of fliers, and feeble
-					attempts to integrate it in a calendar.
+					Posted randomly across chats, photos taken of fliers, and
+					feeble attempts to integrate it in a calendar.
 				</p>
 				<p>
-					Drop those links and photos in Happenings and get the details at a
-					glance and add them automatically to your calendar.
+					Drop those links and photos in Happenings and get the
+					details at a glance and add them automatically to your
+					calendar.
 				</p>
 			</div>
 			<button
@@ -466,7 +498,9 @@
 
 		<dialog id="userDialog" class="p-6">
 			<h2>Account</h2>
-			<div class="mb-4 mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+			<div
+				class="mb-4 mt-2 text-sm text-neutral-600 dark:text-neutral-400"
+			>
 				<span>Signed in as </span>
 				<span
 					id="accountUsername"
@@ -499,8 +533,8 @@
 		<dialog id="calendarDialog" class="p-6">
 			<h2>Calendar Subscription</h2>
 			<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-2 mb-4">
-				Copy this URL and add it to your calendar app (e.g., via "Add Calendar
-				from URL" or "Subscribe"). Keep this URL private.
+				Copy this URL and add it to your calendar app (e.g., via "Add
+				Calendar from URL" or "Subscribe"). Keep this URL private.
 			</p>
 			<div
 				class="flex items-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 overflow-hidden"
