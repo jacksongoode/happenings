@@ -158,8 +158,7 @@ export function fromSchemaEvent(event: any): EntryDetails | null {
 
 	// Schema.org image can be a string, ImageObject, or an array of either.
 	const rawImage = Array.isArray(event.image) ? event.image[0] : event.image;
-	const imageUrl =
-		typeof rawImage === "string" ? rawImage : rawImage?.url;
+	const imageUrl = typeof rawImage === "string" ? rawImage : rawImage?.url;
 
 	return {
 		title: event.name,

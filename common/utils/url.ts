@@ -44,6 +44,14 @@ export const isEventbriteUrl = (url: string): boolean =>
 	getDomain(url) === "eventbrite.com";
 
 /**
+ * Check if URL is a Peatix event URL.
+ */
+export const isPeatixUrl = (url: string): boolean => {
+	const domain = getDomain(url);
+	return domain === "peatix.com" || domain.endsWith(".peatix.com");
+};
+
+/**
  * Normalize Instagram URLs to a consistent format.
  */
 export const normalizeInstagramUrl = (url: string): string => {

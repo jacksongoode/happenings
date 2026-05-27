@@ -107,9 +107,9 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 		};
 
 		setLocalEntries(
-			$localEntries.get().map((entry) =>
-				entry.id === entryId ? optimisticEntry : entry,
-			),
+			$localEntries
+				.get()
+				.map((entry) => (entry.id === entryId ? optimisticEntry : entry)),
 		);
 
 		restoreFields(listItem, true);
@@ -128,9 +128,9 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 					isError: true,
 				});
 				setLocalEntries(
-					$localEntries.get().map((entry) =>
-						entry.id === entryId ? entryToUpdate : entry,
-					),
+					$localEntries
+						.get()
+						.map((entry) => (entry.id === entryId ? entryToUpdate : entry)),
 				);
 			});
 	}

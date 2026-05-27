@@ -2,10 +2,12 @@ import type { EntryDetails } from "../../../common/types";
 import {
 	isEventbriteUrl,
 	isInstagramUrl,
+	isPeatixUrl,
 	isRaUrl,
 } from "../../../common/utils/url";
 import { EventbriteParser } from "./eventbrite";
 import { InstagramParser } from "./instagram";
+import { PeatixParser } from "./peatix";
 import { RaParser } from "./ra";
 
 /**
@@ -47,6 +49,7 @@ export const ParserRegistry = {
 	 */
 	getParser(url: string): Parser | null {
 		if (isInstagramUrl(url)) return new InstagramParser();
+		if (isPeatixUrl(url)) return new PeatixParser();
 		if (isRaUrl(url)) return new RaParser();
 		if (isEventbriteUrl(url)) return new EventbriteParser();
 		return null;

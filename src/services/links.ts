@@ -82,7 +82,11 @@ export class D1LinkService {
 	 * Adds a new link entry.
 	 * Populates both normalized columns and the JSON blob.
 	 */
-	async addLink(url: string, details: EntryDetails, skipNormalize = false): Promise<LinkEntry> {
+	async addLink(
+		url: string,
+		details: EntryDetails,
+		skipNormalize = false,
+	): Promise<LinkEntry> {
 		if (!isValidUrl(url)) {
 			throw new Error("Invalid URL provided");
 		}
