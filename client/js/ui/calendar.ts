@@ -42,6 +42,9 @@ export async function showCalendarDialog() {
 	const dialog = getRequiredElement<HTMLDialogElement>("calendarDialog");
 	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");
 	const copyBtn = getRequiredElement<HTMLButtonElement>("copyCalendarUrlBtn");
+	const subscribeBtn = getRequiredElement<HTMLButtonElement>(
+		"openInCalendarAppBtn",
+	);
 	const regenBtn = getRequiredElement<HTMLButtonElement>("regenerateTokenBtn");
 	const closeBtn = getRequiredElement<HTMLButtonElement>(
 		"closeCalendarDialogBtn",
@@ -70,6 +73,21 @@ export async function showCalendarDialog() {
 						isError: true,
 					});
 				});
+		}
+	};
+
+	subscribeBtn.onclick = () => {
+		if (!urlInput.value) return;
+		try {
+			const icalUrl = new URL(urlInput.value);
+			icalUrl.protocol = "webcal:";
+			window.location.assign(icalUrl.toString());
+		} catch (error) {
+			console.error("Failed to open in calendar app:", error);
+			UI.emit("statusUpdate", {
+				message: "Failed to open in calendar app",
+				isError: true,
+			});
 		}
 	};
 

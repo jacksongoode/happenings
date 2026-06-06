@@ -537,7 +537,7 @@
 				Calendar from URL" or "Subscribe"). Keep this URL private.
 			</p>
 			<div
-				class="flex items-center border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 overflow-hidden"
+				class="flex items-center border border-neutral-200 dark:border-neutral-700 rounded-t bg-white dark:bg-neutral-800 overflow-hidden"
 			>
 				<input
 					type="text"
@@ -555,6 +555,14 @@
 					📋
 				</button>
 			</div>
+			<button
+				type="button"
+				id="openInCalendarAppBtn"
+				class="dialog-btn dialog-btn-primary text-sm w-full rounded-b rounded-t-none focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+				title="Open in your default calendar app"
+			>
+				Subscribe in Calendar
+			</button>
 			<div class="flex flex-col sm:flex-row gap-2 mt-6">
 				<button
 					id="regenerateTokenBtn"
