@@ -1,4 +1,4 @@
-import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
+import type { Ai, KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
 import { isValidUrl } from "../../common/utils/url";
@@ -8,6 +8,7 @@ import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
 import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService } from "./content-fetcher";
+import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
 
 /**
  * Service for fetching, parsing, and extracting event details from URLs and photos using AI.
@@ -27,6 +28,8 @@ export class EventParserService {
 		private visionModel: string,
 		private retryCount: number,
 		private fetcher: ContentFetcherService,
+		private workersAi?: Ai,
+		private urlAiModel?: string,
 	) {
 		this.debugLogger = new DebugLogger(this.kv);
 		// Remove trailing slash if present
@@ -221,13 +224,21 @@ export class EventParserService {
 			);
 			image = initialImage;
 
-			const text = await this.runTextExtraction(
-				contentForAI,
-				visitorTimezone,
-				visitorLanguage,
-				postDateHint,
-				timings,
-			);
+			const text =
+				initialContent === BOT_CHALLENGE_SENTINEL && this.workersAi
+					? await this.runUrlExtraction(
+							decodedUrl,
+							visitorTimezone,
+							visitorLanguage,
+							timings,
+						)
+					: await this.runTextExtraction(
+							contentForAI,
+							visitorTimezone,
+							visitorLanguage,
+							postDateHint,
+							timings,
+						);
 
 			const r2Url = await imageUploadPromise;
 			if (r2Url) image = r2Url;
@@ -332,6 +343,46 @@ export class EventParserService {
 		});
 		timings.ai = performance.now() - aiStart;
 		return text;
+	}
+
+	private async runUrlExtraction(
+		url: string,
+		visitorTimezone: string | undefined,
+		visitorLanguage: string | undefined,
+		timings: Record<string, number>,
+	): Promise<string | null> {
+		if (!this.workersAi) return null;
+		const system = this._preparePromptContext(
+			eventPromptTemplate,
+			visitorTimezone,
+			visitorLanguage,
+		);
+		const aiStart = performance.now();
+		try {
+			const r = (await this.workersAi.run(
+				(this.urlAiModel ?? "@cf/openai/gpt-oss-120b") as any,
+				{
+					messages: [
+						{ role: "system", content: system },
+						{
+							role: "user",
+							content: `Visit ${url} and extract the event details as JSON.`,
+						},
+					],
+					temperature: 0.1,
+					web_search_options: { search: true },
+				} as any,
+			)) as any;
+			timings.ai = performance.now() - aiStart;
+			return (
+				(typeof r === "string" ? r : (r?.response ?? r?.output_text ?? "")) ||
+				null
+			);
+		} catch (err) {
+			timings.ai = performance.now() - aiStart;
+			console.warn("AI URL fetch error:", err);
+			return null;
+		}
 	}
 
 	private buildDebugInfoBase(

@@ -16,6 +16,7 @@ declare namespace Cloudflare {
 		AI_PROVIDER: "groq";
 		TEXT_MODEL: "openai/gpt-oss-120b";
 		VISION_MODEL: "meta-llama/llama-4-scout-17b-16e-instruct";
+		URL_AI_MODEL: "@cf/openai/gpt-oss-120b";
 		RETRY_COUNT: 3;
 		GROQ_API_KEY: string;
 		CEREBRAS_API_KEY: string;

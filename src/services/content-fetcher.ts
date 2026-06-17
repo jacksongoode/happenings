@@ -11,6 +11,10 @@ import { generateImageHash } from "../utils/helpers";
 import { tryDiscoverAndStoreFavicon } from "../utils/helpers";
 import { networkRequest } from "../utils/network";
 import { ParserRegistry, type Parser } from "./parsers";
+import {
+	BOT_CHALLENGE_SENTINEL,
+	isBotChallenge,
+} from "./parsers/bot-challenge";
 import { InstagramParser } from "./parsers/instagram";
 import { findJsonLdByType, fromSchemaEvent } from "./parsers/utils";
 import { cleanHtmlForAi } from "../utils/text";
@@ -158,7 +162,10 @@ export class ContentFetcherService {
 		}
 
 		const response = await networkRequest(decodedUrl);
-		return { content: await response.text(), type: "html" };
+		const html = response.ok ? await response.text() : "";
+		return !html || isBotChallenge(html)
+			? { content: BOT_CHALLENGE_SENTINEL, type: "html" }
+			: { content: html, type: "html" };
 	}
 
 	private processWithParser(

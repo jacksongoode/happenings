@@ -144,6 +144,8 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
 			env.RETRY_COUNT || 3,
 			fetcher,
+			env.AI as any,
+			env.URL_AI_MODEL,
 		);
 
 		c.set("services", { eventParserService });
