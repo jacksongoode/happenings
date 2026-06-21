@@ -76,7 +76,18 @@ app.all("*", async (c) => {
 	if (!c.env.ASSETS) {
 		return c.text("Static assets not configured.", 500);
 	}
-	return await c.env.ASSETS.fetch(c.req.raw);
+	const res = await c.env.ASSETS.fetch(c.req.raw);
+	const newRes = new Response(res.body, res);
+	const { pathname } = new URL(c.req.url);
+	const noCache = ["/", "/index.html", "/manifest.json", "/styles.css"];
+	newRes.headers.set("Cache-Control",
+		noCache.includes(pathname)
+			? "no-cache"
+			: /\/assets\/.*\.[a-f0-9]+\.js$/.test(pathname)
+				? "public, max-age=31536000, immutable"
+				: "public, max-age=3600"
+	);
+	return newRes;
 });
 
 export default app;
