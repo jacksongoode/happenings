@@ -21,6 +21,7 @@ import {
 	getRequiredElement,
 } from "./utils";
 import { handlePhotoUpload } from "./ui/upload";
+import { injectDialogs } from "./ui/dialogs";
 
 export const initializeData = async () => {
 	try {
@@ -402,6 +403,8 @@ function setupGlobalEventHandlers() {
 
 if (typeof document !== "undefined") {
 	document.addEventListener("DOMContentLoaded", () => {
+		injectDialogs();
+
 		ThemeManager.init();
 		UI.updateFavicon();
 		UI.initEventDelegation();
