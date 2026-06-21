@@ -36,7 +36,6 @@
 		"@cerebras/cerebras_cloud_sdk": "^1.64.1",
 		"@cloudflare/ai": "^1.2.2",
 		"@cloudflare/ai-utils": "^1.0.1",
-		"@tailwindcss/line-clamp": "^0.4.4",
 		"dayjs": "^1.11.20",
 		"emoji-picker-element": "^1.29.1",
 		"entities": "^8.0.0",

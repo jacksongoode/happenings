@@ -47,11 +47,3 @@ export const groupEntriesByDate = (
 	});
 	return groups;
 };
-
-export const sortEntries = (entries: LinkEntry[]): LinkEntry[] => {
-	return [...entries].sort((a, b) => {
-		const dateA = a.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE;
-		const dateB = b.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE;
-		return dateA.localeCompare(dateB);
-	});
-};
