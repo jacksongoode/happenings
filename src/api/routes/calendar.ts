@@ -9,6 +9,7 @@ import ical, {
 	ICalEventBusyStatus,
 	type ICalEventData,
 } from "ical-generator";
+import tzSoft from "timezone-soft";
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
@@ -24,9 +25,24 @@ dayjs.extend(customParseFormat);
 dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
 
-/**
- * Generates ICS string from link entries.
- */
+// 12h + 24h. Parsers emit 24h via .slice(11, 16); AI emits 12h.
+const DATE_TIME_FORMATS = [
+	"YYYY-MM-DD hh:mm A",
+	"YYYY-MM-DD h:mm A",
+	"YYYY-MM-DD HH:mm",
+	"YYYY-MM-DD H:mm",
+] as const;
+const DATE_FORMAT = "YYYY-MM-DD";
+
+const IANA_TIMEZONES = new Set(Intl.supportedValuesOf("timeZone"));
+
+/** Accepts abbreviations and IANA names; falls back to UTC. */
+const resolveTimezone = (tz?: string): string => {
+	const trimmed = tz?.trim();
+	if (!trimmed) return "UTC";
+	return tzSoft(trimmed)[0]?.iana ?? (IANA_TIMEZONES.has(trimmed) ? trimmed : "UTC");
+};
+
 export const generateICS = (entries: LinkEntry[]): string => {
 	const calendar = ical({
 		name: "Happenings",
@@ -55,7 +71,7 @@ export const generateICS = (entries: LinkEntry[]): string => {
 				),
 		)
 		.forEach((entry) => {
-			const eventTimezone = entry.details.timezone || "UTC";
+			const eventTimezone = resolveTimezone(entry.details.timezone);
 			const {
 				startDate,
 				startTime,
@@ -67,44 +83,40 @@ export const generateICS = (entries: LinkEntry[]): string => {
 			} = entry.details;
 			const isAllDay = !startTime;
 
-			const dateTimeFormat = "YYYY-MM-DD hh:mm A";
-			const dateFormat = "YYYY-MM-DD";
-
 			let parsedStartDayjs: dayjs.Dayjs;
 			let parsedEndDayjs: dayjs.Dayjs;
 
 			if (isAllDay) {
 				// All-day events are "floating" dates (RFC 5545).
-				parsedStartDayjs = dayjs.utc(startDate, dateFormat);
+				parsedStartDayjs = dayjs.utc(startDate, DATE_FORMAT);
 				if (!parsedStartDayjs.isValid()) return;
 
 				const finalEndDateStr = endDate || startDate;
-				const endAttempt = dayjs.utc(finalEndDateStr, dateFormat).add(1, "day");
+				const endAttempt = dayjs.utc(finalEndDateStr, DATE_FORMAT).add(
+					1,
+					"day",
+				);
 				if (endAttempt.isValid() && endAttempt.isAfter(parsedStartDayjs)) {
 					parsedEndDayjs = endAttempt;
 				} else {
 					parsedEndDayjs = parsedStartDayjs.add(1, "day");
 				}
 			} else {
-				// Regular events with time
-				const startStringToParse = `${startDate} ${startTime}`;
-				parsedStartDayjs = dayjs.tz(
-					startStringToParse,
-					dateTimeFormat,
+				// dayjs.tz types only declare a single format; arrays work at runtime.
+				parsedStartDayjs = (dayjs.tz as any)(
+					`${startDate} ${startTime}`,
+					DATE_TIME_FORMATS,
 					eventTimezone,
 				);
 				if (!parsedStartDayjs.isValid()) return;
 
 				if (endDate || endTime) {
-					const finalEndDateStr = endDate || startDate;
-					const finalEndTimeStr = endTime || startTime;
-					const stringToParse = `${finalEndDateStr} ${finalEndTimeStr}`;
-					const parsedEndAttempt = dayjs.tz(
+					const stringToParse = `${endDate || startDate} ${endTime || startTime}`;
+					const parsedEndAttempt = (dayjs.tz as any)(
 						stringToParse,
-						dateTimeFormat,
+						DATE_TIME_FORMATS,
 						eventTimezone,
 					);
-					// Ensure end is strictly after start by at least 1 second
 					if (
 						parsedEndAttempt.isValid() &&
 						parsedEndAttempt.isAfter(parsedStartDayjs)
@@ -263,7 +275,9 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 			});
 		} catch (error) {
 			console.error(`Token: ${token}`, error);
-			return c.text("Failed to generate calendar file", 500);
+			const message =
+				error instanceof Error ? error.message : "Unknown error";
+			return c.text(`Failed to generate calendar file: ${message}`, 500);
 		}
 	});
 

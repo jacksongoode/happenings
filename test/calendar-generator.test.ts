@@ -109,4 +109,86 @@ describe("Calendar Generator (ICS)", () => {
 		expect(ics).toContain("DTSTART:20260101T000000Z");
 		expect(ics).toContain("DTEND:20260101T010000Z");
 	});
+
+	it("should accept 24-hour times with a timezone (Peatix/Eventbrite format)", () => {
+		// Peatix/Eventbrite/RA emit HH:mm via .slice(11, 16). 12h-only format threw.
+		const entries: LinkEntry[] = [
+			{
+				id: "peatix-1",
+				url: "https://peatix.com/event/1234",
+				details: {
+					title: "Peatix Event",
+					startDate: "2026-08-15",
+					endDate: "2026-08-15",
+					startTime: "19:30",
+					endTime: "21:30",
+					timezone: "Asia/Tokyo",
+				},
+			},
+		];
+
+		const ics = generateICS(entries);
+		expect(ics).toContain("DTSTART:20260815T103000Z");
+		expect(ics).toContain("DTEND:20260815T123000Z");
+	});
+
+	it("should map common timezone abbreviations to IANA names", () => {
+		// AI parsers can emit "PDT" etc.; dayjs.tz rejects abbreviations.
+		const entries: LinkEntry[] = [
+			{
+				id: "pdt-event",
+				url: "https://example.com/pdt",
+				details: {
+					title: "PDT Event",
+					startDate: "2026-08-15",
+					startTime: "19:30",
+					endTime: "21:30",
+					timezone: "PDT",
+				},
+			},
+		];
+
+		const ics = generateICS(entries);
+		expect(ics).toContain("DTSTART:20260816T023000Z");
+		expect(ics).toContain("DTEND:20260816T043000Z");
+	});
+
+	it("should fall back to UTC for unknown timezone strings", () => {
+		const entries: LinkEntry[] = [
+			{
+				id: "bad-tz",
+				url: "https://example.com/bad-tz",
+				details: {
+					title: "Bad TZ Event",
+					startDate: "2026-08-15",
+					startTime: "19:30",
+					endTime: "21:30",
+					timezone: "Definitely/Not_Real",
+				},
+			},
+		];
+
+		const ics = generateICS(entries);
+		expect(ics).toContain("DTSTART:20260815T193000Z");
+		expect(ics).toContain("DTEND:20260815T213000Z");
+	});
+
+	it("should pass through IANA names that aren't abbreviations", () => {
+		// timezone-soft is abbreviation-focused; longer IANA paths use the Intl fallback.
+		const entries: LinkEntry[] = [
+			{
+				id: "argentina",
+				url: "https://example.com/ar",
+				details: {
+					title: "Argentina Event",
+					startDate: "2026-08-15",
+					startTime: "19:30",
+					timezone: "America/Argentina/Buenos_Aires",
+				},
+			},
+		];
+
+		const ics = generateICS(entries);
+		expect(ics).toContain("DTSTART:20260815T223000Z");
+	});
 });
