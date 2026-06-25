@@ -2,6 +2,7 @@ import { onSet } from "nanostores";
 import dayjs from "dayjs";
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
+import { DATE_FORMAT } from "../../../common/utils/datetime";
 import { API } from "../api";
 import { handleDeleteById } from "../app";
 import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
@@ -410,7 +411,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 
 	groupEntriesByDate(future).forEach((g) => {
 		sections.push({
-			id: `date-${g.date.format("YYYY-MM-DD")}`,
+			id: `date-${g.date.format(DATE_FORMAT)}`,
 			type: "future",
 			data: g.entries,
 			label: "",

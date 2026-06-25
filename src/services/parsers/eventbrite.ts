@@ -1,6 +1,7 @@
 /** Eventbrite Parser — extracts from OG tags and event meta properties. */
 
 import type { LinkEntry } from "../../../common/types";
+import { parseIsoDateTime } from "../../../common/utils/datetime";
 import { extractString, getOgData } from "./utils";
 
 export class EventbriteParser {
@@ -21,10 +22,8 @@ export class EventbriteParser {
 			html,
 			/name="twitter:data1" content="([^"]+)"/i,
 		);
-		const startDate = startIso?.slice(0, 10);
-		const startTime = startIso?.slice(11, 16) || undefined;
-		const endDate = endIso?.slice(0, 10);
-		const endTime = endIso?.slice(11, 16) || undefined;
+		const { date: startDate, time: startTime } = parseIsoDateTime(startIso);
+		const { date: endDate, time: endTime } = parseIsoDateTime(endIso);
 
 		return {
 			title: og.title,

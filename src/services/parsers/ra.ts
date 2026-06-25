@@ -7,6 +7,7 @@
  */
 
 import type { LinkEntry } from "../../../common/types";
+import { parseIsoDateTime } from "../../../common/utils/datetime";
 import { networkRequest } from "../../utils/network";
 
 export class RaParser {
@@ -55,9 +56,9 @@ export class RaParser {
 	): LinkEntry["details"] {
 		const data = content as Record<string, any>;
 		const venue = data.venue ?? {};
-		const date = data.date?.slice(0, 10);
-		const startTime = data.startTime?.slice(11, 16);
-		const endTime = data.endTime?.slice(11, 16);
+		const { date: startDate } = parseIsoDateTime(data.date);
+		const { time: startTime } = parseIsoDateTime(data.startTime);
+		const { time: endTime } = parseIsoDateTime(data.endTime);
 
 		return {
 			title: data.title || "Untitled Event",
@@ -65,7 +66,7 @@ export class RaParser {
 			location_title: venue.name,
 			location: venue.address ?? venue.name,
 			image: data.images?.[0]?.filename,
-			startDate: date,
+			startDate,
 			startTime,
 			endTime,
 			time: [startTime, endTime].filter(Boolean).join(" - ") || undefined,

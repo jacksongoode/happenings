@@ -80,12 +80,13 @@ app.all("*", async (c) => {
 	const newRes = new Response(res.body, res);
 	const { pathname } = new URL(c.req.url);
 	const noCache = ["/", "/index.html", "/manifest.json", "/styles.css"];
-	newRes.headers.set("Cache-Control",
+	newRes.headers.set(
+		"Cache-Control",
 		noCache.includes(pathname)
 			? "no-cache"
 			: /\/assets\/.*\.[a-f0-9]+\.js$/.test(pathname)
 				? "public, max-age=31536000, immutable"
-				: "public, max-age=3600"
+				: "public, max-age=3600",
 	);
 	return newRes;
 });

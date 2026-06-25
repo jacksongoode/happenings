@@ -1,33 +1,40 @@
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
-import localizedFormat from "dayjs/plugin/localizedFormat";
-import timezone from "dayjs/plugin/timezone";
-import utc from "dayjs/plugin/utc";
+import tzSoft from "timezone-soft";
 import { EVENT_CONSTANTS } from "../../common/constants";
+import {
+	DATE_FORMAT,
+	DISPLAY_DATE_FORMAT,
+	DISPLAY_TIME_FORMAT,
+	TIME_FORMATS,
+} from "../../common/utils/datetime";
 
 dayjs.extend(customParseFormat);
-dayjs.extend(localizedFormat);
-dayjs.extend(utc);
-dayjs.extend(timezone);
 
+// AI parser may emit times with timezone suffixes like "7:30 PM PDT".
 const TIME_PARSE_FORMATS = [
-	"h:mm A Z",
-	"hh:mm A Z",
-	"h A Z",
-	"H:mm Z",
-	"HH:mm Z",
-	"h:mm A",
-	"hh:mm A",
-	"h A",
-	"H:mm",
-	"HH:mm",
+	...TIME_FORMATS.map((f) => `${f} Z`),
+	...TIME_FORMATS,
 ];
 
-function parseTime(s: string) {
+const parseTime = (s: string) => {
 	if (!s || s.toLowerCase() === "no specific time") return null;
-	const p = dayjs(s, TIME_PARSE_FORMATS, true);
-	return p.isValid() ? { formatted: p.format("hh:mm A"), time: p } : null;
-}
+	const p = dayjs(s, TIME_PARSE_FORMATS as unknown as string[], true);
+	return p.isValid()
+		? { formatted: p.format(DISPLAY_TIME_FORMAT), time: p }
+		: null;
+};
+
+const IANA_TIMEZONES = new Set(Intl.supportedValuesOf("timeZone"));
+
+/** Accepts abbreviations (PDT, JST) and IANA names (Asia/Tokyo); falls back to UTC. */
+export const resolveTimezone = (tz?: string): string => {
+	const trimmed = tz?.trim();
+	if (!trimmed) return "UTC";
+	return (
+		tzSoft(trimmed)[0]?.iana ?? (IANA_TIMEZONES.has(trimmed) ? trimmed : "UTC")
+	);
+};
 
 export function processDateInfo(d: any) {
 	let startDate: string | undefined,
@@ -38,28 +45,28 @@ export function processDateInfo(d: any) {
 		if (d.type === "single" && d.start) {
 			const s = dayjs(d.start);
 			if (s.isValid()) {
-				startDate = s.format("YYYY-MM-DD");
-				displayDate = s.format("ddd, MMM D, YYYY");
+				startDate = s.format(DATE_FORMAT);
+				displayDate = s.format(DISPLAY_DATE_FORMAT);
 			}
 		} else if (d.type === "range" && d.start && d.end) {
 			const s = dayjs(d.start),
 				e = dayjs(d.end);
 			if (s.isValid() && e.isValid() && !e.isBefore(s, "day")) {
-				startDate = s.format("YYYY-MM-DD");
-				endDate = e.format("YYYY-MM-DD");
+				startDate = s.format(DATE_FORMAT);
+				endDate = e.format(DATE_FORMAT);
 				displayDate =
-					s.format("ddd, MMM D, YYYY") === e.format("ddd, MMM D, YYYY")
-						? s.format("ddd, MMM D, YYYY")
-						: `${s.format("ddd, MMM D, YYYY")} - ${e.format("ddd, MMM D, YYYY")}`;
+					s.format(DISPLAY_DATE_FORMAT) === e.format(DISPLAY_DATE_FORMAT)
+						? s.format(DISPLAY_DATE_FORMAT)
+						: `${s.format(DISPLAY_DATE_FORMAT)} - ${e.format(DISPLAY_DATE_FORMAT)}`;
 			} else if (s.isValid()) {
-				startDate = s.format("YYYY-MM-DD");
-				displayDate = s.format("ddd, MMM D, YYYY");
+				startDate = s.format(DATE_FORMAT);
+				displayDate = s.format(DISPLAY_DATE_FORMAT);
 			}
 		} else if (d.type === "series" && d.dates?.[0]) {
 			const s = dayjs(d.dates[0]);
 			if (s.isValid()) {
-				startDate = s.format("YYYY-MM-DD");
-				displayDate = `${s.format("ddd, MMM D, YYYY")} (Series)`;
+				startDate = s.format(DATE_FORMAT);
+				displayDate = `${s.format(DISPLAY_DATE_FORMAT)} (Series)`;
 			}
 		}
 	} catch {}

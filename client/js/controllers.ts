@@ -2,8 +2,9 @@ import dayjs from "dayjs";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { LinkEntry } from "../../common/types";
 import {
-	parseDisplayDateTime,
+	DISPLAY_DATE_FORMAT,
 	isDateInPast,
+	parseDisplayDateTime,
 } from "../../common/utils/datetime";
 
 export function createLocalDate(dateStr: string | undefined): dayjs.Dayjs {
@@ -37,7 +38,7 @@ export const groupEntriesByDate = (
 			return;
 		const eventDate = createLocalDate(entry.details.date);
 		if (!eventDate.isValid()) return;
-		const dateStr = eventDate.format("ddd, MMM D, YYYY");
+		const dateStr = eventDate.format(DISPLAY_DATE_FORMAT);
 		if (dateStr !== currentDate) {
 			currentGroup = { date: eventDate, entries: [], dateStr };
 			groups.push(currentGroup);

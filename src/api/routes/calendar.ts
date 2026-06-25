@@ -9,10 +9,11 @@ import ical, {
 	ICalEventBusyStatus,
 	type ICalEventData,
 } from "ical-generator";
-import tzSoft from "timezone-soft";
 import { EVENT_CONSTANTS } from "../../../common/constants";
+import { DATE_FORMAT, DATE_TIME_FORMATS } from "../../../common/utils/datetime";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { D1LinkService } from "../../services/links";
+import { resolveTimezone } from "../../utils/datetime-server";
 import type { ServerUser } from "../../utils/auth";
 import {
 	createErrorResponse,
@@ -24,24 +25,6 @@ import type { AuthenticatedEnv, HonoEnv } from "../index";
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
-
-// 12h + 24h. Parsers emit 24h via .slice(11, 16); AI emits 12h.
-const DATE_TIME_FORMATS = [
-	"YYYY-MM-DD hh:mm A",
-	"YYYY-MM-DD h:mm A",
-	"YYYY-MM-DD HH:mm",
-	"YYYY-MM-DD H:mm",
-] as const;
-const DATE_FORMAT = "YYYY-MM-DD";
-
-const IANA_TIMEZONES = new Set(Intl.supportedValuesOf("timeZone"));
-
-/** Accepts abbreviations and IANA names; falls back to UTC. */
-const resolveTimezone = (tz?: string): string => {
-	const trimmed = tz?.trim();
-	if (!trimmed) return "UTC";
-	return tzSoft(trimmed)[0]?.iana ?? (IANA_TIMEZONES.has(trimmed) ? trimmed : "UTC");
-};
 
 export const generateICS = (entries: LinkEntry[]): string => {
 	const calendar = ical({
@@ -92,10 +75,9 @@ export const generateICS = (entries: LinkEntry[]): string => {
 				if (!parsedStartDayjs.isValid()) return;
 
 				const finalEndDateStr = endDate || startDate;
-				const endAttempt = dayjs.utc(finalEndDateStr, DATE_FORMAT).add(
-					1,
-					"day",
-				);
+				const endAttempt = dayjs
+					.utc(finalEndDateStr, DATE_FORMAT)
+					.add(1, "day");
 				if (endAttempt.isValid() && endAttempt.isAfter(parsedStartDayjs)) {
 					parsedEndDayjs = endAttempt;
 				} else {
@@ -150,10 +132,10 @@ export const generateICS = (entries: LinkEntry[]): string => {
 				id: `${entry.id}@happenings.now`, // Stable, globally unique UID
 				summary: entry.details.title || "Untitled Event",
 				start: isAllDay
-					? parsedStartDayjs.format("YYYY-MM-DD")
+					? parsedStartDayjs.format(DATE_FORMAT)
 					: parsedStartDayjs.utc().toDate(),
 				end: isAllDay
-					? parsedEndDayjs.format("YYYY-MM-DD")
+					? parsedEndDayjs.format(DATE_FORMAT)
 					: parsedEndDayjs.utc().toDate(),
 				description: richDescription,
 				location: location || "",
@@ -275,8 +257,7 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 			});
 		} catch (error) {
 			console.error(`Token: ${token}`, error);
-			const message =
-				error instanceof Error ? error.message : "Unknown error";
+			const message = error instanceof Error ? error.message : "Unknown error";
 			return c.text(`Failed to generate calendar file: ${message}`, 500);
 		}
 	});

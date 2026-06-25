@@ -1,4 +1,5 @@
 import type { EntryDetails } from "../../../common/types";
+import { parseIsoDateTime } from "../../../common/utils/datetime";
 import { decodeAllEscapes } from "../../utils/text";
 
 /** Extract Open Graph metadata from HTML. */
@@ -136,10 +137,8 @@ export function fromSchemaEvent(event: any): EntryDetails | null {
 	const addr = typeof loc.address === "object" ? loc.address : {};
 	const startIso = event.startDate;
 	const endIso = event.endDate;
-	const startDate = startIso?.slice(0, 10);
-	const startTime = startIso?.slice(11, 16) || undefined;
-	const endDate = endIso?.slice(0, 10);
-	const endTime = endIso?.slice(11, 16) || undefined;
+	const { date: startDate, time: startTime } = parseIsoDateTime(startIso);
+	const { date: endDate, time: endTime } = parseIsoDateTime(endIso);
 	const location =
 		[
 			addr.streetAddress,

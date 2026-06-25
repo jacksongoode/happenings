@@ -1,3 +1,4 @@
+import { parseIsoDateTime } from "../../../common/utils/datetime";
 import { networkRequest } from "../../utils/network";
 
 export class PeatixParser {
@@ -17,6 +18,10 @@ export class PeatixParser {
 		if (!e?.name) return null;
 		const toIso = (dt: string) => dt?.replace(" ", "T");
 		const start = toIso(e.datetime);
+		const end = toIso(e.datetimeEnd);
+		const { date: startDate, time: startTime } = parseIsoDateTime(start);
+		const { date: endDate, time: endTime } = parseIsoDateTime(end);
+
 		return {
 			title: e.name,
 			description: e.description
@@ -28,10 +33,10 @@ export class PeatixParser {
 				[e.venueName, e.venueAddress].filter(Boolean).join(", ") || undefined,
 			organizer: e.pod?.name,
 			image: e.coverUrl,
-			startDate: start?.slice(0, 10),
-			endDate: toIso(e.datetimeEnd)?.slice(0, 10),
-			startTime: e.datetime?.slice(11, 16),
-			endTime: e.datetimeEnd?.slice(11, 16),
+			startDate,
+			endDate,
+			startTime,
+			endTime,
 			timezone: e.timezoneId,
 			sortDateTime: start,
 			isPhysicalLocation: !!e.venueName,
