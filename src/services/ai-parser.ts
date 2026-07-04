@@ -1,8 +1,9 @@
 import { jsonrepair } from "jsonrepair";
 import { EVENT_CONSTANTS } from "../../common/constants";
-import type { EntryDetails } from "../../common/types";
+import type { EntryDetails, RecurrenceInfo } from "../../common/types";
 import { calculateSortDateTime } from "../../common/utils/datetime";
 import { processDateInfo, processTimeInfo } from "../utils/datetime-server";
+import { generateRecurrenceRule } from "../utils/recurrence-server";
 import { getMapLink } from "../../common/utils/event";
 import { decodeAllEscapes } from "../utils/text";
 
@@ -62,6 +63,37 @@ export function cleanAllTextFields(obj: any): void {
 			}
 		}
 	}
+}
+
+const VALID_FREQUENCIES = new Set(["daily", "weekly", "monthly", "yearly"]);
+
+/** Extracts and validates recurrence data from the AI response. */
+function extractRecurrence(
+	parsedData: any,
+): { isRepeating: boolean; recurrence?: RecurrenceInfo } {
+	const isRepeating = parsedData.is_repeating === true;
+	if (!isRepeating || !parsedData.recurrence) return { isRepeating: false };
+
+	const r = parsedData.recurrence;
+	const frequency =
+		typeof r.frequency === "string" && VALID_FREQUENCIES.has(r.frequency)
+			? (r.frequency as RecurrenceInfo["frequency"])
+			: undefined;
+	if (!frequency) return { isRepeating: false };
+
+	const recurrence: RecurrenceInfo = {
+		frequency,
+		interval: typeof r.interval === "number" && r.interval > 0 ? r.interval : 1,
+		days: Array.isArray(r.days) ? r.days : undefined,
+		until:
+			typeof r.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.until)
+				? r.until
+				: undefined,
+		count: typeof r.count === "number" && r.count > 0 ? r.count : undefined,
+		humanReadable: typeof r.human_readable === "string" ? r.human_readable : "",
+	};
+
+	return { isRepeating: true, recurrence };
 }
 
 /**
@@ -140,7 +172,9 @@ export function parseAiResponse(
 			parsedData.display_url ||
 			(Array.isArray(parsedData.media) && parsedData.media[0]?.url);
 
-		return {
+		const { isRepeating, recurrence } = extractRecurrence(parsedData);
+
+		const details: EntryDetails = {
 			title: parsedData.title || "Untitled Event",
 			date: displayDate,
 			time: displayTime,
@@ -159,7 +193,15 @@ export function parseAiResponse(
 			sortDateTime,
 			timezone: parsedData.timezone || undefined,
 			isPhysicalLocation: isPhysical,
+			isRepeating,
+			recurrence,
 		};
+
+		if (isRepeating && recurrence) {
+			details.rrule = generateRecurrenceRule(recurrence, startDate, startTime, parsedData.timezone);
+		}
+
+		return details;
 	} catch (error) {
 		console.warn("Warning during JSON parsing in parseAiResponse:", error);
 		const fallback = getFallback({ image: extractedImage });
