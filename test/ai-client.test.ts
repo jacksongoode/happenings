@@ -46,13 +46,13 @@ describe("services/ai-client", () => {
 
 describe("configuration/models", () => {
 	describe("wrangler.toml model configuration", () => {
-		it("should have Cloudflare gemma-4-26b-a4b-it as default TEXT_MODEL", async () => {
+		it("should have gpt-oss-120b as TEXT_MODEL", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
-			expect(content).toContain('TEXT_MODEL = "openai/gpt-oss-120b"');
+			expect(content).toContain('TEXT_MODEL = "gpt-oss-120b"');
 		});
 
-		it("should have llama-3.2-11b-vision as VISION_MODEL when using groq", async () => {
+		it("should have llama-4-scout as VISION_MODEL", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
 			expect(content).toContain(
@@ -60,10 +60,10 @@ describe("configuration/models", () => {
 			);
 		});
 
-		it("should have groq as AI_PROVIDER", async () => {
+		it("should have cerebras as AI_PROVIDER", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
-			expect(content).toContain('AI_PROVIDER = "groq"');
+			expect(content).toContain('AI_PROVIDER = "cerebras"');
 		});
 	});
 });
