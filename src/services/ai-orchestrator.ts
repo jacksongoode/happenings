@@ -1,4 +1,4 @@
-import type { Ai, KVNamespace, R2Bucket } from "@cloudflare/workers-types";
+import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
 import { isValidUrl } from "../../common/utils/url";
@@ -28,7 +28,6 @@ export class EventParserService {
 		private visionModel: string,
 		private retryCount: number,
 		private fetcher: ContentFetcherService,
-		private workersAi?: Ai,
 		private urlAiModel?: string,
 	) {
 		this.debugLogger = new DebugLogger(this.kv);
@@ -225,7 +224,7 @@ export class EventParserService {
 			image = initialImage;
 
 			const text =
-				initialContent === BOT_CHALLENGE_SENTINEL && this.workersAi
+				initialContent === BOT_CHALLENGE_SENTINEL && this.textClient
 					? await this.runUrlExtraction(
 							decodedUrl,
 							visitorTimezone,
@@ -351,7 +350,7 @@ export class EventParserService {
 		visitorLanguage: string | undefined,
 		timings: Record<string, number>,
 	): Promise<string | null> {
-		if (!this.workersAi) return null;
+		if (!this.textClient) return null;
 		const system = this._preparePromptContext(
 			eventPromptTemplate,
 			visitorTimezone,
@@ -359,25 +358,21 @@ export class EventParserService {
 		);
 		const aiStart = performance.now();
 		try {
-			const r = (await this.workersAi.run(
-				(this.urlAiModel ?? "@cf/openai/gpt-oss-120b") as any,
-				{
-					messages: [
-						{ role: "system", content: system },
-						{
-							role: "user",
-							content: `Visit ${url} and extract the event details as JSON.`,
-						},
-					],
-					temperature: 0.1,
-					web_search_options: { search: true },
-				} as any,
-			)) as any;
+			const r = await (
+				this.textClient as any
+			).chat.completions.create({
+				model: this.urlAiModel ?? this.textModel,
+				messages: [
+					{ role: "system", content: system },
+					{
+						role: "user",
+						content: `Visit ${url} and extract the event details as JSON.`,
+					},
+				],
+				temperature: 0.1,
+			});
 			timings.ai = performance.now() - aiStart;
-			return (
-				(typeof r === "string" ? r : (r?.response ?? r?.output_text ?? "")) ||
-				null
-			);
+			return r?.choices?.[0]?.message?.content ?? null;
 		} catch (err) {
 			timings.ai = performance.now() - aiStart;
 			console.warn("AI URL fetch error:", err);
