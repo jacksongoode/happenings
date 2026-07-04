@@ -1,3 +1,14 @@
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+export type RecurrenceInfo = {
+	frequency: RecurrenceFrequency;
+	interval?: number; // default 1 (e.g. 2 = every other week)
+	days?: string[]; // iCal weekday codes: MO, TU, WE, TH, FR, SA, SU
+	until?: string; // YYYY-MM-DD
+	count?: number; // total number of occurrences
+	humanReadable: string; // e.g. "Every Tuesday at 7:00 PM until Dec 31"
+};
+
 // Define structure for happening entries used across client and server
 export type EntryDetails = {
 	title?: string;
@@ -23,11 +34,15 @@ export type EntryDetails = {
 	endTime?: string; // HH:mm A or HH:mm (only if range or specific duration)
 	timezone?: string; // IANA timezone string (e.g., "America/Los_Angeles")
 
+	// Repeating events
+	isRepeating?: boolean;
+	recurrence?: RecurrenceInfo;
+	rrule?: string; // iCal RRULE, generated server-side at parse time
+
 	hashtags?: string[]; // Added for Instagram parser
 	mentions?: string[]; // Added for Instagram parser
 	user?: { username?: string }; // Added for Instagram parser
 	error?: string; // Added for error handling in parsers
-	// Add other fields as needed
 };
 
 export type LinkEntry = {
