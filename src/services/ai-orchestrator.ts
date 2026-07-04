@@ -6,7 +6,7 @@ import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
-import { parseAiResponse, getFallback } from "./ai-parser";
+import { parseAiResponse } from "./ai-parser";
 import { ContentFetcherService } from "./content-fetcher";
 import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
 
@@ -32,17 +32,6 @@ export class EventParserService {
 		this.debugLogger = new DebugLogger(this.kv);
 		// Remove trailing slash if present
 		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
-	}
-
-	private stripBase64DataUris(text: string | null): string | null {
-		if (!text) return text;
-		if (text.includes("data:image")) {
-			return text.replace(
-				/data:image\/[^;]+;base64,[a-zA-Z0-9+/]+=*/g,
-				"[IMAGE_DATA_REMOVED]",
-			);
-		}
-		return text;
 	}
 
 	private async callVision(
@@ -123,7 +112,7 @@ export class EventParserService {
 
 		if (!base64Data && !isValidUrl(photoUrl)) {
 			console.warn("Invalid photo URL provided for analysis:", photoUrl);
-			return getFallback();
+			return null;
 		}
 
 		try {
@@ -158,25 +147,12 @@ export class EventParserService {
 			];
 
 			const aiStart = performance.now();
-			let text = await this.callVision(messages);
+			const text = await this.callVision(messages);
 			timings.ai = performance.now() - aiStart;
 
-			if (text === null) return null;
+			if (!text) return null;
 
-			if (!text) {
-				console.warn("No content in Groq vision response.");
-				return getFallback();
-			}
-
-			// Architecturally prevent base64 data URIs from leaking back into our DB or KV if the LLM hallucinates it.
-			text = this.stripBase64DataUris(text);
-
-			const details = parseAiResponse(text!, photoUrl, photoUrl);
-
-			if (!details.title) {
-				console.warn("Missing required fields after photo URL parsing");
-				return getFallback();
-			}
+			const details = parseAiResponse(text, photoUrl, photoUrl);
 
 			timings.total = performance.now() - startTime;
 			console.log(
@@ -186,7 +162,7 @@ export class EventParserService {
 			return details;
 		} catch (error) {
 			console.error(`Error during photo URL parsing for ${photoUrl}:`, error);
-			return getFallback();
+			return null;
 		}
 	}
 
@@ -244,11 +220,6 @@ export class EventParserService {
 			);
 
 			const details = parseAiResponse(text, image, decodedUrl);
-
-			if (!details.title) {
-				console.error("Missing required fields after parsing");
-				return getFallback({ image });
-			}
 
 			if (ctx) {
 				ctx.waitUntil(

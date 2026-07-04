@@ -671,25 +671,12 @@ export const closeImageDialog = (): void => {
 };
 
 // For backward compatibility (legacy UI object export)
-export const createPastEventsSection = (
-	pastEvents: LinkEntry[],
-	isExpanded: boolean,
-): HTMLElement =>
-	createCollapsibleEventsSection(
-		pastEvents,
-		isExpanded,
-		"past-events-container",
-		"past-events",
-		PastEventsHeader,
-	);
-
 export const UI = {
 	renderList,
 	initEventDelegation,
 	updateFavicon,
 	clearInput,
 	renderEventCard,
-	createPastEventsSection,
 	on,
 	emit,
 	refreshList,
