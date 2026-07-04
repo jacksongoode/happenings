@@ -6,6 +6,7 @@ import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
+import eventBasePromptTemplate from "./prompts/event-base.txt?raw";
 import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService } from "./content-fetcher";
 import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
@@ -93,7 +94,22 @@ export class EventParserService {
 			Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
 			"en";
 
+		// Photo prompt uses image-specific accessibility/source wording; text prompt uses text defaults.
+		const isPhoto = promptTemplate === eventPhotoPromptTemplate;
+		const sourceNoun = isPhoto ? "image" : "text";
+		const accessibilityRule = isPhoto
+			? "Generate a brief, objective description of the image content itself (not the event details) for accessibility purposes (e.g., \"Flyer with stylized text and abstract background\"). REQUIRED."
+			: "For image descriptions, especially from social media posts";
+
+		const base = eventBasePromptTemplate
+			.replaceAll("{{SOURCE_NOUN}}", sourceNoun)
+			.replaceAll("{{ACCESSIBILITY_RULE}}", accessibilityRule)
+			.replaceAll("{{CURRENT_YEAR}}", currentYear.toString())
+			.replaceAll("{{TIMEZONE}}", currentTimezone)
+			.replaceAll("{{BROWSER_LANGUAGE}}", browserLanguage);
+
 		let processedPrompt = promptTemplate
+			.replace("{{BASE}}", base)
 			.replace("{{CURRENT_YEAR}}", currentYear.toString())
 			.replace("{{TIMEZONE}}", currentTimezone)
 			.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
