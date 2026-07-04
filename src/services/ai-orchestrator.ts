@@ -28,7 +28,6 @@ export class EventParserService {
 		private visionModel: string,
 		private retryCount: number,
 		private fetcher: ContentFetcherService,
-		private urlAiModel?: string,
 	) {
 		this.debugLogger = new DebugLogger(this.kv);
 		// Remove trailing slash if present
@@ -224,13 +223,8 @@ export class EventParserService {
 			image = initialImage;
 
 			const text =
-				initialContent === BOT_CHALLENGE_SENTINEL && this.textClient
-					? await this.runUrlExtraction(
-							decodedUrl,
-							visitorTimezone,
-							visitorLanguage,
-							timings,
-						)
+				initialContent === BOT_CHALLENGE_SENTINEL
+					? null // No content to process — scraper was blocked
 					: await this.runTextExtraction(
 							contentForAI,
 							visitorTimezone,
@@ -242,7 +236,7 @@ export class EventParserService {
 			const r2Url = await imageUploadPromise;
 			if (r2Url) image = r2Url;
 
-			if (!text) return getFallback({ image });
+			if (!text) return null;
 
 			timings.total = performance.now() - startTime;
 			console.log(
@@ -289,7 +283,7 @@ export class EventParserService {
 			return details;
 		} catch (error) {
 			console.error(`Error during event URL parsing for ${url}:`, error);
-			return getFallback({ image });
+			return null;
 		}
 	}
 
@@ -342,42 +336,6 @@ export class EventParserService {
 		});
 		timings.ai = performance.now() - aiStart;
 		return text;
-	}
-
-	private async runUrlExtraction(
-		url: string,
-		visitorTimezone: string | undefined,
-		visitorLanguage: string | undefined,
-		timings: Record<string, number>,
-	): Promise<string | null> {
-		if (!this.textClient) return null;
-		const system = this._preparePromptContext(
-			eventPromptTemplate,
-			visitorTimezone,
-			visitorLanguage,
-		);
-		const aiStart = performance.now();
-		try {
-			const r = await (
-				this.textClient as any
-			).chat.completions.create({
-				model: this.urlAiModel ?? this.textModel,
-				messages: [
-					{ role: "system", content: system },
-					{
-						role: "user",
-						content: `Visit ${url} and extract the event details as JSON.`,
-					},
-				],
-				temperature: 0.1,
-			});
-			timings.ai = performance.now() - aiStart;
-			return r?.choices?.[0]?.message?.content ?? null;
-		} catch (err) {
-			timings.ai = performance.now() - aiStart;
-			console.warn("AI URL fetch error:", err);
-			return null;
-		}
 	}
 
 	private buildDebugInfoBase(
