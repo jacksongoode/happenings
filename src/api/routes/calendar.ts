@@ -167,6 +167,11 @@ export const generateICS = (entries: LinkEntry[]): string => {
 
 			const calEvent = calendar.createEvent(eventData);
 
+			// Attach recurrence rule for repeating events
+			if (entry.details.rrule) {
+				calEvent.repeating(entry.details.rrule);
+			}
+
 			// Add a default reminder (1 hour before)
 			calEvent.createAlarm({
 				type: ICalAlarmType.display,
