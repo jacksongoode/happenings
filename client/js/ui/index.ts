@@ -184,10 +184,12 @@ const updateSectionChildren = (sectionEl: HTMLElement, sectionData: any) => {
 			container.insertBefore(cardEl, container.children[index] || null);
 	});
 
-	const countEl = sectionEl.querySelector("h3");
-	if (countEl) {
-		const label = sectionData.label || sectionData.type;
-		countEl.textContent = `${label} (${newEntries.length})`;
+	if (isCollapsibleSection(sectionEl.getAttribute("data-role") || undefined)) {
+		const countEl = sectionEl.querySelector("h3");
+		if (countEl) {
+			const label = sectionData.label || sectionData.type;
+			countEl.textContent = `${label} (${newEntries.length})`;
+		}
 	}
 };
 
