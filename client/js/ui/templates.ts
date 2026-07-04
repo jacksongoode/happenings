@@ -152,6 +152,11 @@ export const CardExpanded = (
 	return `
 		<div class="p-4 space-y-3">
 			${detailFields.map(([field, label]) => DetailRow(details, field, label)).join("")}
+			${details.isRepeating && details.recurrence?.humanReadable ? `
+			<div class="details-grid">
+				<span class="details-label select-none">Repeats</span>
+				<span>${details.recurrence.humanReadable}</span>
+			</div>` : ""}
 			<div class="details-grid">
 				<span class="details-label select-none">Site</span>
 				<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
@@ -175,17 +180,26 @@ export const SectionDivider = (label: string) => `
 		<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
 	</div>`;
 
-export const PastEventsHeader = (count: number, isExpanded: boolean) => `
+const CollapsibleSectionHeader = (
+	count: number,
+	isExpanded: boolean,
+	label: string,
+	extra?: string,
+) => `
 	<div class="event-card-header flex justify-between items-center py-2 px-4 cursor-pointer select-none">
 		<div class="flex items-center gap-4 min-w-0">
 			<div class="min-w-0">
-				<h3 class="text-sm text-neutral-500 dark:text-neutral-400">Past Events (${count})</h3>
+				<h3 class="text-sm text-neutral-500 dark:text-neutral-400">${label} (${count})</h3>
 			</div>
 		</div>
 		<div class="flex items-center gap-2 ml-4">
-				<button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Clear all past events">Clear All</button>
-				<span class="toggle-indicator text-lg text-neutral-500 dark:text-neutral-400 transition-transform duration-300 ${
-					isExpanded ? "rotate-90" : ""
-				}">→</span>
+			${extra || ""}
+			<span class="toggle-indicator text-lg text-neutral-500 dark:text-neutral-400 transition-transform duration-300 ${isExpanded ? "rotate-90" : ""}">→</span>
 		</div>
 	</div>`;
+
+export const PastEventsHeader = (count: number, isExpanded: boolean) =>
+	CollapsibleSectionHeader(count, isExpanded, "Past Events", `<button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Clear all past events">Clear All</button>`);
+
+export const RepeatingEventsHeader = (count: number, isExpanded: boolean) =>
+	CollapsibleSectionHeader(count, isExpanded, "Repeating Events");

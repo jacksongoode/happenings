@@ -14,6 +14,7 @@ import {
 	CardHeader,
 	Icon,
 	PastEventsHeader,
+	RepeatingEventsHeader,
 	SectionDivider,
 } from "./templates";
 
@@ -152,11 +153,9 @@ export const renderEventCard = (entry: LinkEntry): HTMLElement => {
 
 const updateSectionChildren = (sectionEl: HTMLElement, sectionData: any) => {
 	const container =
-		sectionEl.querySelector(".events-container") ||
-		sectionEl.querySelector(".past-events-list");
+		sectionEl.querySelector(".events-list") ||
+		sectionEl.querySelector(".events-container");
 	if (!container) return;
-
-	const isPastSection = sectionData.type === "past";
 	const newEntries = sectionData.data as LinkEntry[];
 	const existingCardsMap = new Map<string, HTMLElement>();
 	container.querySelectorAll("li.event-card[data-id]").forEach((card) => {
@@ -185,9 +184,10 @@ const updateSectionChildren = (sectionEl: HTMLElement, sectionData: any) => {
 			container.insertBefore(cardEl, container.children[index] || null);
 	});
 
-	if (isPastSection) {
-		const countEl = sectionEl.querySelector("h3");
-		if (countEl) countEl.textContent = `Past Events (${newEntries.length})`;
+	const countEl = sectionEl.querySelector("h3");
+	if (countEl) {
+		const label = sectionData.label || sectionData.type;
+		countEl.textContent = `${label} (${newEntries.length})`;
 	}
 };
 
@@ -224,7 +224,7 @@ const createSection = (
 	return section;
 };
 
-const togglePastSection = (sectionLi: HTMLElement) => {
+const toggleSection = (sectionLi: HTMLElement) => {
 	const isExpanding = sectionLi.getAttribute("aria-expanded") !== "true";
 	setExpansionState(sectionLi, isExpanding);
 	const toggleButton = sectionLi.querySelector(".toggle-indicator");
@@ -270,38 +270,38 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 	}
 };
 
-const setupPastEventsHandlers = (_sectionLi: HTMLElement) => {
-	// Handlers are now handled via global delegation in handleListClick
-};
+const isCollapsibleSection = (role?: string) =>
+	role === "past-events-container" || role === "repeating-events-container";
 
-export const createPastEventsSection = (
-	pastEvents: LinkEntry[],
+const createCollapsibleEventsSection = (
+	entries: LinkEntry[],
 	isExpanded: boolean,
+	role: string,
+	sectionId: string,
+	headerFn: (count: number, expanded: boolean) => string,
 ): HTMLElement => {
 	const sectionLi = document.createElement("li");
 	sectionLi.className = "event-card";
 	sectionLi.tabIndex = 0;
 	sectionLi.setAttribute("role", "button");
 	sectionLi.setAttribute("aria-expanded", String(isExpanded));
-	sectionLi.dataset.role = "past-events-container";
-	sectionLi.dataset.sectionId = "past-events";
+	sectionLi.dataset.role = role;
+	sectionLi.dataset.sectionId = sectionId;
 
 	sectionLi.innerHTML = `
-		${PastEventsHeader(pastEvents.length, isExpanded)}
+		${headerFn(entries.length, isExpanded)}
 		<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700 ${isExpanded ? "expanding" : ""}">
-			<div class="expandedDetails-content"><ul class="past-events-list space-y-3 px-2 py-4 max-h-[1000px] overflow-y-auto"></ul></div>
+			<div class="expandedDetails-content"><ul class="events-list space-y-3 px-2 py-4 max-h-[1000px] overflow-y-auto"></ul></div>
 		</div>
 	`;
 
-	const innerUl = sectionLi.querySelector(".past-events-list");
+	const innerUl = sectionLi.querySelector(".events-list");
 	if (innerUl) {
-		pastEvents.forEach((entry) => {
-			const card = renderEventCard(entry);
-			innerUl.appendChild(card);
+		entries.forEach((entry) => {
+			innerUl.appendChild(renderEventCard(entry));
 		});
 	}
 
-	setupPastEventsHandlers(sectionLi);
 	return sectionLi;
 };
 
@@ -326,17 +326,22 @@ export const refreshList = async (): Promise<void> => {
 };
 
 // --- Orchestration ---
+const SECTION_ROLES = {
+	repeating: "repeating-events-container",
+	past: "past-events-container",
+} as const;
+
+const findSection = (list: HTMLElement, role: string) =>
+	list.querySelector(`li[data-role="${role}"]`) as HTMLElement | null;
+
 export const renderList = (entries: LinkEntry[]): void => {
 	const list = document.getElementById("linkList");
 	if (!list) return;
 
-	// Preserve past-section expansion (this is a section toggle, not an event card)
-	const wasPastExpanded =
-		list
-			.querySelector('li[data-role="past-events-container"]')
-			?.getAttribute("aria-expanded") === "true";
+	const wasExpanded = (role: string) =>
+		findSection(list, role)?.getAttribute("aria-expanded") === "true";
 
-	// 2. Categorize & Sort
+	const repeating: LinkEntry[] = [];
 	const loading: LinkEntry[] = [];
 	const failed: LinkEntry[] = [];
 	const undated: LinkEntry[] = [];
@@ -352,7 +357,10 @@ export const renderList = (entries: LinkEntry[]): void => {
 				failed.push(e);
 				return;
 			}
-
+			if (d.isRepeating) {
+				repeating.push(e);
+				return;
+			}
 			const isTBD = !d.date || d.date === EVENT_CONSTANTS.DATE_TBD;
 			if (isTBD) {
 				undated.push(e);
@@ -372,69 +380,58 @@ export const renderList = (entries: LinkEntry[]): void => {
 	past.sort(sortFn);
 	future.sort(sortFn);
 
-	// 3. Section Config
 	const sections: {
 		id: string;
-		type: "past" | "loading" | "failed" | "undated" | "future";
+		type: string;
 		data: LinkEntry[];
 		label: string;
 		date?: dayjs.Dayjs;
 	}[] = [];
+	if (repeating.length > 0)
+		sections.push({ id: "repeating-events", type: "repeating", data: repeating, label: "Repeating Events" });
 	if (past.length > 0)
-		sections.push({
-			id: "past-events",
-			type: "past",
-			data: past,
-			label: "Past Events",
-		});
+		sections.push({ id: "past-events", type: "past", data: past, label: "Past Events" });
 	if (loading.length > 0)
-		sections.push({
-			id: "loading",
-			type: "loading",
-			data: loading,
-			label: "Fetching details",
-		});
+		sections.push({ id: "loading", type: "loading", data: loading, label: "Fetching details" });
 	if (failed.length > 0)
-		sections.push({
-			id: "failed",
-			type: "failed",
-			data: failed,
-			label: "Unknown details",
-		});
+		sections.push({ id: "failed", type: "failed", data: failed, label: "Unknown details" });
 	if (undated.length > 0)
-		sections.push({
-			id: "undated",
-			type: "undated",
-			data: undated,
-			label: "Upcoming",
-		});
+		sections.push({ id: "undated", type: "undated", data: undated, label: "Upcoming" });
 
 	groupEntriesByDate(future).forEach((g) => {
-		sections.push({
-			id: `date-${g.date.format(DATE_FORMAT)}`,
-			type: "future",
-			data: g.entries,
-			label: "",
-			date: g.date,
-		});
+		sections.push({ id: `date-${g.date.format(DATE_FORMAT)}`, type: "future", data: g.entries, label: "", date: g.date });
 	});
 
-	// 4. Render
 	const existing = new Map<string, HTMLElement>();
 	list.querySelectorAll("[data-section-id]").forEach((el) => {
 		existing.set((el as HTMLElement).dataset.sectionId!, el as HTMLElement);
 	});
 
 	const newEls = sections.map((s) => {
+		const role =
+			s.type === "repeating"
+				? SECTION_ROLES.repeating
+				: s.type === "past"
+					? SECTION_ROLES.past
+					: null;
+
+		if (role) {
+			const el = existing.get(s.id);
+			if (el) {
+				updateSectionChildren(el, { data: s.data });
+				existing.delete(s.id);
+				return el;
+			}
+			const headerFn = s.type === "repeating" ? RepeatingEventsHeader : PastEventsHeader;
+			return createCollapsibleEventsSection(s.data, wasExpanded(role), role, s.id, headerFn);
+		}
+
 		let el = existing.get(s.id);
 		if (el) {
 			updateSectionChildren(el, s);
 			existing.delete(s.id);
 		} else {
-			el =
-				s.type === "past"
-					? createPastEventsSection(s.data, wasPastExpanded)
-					: createSection(s.id, s.label, s.data, s.date || null);
+			el = createSection(s.id, s.label, s.data, s.date || null);
 		}
 		return el;
 	});
@@ -446,11 +443,13 @@ export const renderList = (entries: LinkEntry[]): void => {
 		}
 	});
 
-	// 5. Restore Expansion
-	if (wasPastExpanded) {
-		const pastEl = list.querySelector('li[data-role="past-events-container"]');
-		if (pastEl?.getAttribute("aria-expanded") === "false")
-			setExpansionState(pastEl as HTMLElement, true);
+	// Restore expansion for collapsible sections
+	for (const role of Object.values(SECTION_ROLES)) {
+		if (wasExpanded(role)) {
+			const el = findSection(list, role);
+			if (el?.getAttribute("aria-expanded") === "false")
+				setExpansionState(el, true);
+		}
 	}
 
 	list.classList.toggle("list-visible", entries.length > 0);
@@ -544,8 +543,8 @@ export const initEventDelegation = (): void => {
 				(target === card || !target.closest("button, a, input, textarea"))
 			) {
 				e.preventDefault();
-				if (card.dataset.role === "past-events-container") {
-					togglePastSection(card);
+				if (isCollapsibleSection(card.dataset.role)) {
+					toggleSection(card);
 				} else {
 					toggleItemExpansion(card);
 				}
@@ -559,17 +558,19 @@ const handleListClick = (e: MouseEvent) => {
 	const listItem = target.closest("li.event-card") as HTMLElement | null;
 	if (!listItem) return;
 
-	// Handle Past Events Section Toggle
-	if (listItem.dataset.role === "past-events-container") {
-		const clearBtn = target.closest(".clear-past-btn");
-		if (clearBtn) {
-			e.stopPropagation();
-			handleClearPast(clearBtn as HTMLButtonElement);
-			return;
+	// Handle collapsible section toggles (past/repeating)
+	if (isCollapsibleSection(listItem.dataset.role)) {
+		if (listItem.dataset.role === "past-events-container") {
+			const clearBtn = target.closest(".clear-past-btn");
+			if (clearBtn) {
+				e.stopPropagation();
+				handleClearPast(clearBtn as HTMLButtonElement);
+				return;
+			}
 		}
 
 		if (!target.closest(".expandedDetails")) {
-			togglePastSection(listItem);
+			toggleSection(listItem);
 		}
 		return;
 	}
@@ -663,6 +664,18 @@ export const closeImageDialog = (): void => {
 };
 
 // For backward compatibility (legacy UI object export)
+export const createPastEventsSection = (
+	pastEvents: LinkEntry[],
+	isExpanded: boolean,
+): HTMLElement =>
+	createCollapsibleEventsSection(
+		pastEvents,
+		isExpanded,
+		"past-events-container",
+		"past-events",
+		PastEventsHeader,
+	);
+
 export const UI = {
 	renderList,
 	initEventDelegation,
