@@ -236,7 +236,12 @@ const toggleSection = (sectionLi: HTMLElement) => {
 const handleClearPast = async (btn: HTMLButtonElement) => {
 	const pastIds = $localEntries
 		.get()
-		.filter((entry) => entry.details?.date && isInPast(entry.details.date))
+		.filter(
+			(entry) =>
+				entry.details?.date &&
+				isInPast(entry.details.date) &&
+				!entry.details?.isRepeating,
+		)
 		.map((entry) => entry.id)
 		.filter(Boolean) as string[];
 
@@ -420,7 +425,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 		if (role) {
 			const el = existing.get(s.id);
 			if (el) {
-				updateSectionChildren(el, { data: s.data });
+				updateSectionChildren(el, s);
 				existing.delete(s.id);
 				return el;
 			}

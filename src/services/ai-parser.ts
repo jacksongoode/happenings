@@ -84,7 +84,9 @@ function extractRecurrence(
 	const recurrence: RecurrenceInfo = {
 		frequency,
 		interval: typeof r.interval === "number" && r.interval > 0 ? r.interval : 1,
-		days: Array.isArray(r.days) ? r.days : undefined,
+		days: Array.isArray(r.days)
+			? r.days.map((d: string) => String(d).toUpperCase())
+			: undefined,
 		until:
 			typeof r.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.until)
 				? r.until
