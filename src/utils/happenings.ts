@@ -93,6 +93,7 @@ export const processSourceAndCreateEntry = async (
 				visitorTimezone,
 				visitorLanguage,
 				base64Data,
+				requestOrigin,
 			);
 
 			if (!details) {
@@ -109,6 +110,8 @@ export const processSourceAndCreateEntry = async (
 				entryPrimaryUrl,
 				visitorTimezone,
 				visitorLanguage,
+				undefined,
+				requestOrigin,
 			);
 			isPhotoSource = true;
 			break;

@@ -34,10 +34,7 @@ export class EventParserService {
 		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
 	}
 
-	private async callVision(
-		messages: any,
-		retryDelayMs = 250,
-	): Promise<string | null> {
+	private async callVision(messages: any, retryDelayMs = 250): Promise<string> {
 		return retry(
 			async () => {
 				try {
@@ -49,9 +46,8 @@ export class EventParserService {
 						response_format: { type: "json_object" },
 					});
 					const text = c.choices[0]?.message?.content;
-					if (!text) {
+					if (!text)
 						throw new RetriableError("No content in Groq vision response");
-					}
 					return text;
 				} catch (err) {
 					console.warn("Groq vision API error, retrying...", err);
@@ -60,10 +56,7 @@ export class EventParserService {
 			},
 			this.retryCount,
 			retryDelayMs,
-		).catch((err) => {
-			console.error("Groq vision API error (after retries):", err);
-			return null;
-		});
+		);
 	}
 
 	private _preparePromptContext(
@@ -106,6 +99,7 @@ export class EventParserService {
 		visitorTimezone?: string,
 		visitorLanguage?: string,
 		base64Data?: string,
+		baseUrl?: string,
 	) {
 		const startTime = performance.now();
 		const timings: Record<string, number> = {};
@@ -124,12 +118,8 @@ export class EventParserService {
 			);
 			timings.process = performance.now() - processStart;
 
-			const imageUrlPayload = base64Data
-				? { url: base64Data }
-				: { url: photoUrl };
-
-			// Prepare messages for Groq Vision API using the photo URL
-			const messages: any = [
+			const aiStart = performance.now();
+			const text = await this.callVision([
 				{ role: "system", content: processedPrompt },
 				{
 					role: "user",
@@ -138,26 +128,30 @@ export class EventParserService {
 							type: "text",
 							text: "Extract event details from the following image. Provide the response strictly as JSON.",
 						},
-						{
-							type: "image_url",
-							image_url: imageUrlPayload,
-						},
+						{ type: "image_url", image_url: { url: base64Data || photoUrl } },
 					],
 				},
-			];
-
-			const aiStart = performance.now();
-			const text = await this.callVision(messages);
+			]);
 			timings.ai = performance.now() - aiStart;
-
-			if (!text) return null;
+			timings.total = performance.now() - startTime;
 
 			const details = parseAiResponse(text, photoUrl, photoUrl);
-
-			timings.total = performance.now() - startTime;
 			console.log(
 				`[Photo Analysis] ${photoUrl} took ${timings.total.toFixed(0)}ms (AI: ${timings.ai.toFixed(0)}ms)`,
 			);
+
+			await this.persistAnalysisArtifacts({
+				cacheKey: `analysis:photo:${photoUrl}`,
+				details,
+				decodedUrl: photoUrl,
+				parserName: "vision",
+				image: photoUrl,
+				initialContent: "[Image]",
+				contentForAI: `[Image URL: ${photoUrl}]`,
+				text,
+				timings,
+				baseUrl,
+			});
 
 			return details;
 		} catch (error) {
