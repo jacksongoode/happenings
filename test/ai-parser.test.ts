@@ -26,6 +26,16 @@ describe("EventParserService", () => {
 			expect(result.image).toBeUndefined();
 		});
 
+		it("carries the extracted image into the fallback when JSON is unrepairable", () => {
+			const result = parseAiResponse(
+				"this is not json at all",
+				"https://cdn.example.com/photo.jpg",
+				"https://example.com/original/page",
+			);
+			expect(result.title).toBe(EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE);
+			expect(result.image).toBe("https://cdn.example.com/photo.jpg");
+		});
+
 		it("parses single date + single time", () => {
 			const json = JSON.stringify({
 				title: "Sample Event",
