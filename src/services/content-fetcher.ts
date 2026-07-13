@@ -16,7 +16,7 @@ import {
 	isBotChallenge,
 } from "./parsers/bot-challenge";
 import { InstagramParser } from "./parsers/instagram";
-import { findJsonLdByType, fromSchemaEvent } from "./parsers/utils";
+import { extractJsonLd, findJsonLdByType, fromSchemaEvent } from "./parsers/utils";
 import { cleanHtmlForAi } from "../utils/text";
 
 export interface FetchResult {
@@ -62,16 +62,6 @@ const buildStructuredContent = (d: EntryDetails): string =>
 		null,
 		2,
 	);
-
-/** Extract raw JSON-LD script blocks from HTML. */
-const extractJsonLdScripts = (html: string): string =>
-	(
-		html.match(
-			/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
-		) || []
-	)
-		.map((s) => s.match(/>([\s\S]*?)<\/script>/)?.[1]?.trim() ?? "")
-		.join("\n\n");
 
 export class ContentFetcherService {
 	constructor(
@@ -233,7 +223,9 @@ export class ContentFetcherService {
 		const contentForAI =
 			structured?.title && structured?.startDate
 				? buildStructuredContent(structured)
-				: `${metadata.title}\n${metadata.description}\n\n${extractJsonLdScripts(truncatedHtml)}\n\n${textContent}`.slice(
+				: `${metadata.title}\n${metadata.description}\n\n${JSON.stringify(
+						extractJsonLd(truncatedHtml),
+					)}\n\n${textContent}`.slice(
 						0,
 						this.maxContentLength,
 					);
