@@ -206,10 +206,6 @@ export function parseAiResponse(
 		return details;
 	} catch (error) {
 		console.warn("Warning during JSON parsing in parseAiResponse:", error);
-		const fallback = getFallback({ image: extractedImage });
-		return {
-			...fallback,
-			sortDateTime: fallback.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE,
-		};
+		return getFallback({ image: extractedImage });
 	}
 }

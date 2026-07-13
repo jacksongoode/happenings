@@ -6,7 +6,7 @@ import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
-import { parseAiResponse } from "./ai-parser";
+import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService } from "./content-fetcher";
 import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
 
@@ -206,7 +206,7 @@ export class EventParserService {
 			const r2Url = await imageUploadPromise;
 			if (r2Url) image = r2Url;
 
-			if (!text) return null;
+			if (!text) return getFallback({ image });
 
 			timings.total = performance.now() - startTime;
 			console.log(
