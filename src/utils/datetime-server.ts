@@ -36,80 +36,81 @@ export const resolveTimezone = (tz?: string): string => {
 	);
 };
 
+/** "a - b" when distinct, else the single value. Shared by date & time ranges. */
+const rangeDisplay = (a: string, b: string): string =>
+	a === b ? a : `${a} - ${b}`;
+
+/** Split a dayjs value into its storage (ISO) and display representations. */
+const fmtDay = (d: ReturnType<typeof dayjs>) => ({
+	store: d.format(DATE_FORMAT),
+	show: d.format(DISPLAY_DATE_FORMAT),
+});
+
 export function processDateInfo(d: any) {
-	let startDate: string | undefined,
-		endDate: string | undefined,
-		displayDate: string = EVENT_CONSTANTS.DATE_TBD;
-	if (!d) return { displayDate };
+	const tbd = { displayDate: EVENT_CONSTANTS.DATE_TBD };
+	if (!d) return tbd;
 	try {
 		if (d.type === "single" && d.start) {
 			const s = dayjs(d.start);
 			if (s.isValid()) {
-				startDate = s.format(DATE_FORMAT);
-				displayDate = s.format(DISPLAY_DATE_FORMAT);
+				const f = fmtDay(s);
+				return { startDate: f.store, displayDate: f.show };
 			}
 		} else if (d.type === "range" && d.start && d.end) {
 			const s = dayjs(d.start),
 				e = dayjs(d.end);
 			if (s.isValid() && e.isValid() && !e.isBefore(s, "day")) {
-				startDate = s.format(DATE_FORMAT);
-				endDate = e.format(DATE_FORMAT);
-				displayDate =
-					s.format(DISPLAY_DATE_FORMAT) === e.format(DISPLAY_DATE_FORMAT)
-						? s.format(DISPLAY_DATE_FORMAT)
-						: `${s.format(DISPLAY_DATE_FORMAT)} - ${e.format(DISPLAY_DATE_FORMAT)}`;
+				const fs = fmtDay(s),
+					fe = fmtDay(e);
+				return {
+					startDate: fs.store,
+					endDate: fe.store,
+					displayDate: rangeDisplay(fs.show, fe.show),
+				};
 			} else if (s.isValid()) {
-				startDate = s.format(DATE_FORMAT);
-				displayDate = s.format(DISPLAY_DATE_FORMAT);
+				const f = fmtDay(s);
+				return { startDate: f.store, displayDate: f.show };
 			}
 		} else if (d.type === "series" && d.dates?.[0]) {
 			const s = dayjs(d.dates[0]);
 			if (s.isValid()) {
-				startDate = s.format(DATE_FORMAT);
-				displayDate = `${s.format(DISPLAY_DATE_FORMAT)} (Series)`;
+				const f = fmtDay(s);
+				return { startDate: f.store, displayDate: `${f.show} (Series)` };
 			}
 		}
 	} catch {}
-	return { startDate, endDate, displayDate };
+	return tbd;
 }
 
 export function processTimeInfo(t: any) {
-	let startTime: string | undefined,
-		endTime: string | undefined,
-		displayTime: string = EVENT_CONSTANTS.TIME_TBD;
-	if (!t) return { displayTime };
+	const tbd = { displayTime: EVENT_CONSTANTS.TIME_TBD };
+	if (!t) return tbd;
 	const s = t.start ? parseTime(t.start) : null,
 		e = t.end ? parseTime(t.end) : null;
 	try {
 		if (t.type === "single" && s) {
-			startTime = s.formatted;
-			displayTime = s.formatted;
+			const r = { startTime: s.formatted, displayTime: s.formatted };
 			if (e?.time.isAfter(s.time)) {
-				endTime = e.formatted;
-				if (endTime !== startTime) displayTime = `${startTime} - ${endTime}`;
+				r.endTime = e.formatted;
+				if (e.formatted !== s.formatted)
+					r.displayTime = rangeDisplay(s.formatted, e.formatted);
 			}
+			return r;
 		} else if (t.type === "range" && s && e) {
-			startTime = s.formatted;
-			if (e.time.isAfter(s.time)) {
-				endTime = e.formatted;
-				displayTime =
-					startTime === endTime ? startTime : `${startTime} - ${endTime}`;
-			} else {
-				displayTime = startTime;
-			}
+			if (e.time.isAfter(s.time))
+				return {
+					startTime: s.formatted,
+					endTime: e.formatted,
+					displayTime: rangeDisplay(s.formatted, e.formatted),
+				};
+			return { startTime: s.formatted, displayTime: s.formatted };
 		} else if (t.type === "multiple" && t.times?.[0]) {
 			const f = parseTime(t.times[0]);
-			if (f) {
-				startTime = f.formatted;
-				displayTime = `${f.formatted} (Multiple Times)`;
-			}
+			if (f) return { startTime: f.formatted, displayTime: `${f.formatted} (Multiple Times)` };
 		} else if (typeof t === "string") {
 			const f = parseTime(t);
-			if (f) {
-				startTime = f.formatted;
-				displayTime = f.formatted;
-			}
+			if (f) return { startTime: f.formatted, displayTime: f.formatted };
 		}
 	} catch {}
-	return { startTime, endTime, displayTime };
+	return tbd;
 }
