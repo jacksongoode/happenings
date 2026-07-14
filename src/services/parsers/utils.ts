@@ -178,30 +178,28 @@ export function fromSchemaEvent(event: any): EntryDetails | null {
 	};
 }
 
+/** Return the URL of the highest-resolution item, or undefined. */
+const bestResolutionUrl = (items: any[], key: string): string | undefined =>
+	Array.isArray(items) && items.length
+		? [...items].sort(
+				(a, b) =>
+					((b.width || b.config_width || 0) * (b.height || b.config_height || 0)) -
+					((a.width || a.config_width || 0) * (a.height || a.config_height || 0)),
+			)[0]?.[key]
+		: undefined;
+
 /** Extract image URL from common nested structures. */
 export function extractImageUrl(data: any): string | undefined {
 	if (typeof data !== "object" || data === null) return undefined;
 
-	const versions = findValueByKey(data, "image_versions2");
-	const candidates = versions?.candidates || data.candidates;
-	if (Array.isArray(candidates) && candidates.length > 0) {
-		const best = [...candidates].sort((a, b) => {
-			const resA = (a.width || 0) * (a.height || 0);
-			const resB = (b.width || 0) * (b.height || 0);
-			return resB - resA;
-		})[0];
-		if (best?.url) return best.url;
-	}
+	const candidates =
+		findValueByKey(data, "image_versions2")?.candidates || data.candidates;
+	const url = bestResolutionUrl(candidates, "url");
+	if (url) return url;
 
 	const resources = findValueByKey(data, "display_resources");
-	if (Array.isArray(resources) && resources.length > 0) {
-		const best = [...resources].sort((a, b) => {
-			const resA = (a.config_width || 0) * (a.config_height || 0);
-			const resB = (b.config_width || 0) * (b.config_height || 0);
-			return resB - resA;
-		})[0];
-		if (best?.src) return best.src;
-	}
+	const src = bestResolutionUrl(resources, "src");
+	if (src) return src;
 
 	return (
 		findValueByKey(data, "display_url") ||
