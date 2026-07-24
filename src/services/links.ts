@@ -236,16 +236,17 @@ export class D1LinkService {
 			.bind(this.user.id, ...ids)
 			.all();
 
-		for (const row of results) {
-			await this.deleteR2ImageIfPresent(row.details_json as string, ids);
-		}
-
-		await this.db
-			.prepare(
-				`DELETE FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
-			)
-			.bind(this.user.id, ...ids)
-			.run();
+		await Promise.all([
+			...results.map((row: any) =>
+				this.deleteR2ImageIfPresent(row.details_json as string, ids),
+			),
+			this.db
+				.prepare(
+					`DELETE FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
+				)
+				.bind(this.user.id, ...ids)
+				.run(),
+		]);
 	}
 
 	/**
@@ -259,14 +260,15 @@ export class D1LinkService {
 
 		const ids = results.map((row: any) => row.id as string);
 
-		for (const row of results) {
-			await this.deleteR2ImageIfPresent(row.details_json as string, ids);
-		}
-
-		await this.db
-			.prepare("DELETE FROM happenings WHERE user_id = ?")
-			.bind(this.user.id)
-			.run();
+		await Promise.all([
+			...results.map((row: any) =>
+				this.deleteR2ImageIfPresent(row.details_json as string, ids),
+			),
+			this.db
+				.prepare("DELETE FROM happenings WHERE user_id = ?")
+				.bind(this.user.id)
+				.run(),
+		]);
 	}
 
 	/**
