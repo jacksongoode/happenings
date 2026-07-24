@@ -20,7 +20,6 @@ export class RaParser {
 
 	async fetchContent(url: string): Promise<{
 		content: Record<string, any>;
-		type: "json";
 	}> {
 		const eventId = this.extractEventId(url);
 		if (!eventId) throw new Error("Invalid RA event URL");
@@ -47,12 +46,11 @@ export class RaParser {
 			throw new Error(`RA GraphQL error: ${json.errors[0].message}`);
 		}
 
-		return { content: json.data?.event ?? {}, type: "json" };
+		return { content: json.data?.event ?? {} };
 	}
 
 	parseContent(
 		content: string | Record<string, any>,
-		_type?: "json" | "html",
 	): LinkEntry["details"] {
 		const data = content as Record<string, any>;
 		const venue = data.venue ?? {};

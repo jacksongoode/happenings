@@ -36,7 +36,7 @@ describe("unit/services/ra-parser: parseContent", () => {
 			],
 		};
 
-		const details = parser.parseContent(data, "json");
+		const details = parser.parseContent(data);
 		expect(details).toBeTruthy();
 		if (!details) return;
 
@@ -65,7 +65,7 @@ describe("unit/services/ra-parser: parseContent", () => {
 			venue: { id: "1", name: "Secret Warehouse", address: null },
 		};
 
-		const details = parser.parseContent(data, "json");
+		const details = parser.parseContent(data);
 		expect(details?.location).toBe("Secret Warehouse");
 		expect(details?.isPhysicalLocation).toBe(true);
 	});
@@ -78,7 +78,7 @@ describe("unit/services/ra-parser: parseContent", () => {
 			venue: null,
 		};
 
-		const details = parser.parseContent(data, "json");
+		const details = parser.parseContent(data);
 		expect(details?.startTime).toBeUndefined();
 		expect(details?.endTime).toBeUndefined();
 		expect(details?.time).toBeUndefined();
@@ -87,12 +87,12 @@ describe("unit/services/ra-parser: parseContent", () => {
 
 	it("falls back to Untitled Event when title is missing", () => {
 		const data = { date: "2025-06-01T00:00:00.000" };
-		expect(parser.parseContent(data, "json")?.title).toBe("Untitled Event");
+		expect(parser.parseContent(data)?.title).toBe("Untitled Event");
 	});
 
 	it("leaves image undefined when images array is missing", () => {
 		const data = { title: "No Flyer", date: "2025-06-01T00:00:00.000" };
-		expect(parser.parseContent(data, "json")?.image).toBeUndefined();
+		expect(parser.parseContent(data)?.image).toBeUndefined();
 	});
 
 	it("leaves image undefined when images array is empty", () => {
@@ -101,7 +101,7 @@ describe("unit/services/ra-parser: parseContent", () => {
 			date: "2025-06-01T00:00:00.000",
 			images: [],
 		};
-		expect(parser.parseContent(data, "json")?.image).toBeUndefined();
+		expect(parser.parseContent(data)?.image).toBeUndefined();
 	});
 });
 

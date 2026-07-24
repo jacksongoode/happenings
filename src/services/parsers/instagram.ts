@@ -30,7 +30,6 @@ export class InstagramParser {
 	 */
 	async fetchContent(url: string): Promise<{
 		content: string | Record<string, any>;
-		type: "json" | "html";
 		og_data: Record<string, string>;
 	}> {
 		try {
@@ -85,7 +84,6 @@ export class InstagramParser {
 									og_data: ogData,
 									raw_html: htmlText,
 								},
-								type: "json",
 								og_data: ogData,
 							};
 						}
@@ -95,7 +93,7 @@ export class InstagramParser {
 				}
 			}
 
-			return { content: htmlText, type: "html", og_data: ogData };
+			return { content: htmlText, og_data: ogData };
 		} catch (fetchError) {
 			console.error(`fetchContent error for ${url}:`, fetchError);
 			throw fetchError instanceof Error
@@ -161,34 +159,42 @@ export class InstagramParser {
 
 	parseContent(
 		content: string | Record<string, any>,
-		type: "json" | "html",
 		url?: string,
 	): LinkEntry["details"] {
 		let imgIndex = 0;
 		if (url) {
 			try {
-				const u = new URL(url);
-				const idx = u.searchParams.get("img_index");
+				const idx = new URL(url).searchParams.get("img_index");
 				if (idx) imgIndex = Math.max(0, parseInt(idx, 10) - 1);
 			} catch {
 				// Fallback to default if URL is malformed or param is missing
 			}
 		}
 
-		return type === "json"
-			? this.parseJson(content as Record<string, any>, imgIndex)
-			: this.parseHtml(content as string);
+		// Normalize both fetch shapes (structured JSON blob vs. raw HTML) into a
+		// single object carrying whatever sources are available, then run one
+		// per-field fallback pipeline over them.
+		const data: Record<string, any> =
+			typeof content === "string"
+				? { raw_html: content, og_data: getOgData(content) }
+				: content;
+		return this.parse(data, imgIndex);
 	}
 
-	private parseJson(
-		data: Record<string, any>,
-		imgIndex = 0,
-	): LinkEntry["details"] {
+	/**
+	 * Single extraction pipeline. Each field tries its sources in priority order —
+	 * structured JSON keys, then OpenGraph meta, then raw-HTML regex — and stops at
+	 * the first hit. Missing sources simply yield null and fall through.
+	 */
+	private parse(data: Record<string, any>, imgIndex = 0): LinkEntry["details"] {
+		const html: string = typeof data.raw_html === "string" ? data.raw_html : "";
+		const og = data.og_data ?? {};
+
 		const carouselMedia = findValueByKey(data, "carousel_media");
-		let mediaItem = data;
-		if (Array.isArray(carouselMedia) && carouselMedia.length > 0) {
-			mediaItem = carouselMedia[imgIndex] || carouselMedia[0];
-		}
+		const mediaItem =
+			Array.isArray(carouselMedia) && carouselMedia.length > 0
+				? carouselMedia[imgIndex] || carouselMedia[0]
+				: data;
 
 		const accessibilityCaption = firstString([
 			() => findValueByKey(mediaItem, "accessibility_caption"),
@@ -196,91 +202,58 @@ export class InstagramParser {
 				const ac = findValueByKey(data, "accessibility_caption");
 				return typeof ac === "string" ? ac : ac?.text;
 			},
-			() => this.extractAccessibilityCaption(data.raw_html),
+			() => this.extractAccessibilityCaption(html),
 		]);
 
 		const caption = firstString([
 			() => findValueByKey(data, "caption")?.text,
 			() => data.edge_media_to_caption?.edges?.[0]?.node?.text,
-			() => this.extractCaptionFromMeta(data.og_data?.description),
-			() => this.extractCaptionFromMeta(data.og_data?.title),
-		]);
-
-		const imageUrl = extractImageUrl(mediaItem) || extractImageUrl(data);
-
-		const username = firstString([
-			() => findValueByKey(data, "user")?.username,
-			() => this.extractUsernameFromMeta(data.og_data?.title),
-			() => this.extractUsernameFromMeta(data.og_data?.description),
-			() => data.og_data?.site_name,
-			() => data.owner?.username,
-			() => findValueByKey(data, "username"),
-		]);
-
-		const location = findValueByKey(data, "location");
-		const timestamp =
-			findValueByKey(data, "taken_at_timestamp") ||
-			findValueByKey(data, "taken_at");
-
-		return {
-			title: "Instagram Post",
-			description: caption || accessibilityCaption || "",
-			accessibility_caption: accessibilityCaption,
-			image: imageUrl,
-			hashtags: extractTextPatterns(caption, /#\w+/g),
-			mentions: extractTextPatterns(caption, /@\w+/g),
-			user: { username: username || "Instagram" },
-			location_title: location?.name,
-			location: location?.address
-				? `${location.address}${location.city ? `, ${location.city}` : ""}`
-				: location?.name,
-			startDate: timestamp
-				? new Date(timestamp * 1000).toISOString().split("T")[0]
-				: undefined,
-		};
-	}
-
-	private parseHtml(html: string): LinkEntry["details"] {
-		const ogData = getOgData(html);
-		const caption = firstString([
 			() =>
 				extractString(
 					html,
 					/"edge_media_to_caption":\s*{\s*"edges":\s*\[\s*{\s*"node":\s*{\s*"text":\s*"((?:\\\\"|[^"])*)"/i,
 				),
-			() => this.extractCaptionFromMeta(ogData.description),
-			() => this.extractCaptionFromMeta(ogData.title),
+			() => this.extractCaptionFromMeta(og.description),
+			() => this.extractCaptionFromMeta(og.title),
 		]);
 
-		const accessibilityCaption = firstString([
-			() => this.extractAccessibilityCaption(html),
-		]);
-
-		const image = firstString([
-			() => extractString(html, /"display_url"\s*:\s*"([^"]+)"/i),
-			() =>
-				extractString(
-					html,
-					/"display_resources"\s*:\s*\[\s*{\s*"src"\s*:\s*"([^"]+)"/i,
-				),
-			() => ogData.image || "",
-			() =>
-				extractString(html, /<meta\s+property="og:image"\s+content="([^"]*)"/i),
-		]);
+		const image =
+			firstString([
+				() => extractImageUrl(mediaItem),
+				() => extractImageUrl(data),
+				() => extractString(html, /"display_url"\s*:\s*"([^"]+)"/i),
+				() =>
+					extractString(
+						html,
+						/"display_resources"\s*:\s*\[\s*{\s*"src"\s*:\s*"([^"]+)"/i,
+					),
+				() => og.image,
+				() =>
+					extractString(
+						html,
+						/<meta\s+property="og:image"\s+content="([^"]*)"/i,
+					),
+			]) || undefined;
 
 		const username = firstString([
-			() => this.extractUsernameFromMeta(ogData.title),
-			() => this.extractUsernameFromMeta(ogData.description),
-			() => ogData.site_name,
+			() => findValueByKey(data, "user")?.username,
+			() => this.extractUsernameFromMeta(og.title),
+			() => this.extractUsernameFromMeta(og.description),
+			() => og.site_name,
+			() => data.owner?.username,
+			() => findValueByKey(data, "username"),
 		]);
 
-		const timestampStr = extractString(html, /"taken_at_timestamp":\s*(\d+)/i);
-		const timestamp = timestampStr ? parseInt(timestampStr, 10) : undefined;
+		const loc = findValueByKey(data, "location");
+		const locationTitle =
+			loc?.name ||
+			extractString(html, /"location":\s*{\s*"name":\s*"([^"]+)"/i);
 
-		const locationName = extractString(
-			html,
-			/"location":\s*{\s*"name":\s*"([^"]+)"/i,
-		);
+		const tsRaw =
+			findValueByKey(data, "taken_at_timestamp") ||
+			findValueByKey(data, "taken_at") ||
+			extractString(html, /"taken_at_timestamp":\s*(\d+)/i);
+		const timestamp = tsRaw ? Number(tsRaw) : undefined;
 
 		return {
 			title: "Instagram Post",
@@ -290,7 +263,10 @@ export class InstagramParser {
 			hashtags: extractTextPatterns(caption, /#\w+/g),
 			mentions: extractTextPatterns(caption, /@\w+/g),
 			user: { username: username || "Instagram" },
-			location_title: locationName,
+			location_title: locationTitle || undefined,
+			location: loc?.address
+				? `${loc.address}${loc.city ? `, ${loc.city}` : ""}`
+				: loc?.name,
 			startDate: timestamp
 				? new Date(timestamp * 1000).toISOString().split("T")[0]
 				: undefined,

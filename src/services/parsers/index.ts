@@ -18,22 +18,21 @@ export interface Parser {
 	 * Optional method to fetch content specifically for this parser type.
 	 * Useful if special headers, request methods, or multiple steps are needed.
 	 * @param url The URL to fetch content from.
-	 * @returns A promise resolving to an object containing the fetched content and its type ('html' or 'json').
+	 * @returns A promise resolving to an object containing the fetched content.
 	 */
 	fetchContent?(
 		url: string,
-	): Promise<{ content: string | Record<string, any>; type: "json" | "html" }>;
+	): Promise<{ content: string | Record<string, any> }>;
 
 	/**
 	 * Parse content that has already been fetched, avoiding duplicate fetching.
+	 * Parsers discriminate on `typeof content` internally when shape matters.
 	 * @param content The already-fetched content.
-	 * @param type The content type ('json' or 'html').
 	 * @param url Optional source URL for context (e.g. img_index params).
 	 * @returns The parsed LinkEntry details.
 	 */
 	parseContent(
 		content: string | Record<string, any>,
-		type: "json" | "html",
 		url?: string,
 	): EntryDetails | null;
 }

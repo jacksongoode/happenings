@@ -142,7 +142,7 @@ export class ContentFetcherService {
 	private async fetchContent(
 		decodedUrl: string,
 		parser: Parser | null,
-	): Promise<{ content: string | Record<string, any>; type: "json" | "html" }> {
+	): Promise<{ content: string | Record<string, any> }> {
 		if (parser?.fetchContent) {
 			try {
 				return await parser.fetchContent(decodedUrl);
@@ -154,22 +154,17 @@ export class ContentFetcherService {
 		const response = await networkRequest(decodedUrl);
 		const html = response.ok ? await response.text() : "";
 		return !html || isBotChallenge(html)
-			? { content: BOT_CHALLENGE_SENTINEL, type: "html" }
-			: { content: html, type: "html" };
+			? { content: BOT_CHALLENGE_SENTINEL }
+			: { content: html };
 	}
 
 	private processWithParser(
 		parser: Parser,
 		initialContent: string | Record<string, any>,
-		contentType: "json" | "html",
 		decodedUrl: string,
 		baseUrl: string | undefined,
 	): ProcessResult {
-		const details = parser.parseContent(
-			initialContent,
-			contentType,
-			decodedUrl,
-		);
+		const details = parser.parseContent(initialContent, decodedUrl);
 		const { image, imageUploadPromise } = this.resolveImage(
 			details?.image,
 			parser,
@@ -246,8 +241,10 @@ export class ContentFetcherService {
 		const parser = ParserRegistry.getParser(decodedUrl);
 
 		const fetchStart = performance.now();
-		const { content: initialContent, type: contentType } =
-			await this.fetchContent(decodedUrl, parser);
+		const { content: initialContent } = await this.fetchContent(
+			decodedUrl,
+			parser,
+		);
 		timings.fetch = performance.now() - fetchStart;
 
 		const processStart = performance.now();
@@ -256,13 +253,7 @@ export class ContentFetcherService {
 		);
 
 		const result = parser
-			? this.processWithParser(
-					parser,
-					initialContent,
-					contentType,
-					decodedUrl,
-					baseUrl,
-				)
+			? this.processWithParser(parser, initialContent, decodedUrl, baseUrl)
 			: await this.processGeneric(initialContent, decodedUrl, baseUrl);
 
 		timings.process = performance.now() - processStart;

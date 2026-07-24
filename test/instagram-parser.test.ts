@@ -27,7 +27,7 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 			},
 		};
 
-		const details = parser.parseContent(jsonData, "json");
+		const details = parser.parseContent(jsonData);
 		expect(details).toBeTruthy();
 		if (!details) return;
 
@@ -51,7 +51,7 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 			},
 		};
 
-		const details = parser.parseContent(jsonData, "json");
+		const details = parser.parseContent(jsonData);
 		expect(details).toBeTruthy();
 		if (!details) return;
 		expect(details.description).toBe("Alt text wins if caption absent.");
@@ -79,7 +79,7 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 			owner: { username: "owner_user" },
 		};
 
-		const details = parser.parseContent(jsonData, "json");
+		const details = parser.parseContent(jsonData);
 		expect(details).toBeTruthy();
 		if (!details) return;
 		// The new findValueByKey will find the first 'user' object and extract its username.
@@ -100,7 +100,7 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 			caption: { text: "Caption here" },
 		};
 
-		const details = parser.parseContent(jsonData, "json");
+		const details = parser.parseContent(jsonData);
 		expect(details?.location_title).toBe("Venue Name");
 		expect(details?.location).toBe("123 Street St, Cityville");
 		expect(details?.startDate).toBe("2025-01-13");
@@ -124,7 +124,7 @@ describe("unit/services/instagram-parser: parseContent (HTML path)", () => {
       </html>
     `;
 
-		const details = parser.parseContent(html, "html");
+		const details = parser.parseContent(html);
 		expect(details).toBeTruthy();
 		if (!details) return;
 		expect(details.title).toBe("Instagram Post");
@@ -149,7 +149,7 @@ describe("unit/services/instagram-parser: parseContent (HTML path)", () => {
       </html>
     `;
 
-		const details = parser.parseContent(html, "html");
+		const details = parser.parseContent(html);
 		expect(details).toBeTruthy();
 		if (!details) return;
 		expect(details.image).toBe("https://cdn.example.com/no-caption.jpg");
@@ -169,7 +169,7 @@ describe("unit/services/instagram-parser: edge patterns", () => {
 			og_data: { image: "https://cdn.example.com/complex.jpg" },
 		};
 
-		const details = parser.parseContent(jsonData, "json");
+		const details = parser.parseContent(jsonData);
 		expect(details).toBeTruthy();
 		if (!details) return;
 		// Current regex (#\w+) will capture alphanumerics + underscore
@@ -183,7 +183,7 @@ describe("unit/services/instagram-parser: edge patterns", () => {
 			direct_accessibility_caption: "  ",
 			og_data: { image: "https://cdn.example.com/img.jpg" },
 		};
-		const details = parser.parseContent(jsonData, "json");
+		const details = parser.parseContent(jsonData);
 		expect(details).toBeTruthy();
 		if (!details) return;
 		expect(details.description).toBe("");

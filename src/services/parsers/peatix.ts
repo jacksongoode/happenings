@@ -10,7 +10,7 @@ export class PeatixParser {
 			{ headers: { Accept: "application/json" } },
 		);
 		if (!res.ok) throw new Error(`Peatix API: ${res.status}`);
-		return { content: (await res.json()) as any, type: "json" as const };
+		return { content: (await res.json()) as any };
 	}
 
 	parseContent(content: any) {

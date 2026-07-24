@@ -27,7 +27,7 @@ describe("Integration: Real-world Parser Validation", () => {
 			const html = await response.text();
 
 			if (parser) {
-				const details = parser.parseContent(html, "html", url);
+				const details = parser.parseContent(html, url);
 				expect(details).toBeTruthy();
 				expect(details?.title).toBeTruthy();
 				console.log(`✓ ${url}`);
