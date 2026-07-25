@@ -46,8 +46,14 @@ const fmtDay = (d: ReturnType<typeof dayjs>) => ({
 	show: d.format(DISPLAY_DATE_FORMAT),
 });
 
-export function processDateInfo(d: any) {
-	const tbd = { displayDate: EVENT_CONSTANTS.DATE_TBD };
+interface DateInfo {
+	startDate?: string;
+	endDate?: string;
+	displayDate: string;
+}
+
+export function processDateInfo(d: any): DateInfo {
+	const tbd: DateInfo = { displayDate: EVENT_CONSTANTS.DATE_TBD };
 	if (!d) return tbd;
 	try {
 		if (d.type === "single" && d.start) {
@@ -82,14 +88,19 @@ export function processDateInfo(d: any) {
 	return tbd;
 }
 
-export function processTimeInfo(t: any) {
-	const tbd = { displayTime: EVENT_CONSTANTS.TIME_TBD };
-	if (!t) return tbd;
+interface TimeInfo {
+	startTime?: string;
+	endTime?: string;
+	displayTime: string;
+}
+
+export function processTimeInfo(t: any): TimeInfo {
+	if (!t) return { displayTime: EVENT_CONSTANTS.TIME_TBD };
 	const s = t.start ? parseTime(t.start) : null,
 		e = t.end ? parseTime(t.end) : null;
 	try {
 		if (t.type === "single" && s) {
-			const r = { startTime: s.formatted, displayTime: s.formatted };
+			const r: TimeInfo = { startTime: s.formatted, displayTime: s.formatted };
 			if (e?.time.isAfter(s.time)) {
 				r.endTime = e.formatted;
 				if (e.formatted !== s.formatted)
@@ -106,11 +117,15 @@ export function processTimeInfo(t: any) {
 			return { startTime: s.formatted, displayTime: s.formatted };
 		} else if (t.type === "multiple" && t.times?.[0]) {
 			const f = parseTime(t.times[0]);
-			if (f) return { startTime: f.formatted, displayTime: `${f.formatted} (Multiple Times)` };
+			if (f)
+				return {
+					startTime: f.formatted,
+					displayTime: `${f.formatted} (Multiple Times)`,
+				};
 		} else if (typeof t === "string") {
 			const f = parseTime(t);
 			if (f) return { startTime: f.formatted, displayTime: f.formatted };
 		}
 	} catch {}
-	return tbd;
+	return { displayTime: EVENT_CONSTANTS.TIME_TBD };
 }
