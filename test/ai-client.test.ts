@@ -52,11 +52,11 @@ describe("configuration/models", () => {
 			expect(content).toContain('TEXT_MODEL = "gpt-oss-120b"');
 		});
 
-		it("should have llama-4-scout as VISION_MODEL", async () => {
+		it("should have qwen3.6-27b as VISION_MODEL", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
 			expect(content).toContain(
-				'VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"',
+				'VISION_MODEL = "qwen/qwen3.6-27b"',
 			);
 		});
 

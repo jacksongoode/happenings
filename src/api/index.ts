@@ -141,7 +141,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 				(env.AI_PROVIDER === "cerebras"
 					? "qwen-3-235b-a22b-instruct-2507"
 					: "openai/gpt-oss-20b"),
-			env.VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+			env.VISION_MODEL || "qwen/qwen3.6-27b",
 			env.RETRY_COUNT || 3,
 			fetcher,
 		);

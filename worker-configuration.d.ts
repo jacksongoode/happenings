@@ -15,7 +15,7 @@ declare namespace Cloudflare {
 		MAX_AI_CONTENT_LENGTH: 15000;
 		AI_PROVIDER: "cerebras";
 		TEXT_MODEL: "gpt-oss-120b";
-		VISION_MODEL: "meta-llama/llama-4-scout-17b-16e-instruct";
+		VISION_MODEL: "qwen/qwen3.6-27b";
 		RETRY_COUNT: 3;
 		GROQ_API_KEY: string;
 		CEREBRAS_API_KEY: string;
