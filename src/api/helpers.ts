@@ -83,3 +83,33 @@ export const NO_CACHE_HEADERS = {
 	Expires: "0",
 	"Surrogate-Control": "no-store",
 };
+
+/**
+ * Resolves the request origin for building absolute URLs (images, favicon).
+ * Prefers explicit headers over the request URL, with a localhost fallback
+ * for local development where wrangler spoofs the production origin.
+ */
+export const resolveRequestOrigin = (c: {
+	req: { url: string; header: (name: string) => string | undefined };
+}): string => {
+	const urlObj = new URL(c.req.url);
+	const originHeader = c.req.header("origin");
+	const refererHeader = c.req.header("referer");
+	const host = c.req.header("host");
+
+	let requestOrigin = urlObj.origin;
+	if (originHeader) {
+		requestOrigin = originHeader;
+	} else if (refererHeader) {
+		requestOrigin = new URL(refererHeader).origin;
+	} else if (host) {
+		requestOrigin = `${urlObj.protocol}//${host}`;
+	}
+
+	// In local dev, wrangler spoofing can make origin look like production
+	if (urlObj.protocol === "http:" && !requestOrigin.includes("localhost")) {
+		requestOrigin = "http://localhost:8787";
+	}
+
+	return requestOrigin;
+};

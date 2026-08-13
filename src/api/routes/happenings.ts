@@ -9,6 +9,7 @@ import {
 	createSuccessResponse,
 	handleApiError,
 	NO_CACHE_HEADERS,
+	resolveRequestOrigin,
 } from "../helpers";
 import type { AuthenticatedEnv } from "../index";
 import {
@@ -77,24 +78,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			const visitorTimezone =
 				timezone || c.req.header("X-Client-Timezone") || undefined;
 			const visitorLanguage = language || undefined;
-			const urlObj = new URL(c.req.url);
-			const originHeader = c.req.header("origin");
-			const refererHeader = c.req.header("referer");
-			const host = c.req.header("host");
-
-			let requestOrigin = urlObj.origin;
-			if (originHeader) {
-				requestOrigin = originHeader;
-			} else if (refererHeader) {
-				requestOrigin = new URL(refererHeader).origin;
-			} else if (host) {
-				requestOrigin = `${urlObj.protocol}//${host}`;
-			}
-
-			// In local dev, wrangler spoofing can make origin look like production
-			if (urlObj.protocol === "http:" && !requestOrigin.includes("localhost")) {
-				requestOrigin = "http://localhost:8787";
-			}
+			const requestOrigin = resolveRequestOrigin(c);
 
 			if (!key) {
 				return c.json(
@@ -135,24 +119,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			const visitorTimezone =
 				timezone || c.req.header("X-Client-Timezone") || undefined;
 			const visitorLanguage = language || undefined;
-			const urlObj = new URL(c.req.url);
-			const originHeader = c.req.header("origin");
-			const refererHeader = c.req.header("referer");
-			const host = c.req.header("host");
-
-			let requestOrigin = urlObj.origin;
-			if (originHeader) {
-				requestOrigin = originHeader;
-			} else if (refererHeader) {
-				requestOrigin = new URL(refererHeader).origin;
-			} else if (host) {
-				requestOrigin = `${urlObj.protocol}//${host}`;
-			}
-
-			// In local dev, wrangler spoofing can make origin look like production
-			if (urlObj.protocol === "http:" && !requestOrigin.includes("localhost")) {
-				requestOrigin = "http://localhost:8787";
-			}
+			const requestOrigin = resolveRequestOrigin(c);
 
 			const sourceInput: SourceInput = isDirectImageUrl(validatedUrl)
 				? { type: "directPhotoUrl", photoUrl: validatedUrl }
