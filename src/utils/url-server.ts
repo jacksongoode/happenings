@@ -29,8 +29,7 @@ export const URL_NORMALIZATION_OPTIONS = {
 };
 
 /**
- * Full URL normalization using external library.
- * Use this on the backend.
+ * Full URL normalization using external library (backend only).
  */
 export const normalizeEventUrlFull = (url: string): string => {
 	try {
@@ -89,9 +88,6 @@ export const isSafeUrl = (url: string): boolean => {
 	}
 };
 
-/**
- * Determines an appropriate Referer header for a given target URL to improve scraping success.
- */
 export const determineReferer = (targetUrl: string): string | null => {
 	try {
 		const { origin, hostname } = new URL(targetUrl);
@@ -110,9 +106,6 @@ export const determineReferer = (targetUrl: string): string | null => {
 	return null;
 };
 
-/**
- * Converts a MIME type string to a common file extension.
- */
 export const getMimeTypeExtension = (
 	mimeType: string | null | undefined,
 ): string => {

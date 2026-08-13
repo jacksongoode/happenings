@@ -3,10 +3,6 @@ import { RetriableError, retry } from "../../common/utils/retry";
 import { determineReferer } from "./url-server";
 import { USER_AGENTS } from "./user-agents";
 
-/**
- * Gets a random user agent string from the generated list.
- * @returns {string} A random user agent string.
- */
 export const getRandomUserAgent = (): string => {
 	const randomIndex = Math.floor(Math.random() * USER_AGENTS.length);
 	return USER_AGENTS[randomIndex];
@@ -17,13 +13,6 @@ export interface FetchOptions extends RequestInit {
 	retryDelayMs?: number;
 }
 
-/**
- * A standardized fetch wrapper that includes automatic retry logic, randomized User-Agents,
- * and intelligent Referer determination.
- * @param {string} url - The URL to fetch.
- * @param {FetchOptions} options - Fetch and retry configuration options.
- * @returns {Promise<Response>} A promise resolving to the fetch Response.
- */
 export async function networkRequest(
 	url: string,
 	options: FetchOptions = {},

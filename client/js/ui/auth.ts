@@ -11,9 +11,6 @@ import { initializeData } from "../app";
 import { UI } from "./index";
 import { Icon } from "./templates";
 
-/**
- * Syncs the user icon and state with the current user.
- */
 function syncUserUi(user: any) {
 	const btn = document.getElementById("userButton");
 	if (!btn) return;
@@ -29,9 +26,6 @@ function syncUserUi(user: any) {
 	}
 }
 
-/**
- * Initializes the application's authentication state on startup.
- */
 export async function initializeAppAuth() {
 	$currentUser.subscribe(syncUserUi);
 
@@ -66,9 +60,6 @@ export async function initializeAppAuth() {
 	}
 }
 
-/**
- * Clears the client-side session state (user and entries).
- */
 export function clearClientSessionState() {
 	setAuthenticatedUser(null);
 	setLocalEntries([]);
@@ -80,9 +71,6 @@ export function clearClientSessionState() {
 	}
 }
 
-/**
- * Handles the authentication form submission (Login or Register).
- */
 export async function handleAuthSubmit(
 	authForm: HTMLFormElement,
 	usernameInput: HTMLInputElement,
@@ -137,9 +125,6 @@ export async function handleAuthSubmit(
 	}
 }
 
-/**
- * Initializes and wires up the emoji picker password field.
- */
 function setupEmojiPicker(
 	emojiPickerBtn: HTMLElement,
 	emojiPickerContainer: HTMLElement,
@@ -201,9 +186,6 @@ function setupEmojiPicker(
 	});
 }
 
-/**
- * Sets up the authentication dialog, including form submission and UI toggling.
- */
 export function setupAuthDialog() {
 	const authDialog = getRequiredElement<HTMLDialogElement>("authDialog");
 	const userButton = getRequiredElement<HTMLButtonElement>("userButton");
@@ -288,9 +270,7 @@ export function setupAuthDialog() {
 	);
 }
 
-/**
- * Cached user dialog elements
- */
+// Cached user dialog elements
 let userDialogElements: {
 	dialog: HTMLDialogElement;
 	accountUsername: HTMLElement;
@@ -299,9 +279,6 @@ let userDialogElements: {
 	clearAllEventsBtn: HTMLButtonElement;
 } | null = null;
 
-/**
- * Sets up the user dialog for account management.
- */
 export function setupUserDialog(handleClearAll: () => Promise<void>) {
 	const userDialog = getRequiredElement<HTMLDialogElement>("userDialog");
 	const accountUsername = getRequiredElement("accountUsername");
@@ -351,9 +328,6 @@ export function setupUserDialog(handleClearAll: () => Promise<void>) {
 	});
 }
 
-/**
- * Shows the user dialog with current user information.
- */
 export function showUserDialog() {
 	if (!userDialogElements) return;
 
@@ -365,9 +339,6 @@ export function showUserDialog() {
 	userDialogElements.dialog.showModal();
 }
 
-/**
- * Handles the user logout process.
- */
 export function handleLogout() {
 	UI.emit("statusUpdate", { message: "Logging out..." });
 
@@ -387,9 +358,6 @@ export function handleLogout() {
 		});
 }
 
-/**
- * Handles the account deletion process.
- */
 export async function handleDeleteAccount() {
 	try {
 		UI.emit("statusUpdate", { message: "Deleting account..." });

@@ -10,26 +10,17 @@ import { InstagramParser } from "./instagram";
 import { PeatixParser } from "./peatix";
 import { RaParser } from "./ra";
 
-/**
- * Interface for website-specific content parsers.
- */
 export interface Parser {
 	/**
-	 * Optional method to fetch content specifically for this parser type.
-	 * Useful if special headers, request methods, or multiple steps are needed.
-	 * @param url The URL to fetch content from.
-	 * @returns A promise resolving to an object containing the fetched content.
+	 * Optional custom content fetch for this parser (special headers or multi-step requests).
 	 */
 	fetchContent?(
 		url: string,
 	): Promise<{ content: string | Record<string, any> }>;
 
 	/**
-	 * Parse content that has already been fetched, avoiding duplicate fetching.
-	 * Parsers discriminate on `typeof content` internally when shape matters.
-	 * @param content The already-fetched content.
-	 * @param url Optional source URL for context (e.g. img_index params).
-	 * @returns The parsed LinkEntry details.
+	 * Parse already-fetched content. Parsers discriminate on `typeof content`
+	 * internally when the shape matters.
 	 */
 	parseContent(
 		content: string | Record<string, any>,
@@ -37,15 +28,7 @@ export interface Parser {
 	): EntryDetails | null;
 }
 
-/**
- * Registry for managing and retrieving website-specific parsers.
- */
 export const ParserRegistry = {
-	/**
-	 * Retrieves a parser instance suitable for the given URL, if one exists.
-	 * @param url The URL to find a parser for.
-	 * @returns An instance of the appropriate Parser, or null if no specific parser is found.
-	 */
 	getParser(url: string): Parser | null {
 		if (isInstagramUrl(url)) return new InstagramParser();
 		if (isPeatixUrl(url)) return new PeatixParser();

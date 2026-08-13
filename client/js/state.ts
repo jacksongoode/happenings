@@ -27,7 +27,6 @@ export const $expandedEventId = atom<string | null>(null);
 /**
  * Updates the entire list of local entries.
  * Ensures entries are unique and sorted.
- * @param newEntries The new array of LinkEntry objects.
  */
 export const setLocalEntries = (newEntries: LinkEntry[]) => {
 	const uniqueEntriesMap = new Map<string, LinkEntry>();
@@ -42,8 +41,7 @@ export const setLocalEntries = (newEntries: LinkEntry[]) => {
 
 /**
  * Merges new entries from the server with existing local entries.
- * This function handles additions, updates, and deletions.
- * @param serverEntries The fresh array of LinkEntry objects from the server.
+ * Handles additions, updates, and deletions.
  */
 export const mergeInitialEntries = (serverEntries: LinkEntry[]) => {
 	const currentEntries = $localEntries.get();
@@ -55,7 +53,6 @@ export const mergeInitialEntries = (serverEntries: LinkEntry[]) => {
 
 /**
  * Sets the authentication state and updates the user object.
- * @param user The user object. If null, it signifies logout.
  */
 export const setAuthenticatedUser = (user: User | null) => {
 	const isAuthed = !!(user?.isAuthenticated && user.username);

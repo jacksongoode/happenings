@@ -21,14 +21,11 @@ export {
 // Re-export shared types
 export type { LinkEntry };
 
-/**
- * Creates a promise that resolves after specified milliseconds
- */
 export const sleep = (ms: number): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Determines the appropriate URL for an image, using proxy for external images to avoid CORS.
+ * Routes external images through our proxy to avoid CORS.
  */
 export const getImageProxyUrl = (imageUrl: string): string => {
 	if (!imageUrl) return "";
@@ -46,15 +43,8 @@ export const getImageProxyUrl = (imageUrl: string): string => {
 	return `/api/proxy?url=${encodeURIComponent(imageUrl)}`;
 };
 
-/**
- * Gets favicon URL that points to our backend service.
- * @param {string} url - Website URL to get favicon for.
- * @returns {string} The URL to the backend favicon service, or empty string if no domain.
- */
 export const getFavicon = (url: string): string => {
 	const domain = getDomain(url);
-	// This URL will be used in <img src="...">.
-	// The backend at /api/favicon must serve an image directly or a data URL.
 	return domain ? `/api/favicon?domain=${encodeURIComponent(domain)}` : "";
 };
 

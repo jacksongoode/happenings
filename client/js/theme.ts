@@ -5,9 +5,6 @@ const THEME_CYCLE: Record<string, string> = {
 };
 
 const ThemeManager = {
-	/**
-	 * Initializes the theme manager.
-	 */
 	init() {
 		const toggle = document.getElementById("theme-toggle");
 		if (!toggle) return;
@@ -40,10 +37,6 @@ const ThemeManager = {
 		return p;
 	},
 
-	/**
-	 * Gets the user-saved theme from local storage.
-	 * @returns {string | null} The saved theme, or null if not set.
-	 */
 	getUserTheme() {
 		try {
 			const val = localStorage.getItem("theme");

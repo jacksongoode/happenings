@@ -43,11 +43,6 @@ export const initializeData = async () => {
 /**
  * Performs an optimistic UI update, followed by an API call.
  * Handles success and error cases, reverting the UI on failure.
- * @param optimisticUpdateFn Function to update the UI optimistically.
- * @param apiCallFn Function that performs the API call.
- * @param processSuccessFn Function to process the successful API response.
- * @param successMessage Message to show on success.
- * @param errorMessagePrefix Prefix for the error message on failure.
  */
 async function performOptimisticListUpdate<T>(
 	optimisticUpdateFn: () => any,
@@ -178,11 +173,6 @@ async function handleSubmit(e: Event) {
 }
 
 /**
- * Handles the photo upload process, from selection to analysis.
- * @param file The image file to upload.
- */
-
-/**
  * Handles the deletion of an event by its ID.
  * @param {string} id - The ID of the event to delete.
  */
@@ -190,15 +180,6 @@ export async function handleDeleteById(id: string) {
 	UI.emit("deleteEntry", id);
 }
 
-/**
- * Handles the clearing of all events after user confirmation.
- */
-
-/**
- * Sets up a dialog with a trigger button.
- * @param dialogId The ID of the dialog element.
- * @param triggerButtonId The ID of the button that triggers the dialog.
- */
 function setupDialog(dialogId: string, triggerButtonId: string) {
 	const dialog = document.getElementById(dialogId) as HTMLDialogElement | null;
 	const trigger = document.getElementById(
@@ -223,33 +204,6 @@ function setupDialog(dialogId: string, triggerButtonId: string) {
 }
 
 /**
- * Handles pasting text from the clipboard into the input field.
- */
-
-/**
- * Initializes the application's authentication state on startup.
- */
-
-/**
- * Clears the client-side session state (user and entries).
- */
-/**
- * Handles the authentication form submission (Login or Register).
- */
-
-/**
- * Initializes and wires up the emoji picker password field.
- */
-
-/**
- * Sets up the authentication dialog, including form submission and UI toggling.
- */
-
-/**
- * Handles the user logout process.
- */
-
-/**
  * Sets up the image preview dialog.
  */
 function setupImageDialog() {
@@ -270,29 +224,6 @@ function setupImageDialog() {
 
 	imageDialog.addEventListener("cancel", () => UI.closeImageDialog());
 }
-
-/**
- * Cached user dialog elements
- */
-
-/**
- * Sets up the user dialog for account management.
- */
-
-/**
- * Shows the user dialog with current user information.
- */
-/**
- * Handles the account deletion process.
- */
-
-/**
- * Fetches and updates the calendar URL display in the dialog.
- */
-
-/**
- * Shows the calendar subscription dialog and fetches the user's calendar URL.
- */
 
 /**
  * Sets up form-related event handlers.

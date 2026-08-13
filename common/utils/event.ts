@@ -1,9 +1,6 @@
 import { isDateInPast as baseIsDateInPast } from "./datetime";
 import { EVENT_CONSTANTS, MAPS_BASE_URL } from "../constants";
 
-/**
- * Generates a Google Maps search URL for a given location.
- */
 export function getMapLink(location?: string): string | undefined {
 	const trimmed = location?.trim();
 	if (

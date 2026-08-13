@@ -12,9 +12,6 @@ import type { ServerUser } from "../utils/auth";
  * Normalized for high-reliability sorting and display.
  */
 export class D1LinkService {
-	/**
-	 * Factory method to create a D1LinkService with all dependencies from the environment.
-	 */
 	static create(env: Env, user: ServerUser): D1LinkService {
 		return new D1LinkService(
 			env.DB as any,
@@ -34,7 +31,6 @@ export class D1LinkService {
 	/**
 	 * Retrieves all link entries for the current user, sorted by date.
 	 * Uses SQL columns for reliable ordering.
-	 * @returns A promise resolving to an array of LinkEntry objects.
 	 */
 	public async getLinks(): Promise<LinkEntry[]> {
 		const { results } = await this.db
@@ -47,9 +43,6 @@ export class D1LinkService {
 		return results.map((row: any) => this.mapRowToEntry(row));
 	}
 
-	/**
-	 * Retrieves a single link entry by ID for the current user.
-	 */
 	public async getLinkById(id: string): Promise<LinkEntry | null> {
 		const row = await this.db
 			.prepare(
@@ -79,8 +72,7 @@ export class D1LinkService {
 	}
 
 	/**
-	 * Adds a new link entry.
-	 * Populates both normalized columns and the JSON blob.
+	 * Adds a new link entry, populating both normalized columns and the JSON blob.
 	 */
 	async addLink(
 		url: string,
@@ -142,9 +134,6 @@ export class D1LinkService {
 		};
 	}
 
-	/**
-	 * Updates the details of an existing link entry.
-	 */
 	async updateLinkDetails(
 		id: string,
 		details: Partial<EntryDetails>,
@@ -249,9 +238,6 @@ export class D1LinkService {
 		]);
 	}
 
-	/**
-	 * Clears all link entries and all associated R2 images for the current user.
-	 */
 	async clearAll(): Promise<void> {
 		const { results } = await this.db
 			.prepare("SELECT id, details_json FROM happenings WHERE user_id = ?")
@@ -271,9 +257,6 @@ export class D1LinkService {
 		]);
 	}
 
-	/**
-	 * Internal helper to delete an R2 image if the details contains an R2 URL.
-	 */
 	private async deleteR2ImageIfPresent(
 		detailsJson: string,
 		excludeIds: string[] = [],

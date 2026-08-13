@@ -89,10 +89,6 @@ export class EventParserService {
 
 	/**
 	 * Parses event details from a photo URL using a vision model.
-	 * @param photoUrl The publicly accessible URL of the photo (e.g., R2 public URL).
-	 * @param visitorTimezone Optional visitor timezone.
-	 * @param visitorLanguage Optional visitor language (e.g., "en", "es").
-	 * @returns A promise resolving to the extracted event details object.
 	 */
 	async parseEventDetailsFromPhotoUrl(
 		photoUrl: string,
@@ -161,7 +157,7 @@ export class EventParserService {
 	}
 
 	/**
-	 * Main method to fetch content from a URL, parse it using AI, and extract event details.
+	 * Fetches content from a URL, parses it using AI, and extracts event details.
 	 */
 	async parseEventDetails(
 		url: string,

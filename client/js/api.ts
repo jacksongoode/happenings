@@ -25,12 +25,6 @@ const DEFAULT_OPTIONS: RequestInit = {
 
 let userCache: UserCacheData | null = null;
 
-/**
- * Handles API response, converting to JSON or returning null for No Content (204)
- * @param {Response} response - The fetch Response object
- * @returns {Promise<any>} Parsed JSON response, the .data property of the response, or null
- * @throws Will throw if response is not ok
- */
 async function handleApiResponse(response: Response): Promise<any> {
 	// 204 No Content means the request succeeded but there is no body to return.
 	if (response.status === 204) {
@@ -77,9 +71,6 @@ async function handleApiResponse(response: Response): Promise<any> {
 const API = {
 	/**
 	 * Makes a single request to the API
-	 * @param {string} endpoint - The API endpoint
-	 * @param {Object} options - Fetch options
-	 * @returns {Promise<any>} The response data
 	 */
 	async request(endpoint: string, options: RequestInit = {}) {
 		// If the body is binary (Blob or ArrayBuffer), we skip the default JSON content-type
@@ -118,10 +109,6 @@ const API = {
 		return makeRequest();
 	},
 
-	/**
-	 * Fetches all happenings for the user.
-	 * @returns {Promise<LinkEntry[]>} Array of happenings.
-	 */
 	get: async (): Promise<LinkEntry[]> => {
 		const data = await API.request("happenings");
 		return data || [];
@@ -129,9 +116,6 @@ const API = {
 
 	/**
 	 * Deletes one or more happenings by their IDs.
-	 * Returns null on successful deletion (204 No Content).
-	 * @param {string[]} ids - The array of happening IDs to delete.
-	 * @returns {Promise<null>} Null on success.
 	 */
 	delete: async (ids: string[]): Promise<null> => {
 		if (ids.length === 0) return null;
@@ -141,11 +125,6 @@ const API = {
 		});
 	},
 
-	/**
-	 * Analyzes a URL and adds the event to the database if successful.
-	 * @param {string} url - The URL to add and analyze.
-	 * @returns {Promise<LinkEntry>} The resulting happening entry.
-	 */
 	addLink: (url: string): Promise<LinkEntry> => {
 		return API.request("happenings/analyze", {
 			method: "POST",
@@ -155,9 +134,6 @@ const API = {
 
 	/**
 	 * Uploads a compressed photo blob to the server for storage in R2.
-	 * @param {Blob} blob - The compressed image blob (JPEG).
-	 * @param {string} filename - The original filename.
-	 * @returns {Promise<{ key: string }>} Promise resolving to an object containing the R2 object key.
 	 */
 	uploadPhoto: async (
 		blob: Blob,
@@ -182,9 +158,6 @@ const API = {
 
 	/**
 	 * Triggers analysis of a photo already uploaded to R2.
-	 * @param {string} key - The R2 object key for the uploaded photo.
-	 * @param {string} filename - The original filename (for context).
-	 * @returns {Promise<LinkEntry>} The resulting happening entry.
 	 */
 	analyzePhotoByKey: (key: string, filename: string): Promise<LinkEntry> => {
 		return API.request("happenings/analyze-photo", {
@@ -194,8 +167,7 @@ const API = {
 	},
 
 	/**
-	 * Clears all happenings for the user. Returns null on success (204 No Content).
-	 * @returns {Promise<null>} Null on success.
+	 * Clears all happenings for the user.
 	 */
 	clearAll: async (): Promise<null> => {
 		return API.request("happenings/clear", {
@@ -205,7 +177,6 @@ const API = {
 
 	/**
 	 * Force clears the entire database (use with caution).
-	 * @returns {Promise<any>} Backend confirmation message.
 	 */
 	forceClear: (): Promise<{ message: string }> => {
 		return API.request("happenings/force-clear", {
@@ -214,10 +185,7 @@ const API = {
 	},
 
 	/**
-	 * Updates a happening's details by ID. Endpoint expects ID in path.
-	 * @param {string} id - The ID of the happening to update.
-	 * @param {Partial<EntryDetails>} updates - The updates to apply.
-	 * @returns {Promise<LinkEntry>} The updated happening entry.
+	 * Updates a happening's details by ID.
 	 */
 	update: async (
 		id: string,
@@ -235,10 +203,7 @@ const API = {
 	},
 
 	/**
-	 * Gets current user info.
-	 * Uses an in-memory cache to minimize redundant network requests.
-	 * @param {boolean} forceRefresh - If true, bypasses cache and hits the server
-	 * @returns {Promise<UserCacheData | { username: string, isAuthenticated: false }>} User info.
+	 * Gets current user info, cached in-memory to avoid redundant requests.
 	 */
 	getUser: async (forceRefresh = false): Promise<UserCacheData | null> => {
 		if (userCache && !forceRefresh) {
@@ -264,12 +229,6 @@ const API = {
 		return null;
 	},
 
-	/**
-	 * Login with username and password.
-	 * @param {string} username
-	 * @param {string} password
-	 * @returns {Promise<UserCacheData>} Login result including user data.
-	 */
 	login: (username: string, password: string): Promise<UserCacheData> => {
 		return API.request("login", {
 			method: "POST",
@@ -277,22 +236,12 @@ const API = {
 		});
 	},
 
-	/**
-	 * Logout current user.
-	 * @returns {Promise<any>} Logout result (structure depends on backend).
-	 */
 	logout: (): Promise<any> => {
 		return API.request("logout", {
 			method: "POST",
 		});
 	},
 
-	/**
-	 * Registers a new user.
-	 * @param {string} username
-	 * @param {string} password
-	 * @returns {Promise<UserCacheData>} Registration result including user data.
-	 */
 	register: (username: string, password: string): Promise<UserCacheData> => {
 		return API.request("register", {
 			method: "POST",
@@ -302,7 +251,6 @@ const API = {
 
 	/**
 	 * Deletes the current user account.
-	 * @returns {Promise<any>} Result of account deletion.
 	 */
 	deleteAccount: (): Promise<any> => {
 		return API.request("account", {
@@ -318,8 +266,7 @@ const API = {
 	},
 
 	/**
-	 * Sets the internal user cache.
-	 * Used to seed the cache from local state to avoid redundant network requests.
+	 * Seeds the user cache from local state to avoid redundant requests.
 	 */
 	setUser: (user: UserCacheData | null) => {
 		userCache = user;
@@ -327,7 +274,6 @@ const API = {
 
 	/**
 	 * Gets the unique calendar subscription URL for the current user.
-	 * @returns {Promise<string>} The calendar URL.
 	 */
 	getCalendarUrl: async (): Promise<string> => {
 		const responseData = (await API.request("me/calendar-url")) as {
@@ -338,7 +284,6 @@ const API = {
 
 	/**
 	 * Regenerates the calendar subscription token and returns the new URL.
-	 * @returns {Promise<string>} The new calendar URL.
 	 */
 	regenerateCalendarToken: async (): Promise<string> => {
 		const responseData = (await API.request("me/regenerate-calendar-token", {

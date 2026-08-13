@@ -2,9 +2,6 @@ import { API } from "../api";
 import { UI } from "./index";
 import { getRequiredElement } from "../utils";
 
-/**
- * Fetches and updates the calendar URL display in the dialog.
- */
 export async function updateCalendarUrlDisplay(isRegeneration = false) {
 	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");
 	const copyBtn = getRequiredElement<HTMLButtonElement>("copyCalendarUrlBtn");
@@ -35,9 +32,6 @@ export async function updateCalendarUrlDisplay(isRegeneration = false) {
 	}
 }
 
-/**
- * Shows the calendar subscription dialog and fetches the user's calendar URL.
- */
 export async function showCalendarDialog() {
 	const dialog = getRequiredElement<HTMLDialogElement>("calendarDialog");
 	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");

@@ -33,9 +33,6 @@ export const parseIsoDateTime = (
 	return { date, time };
 };
 
-/**
- * Checks if a date string represents a date in the past.
- */
 export function isDateInPast(dateStr: string | undefined): boolean {
 	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) return false;
 	const parts = dateStr.split(" - ");
@@ -46,9 +43,6 @@ export function isDateInPast(dateStr: string | undefined): boolean {
 	return eventDate.startOf("day").isBefore(today);
 }
 
-/**
- * Calculates sortDateTime from structured date and time values.
- */
 export function calculateSortDateTime(
 	startDate?: string,
 	startTime?: string,
@@ -60,9 +54,6 @@ export function calculateSortDateTime(
 	return `${startDate}T${timePart}`;
 }
 
-/**
- * Parses display date/time strings back to structured format.
- */
 export function parseDisplayDateTime(
 	displayDate?: string,
 	displayTime?: string,

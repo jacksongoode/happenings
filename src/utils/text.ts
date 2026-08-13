@@ -1,11 +1,5 @@
 import { decodeHTML } from "entities";
 
-/**
- * Decodes HTML entities, Unicode escapes, and URI components from a string.
- * Also normalizes multiple whitespaces into a single space.
- * @param {string} text - The text string to decode and normalize.
- * @returns {string} The decoded and normalized text string.
- */
 export function decodeAllEscapes(text: string): string {
 	if (!text) return text;
 
@@ -38,12 +32,6 @@ export function decodeAllEscapes(text: string): string {
 	}
 }
 
-/**
- * Surgically removes noise from HTML while preserving important semantic content for AI.
- * Removes scripts, styles, navigation, and other boilerplate elements.
- * @param {string} html - The raw HTML string to clean.
- * @returns {string} A simplified text-only representation of the content.
- */
 export function cleanHtmlForAi(html: string): string {
 	if (!html) return "";
 	return html

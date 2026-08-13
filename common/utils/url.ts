@@ -3,9 +3,6 @@
  * Heavy dependencies like 'normalize-url' are avoided here to keep the frontend bundle small.
  */
 
-/**
- * Check if a string is a valid HTTP/HTTPS URL.
- */
 export const isValidUrl = (url: string): boolean => {
 	try {
 		const u = new URL(url);
@@ -15,9 +12,6 @@ export const isValidUrl = (url: string): boolean => {
 	}
 };
 
-/**
- * Extract clean domain from URL.
- */
 export const getDomain = (url: string): string => {
 	try {
 		return new URL(url).hostname.replace(/^www\./, "");
@@ -26,34 +20,19 @@ export const getDomain = (url: string): string => {
 	}
 };
 
-/**
- * Check if URL is an Instagram URL.
- */
 export const isInstagramUrl = (url: string): boolean =>
 	getDomain(url) === "instagram.com";
 
-/**
- * Check if URL is a Resident Advisor event URL.
- */
 export const isRaUrl = (url: string): boolean => getDomain(url) === "ra.co";
 
-/**
- * Check if URL is an Eventbrite event URL.
- */
 export const isEventbriteUrl = (url: string): boolean =>
 	getDomain(url) === "eventbrite.com";
 
-/**
- * Check if URL is a Peatix event URL.
- */
 export const isPeatixUrl = (url: string): boolean => {
 	const domain = getDomain(url);
 	return domain === "peatix.com" || domain.endsWith(".peatix.com");
 };
 
-/**
- * Normalize Instagram URLs to a consistent format.
- */
 export const normalizeInstagramUrl = (url: string): string => {
 	try {
 		const u = new URL(url);
@@ -98,15 +77,9 @@ export const normalizeEventUrl = (url: string): string => {
 	}
 };
 
-/**
- * Compare two URLs accounting for basic normalization.
- */
 export const compareUrls = (url1: string, url2: string): boolean =>
 	normalizeEventUrl(url1) === normalizeEventUrl(url2);
 
-/**
- * Basic extension check for images.
- */
 export const isDirectImageUrl = (url: string): boolean => {
 	try {
 		return /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(new URL(url).pathname);
@@ -115,9 +88,6 @@ export const isDirectImageUrl = (url: string): boolean => {
 	}
 };
 
-/**
- * Safely parses JSON, returning null on failure instead of throwing.
- */
 export function safeJsonParse<T>(value: string | null | undefined): T | null {
 	if (value == null || value === "") return null;
 	try {

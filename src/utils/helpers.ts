@@ -1,12 +1,6 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import { getDomain } from "../../common/utils/url";
 
-/**
- * Generates a short MD5 hash for a given buffer.
- * Primarily used for generating consistent filenames for images in R2.
- * @param buffer The data buffer to hash.
- * @returns A promise resolving to a 16-character hex string.
- */
 export async function generateImageHash(buffer: ArrayBuffer): Promise<string> {
 	const hashBuffer = await crypto.subtle.digest("MD5", buffer);
 	const hashArray = Array.from(new Uint8Array(hashBuffer));
@@ -16,16 +10,9 @@ export async function generateImageHash(buffer: ArrayBuffer): Promise<string> {
 	return fullHashHex.substring(0, 16);
 }
 
-/**
- * Utility for managing favicon discovery and KV key generation.
- */
-
 export const getFaviconKvKey = (domain: string): string =>
 	`favicon_url:${domain.toLowerCase()}`;
 
-/**
- * High-level utility to discover a favicon from content and store it in KV.
- */
 export const tryDiscoverAndStoreFavicon = async (
 	kv: KVNamespace,
 	url: string,
@@ -59,10 +46,6 @@ export interface RateLimitResult {
 	reset: number;
 }
 
-/**
- * Simple KV-based rate limiter (Fixed window)
- * Deduplicated and minimal implementation.
- */
 export const checkRateLimit = async (
 	kv: KVNamespace,
 	key: string,

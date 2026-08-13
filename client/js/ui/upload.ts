@@ -100,7 +100,3 @@ export async function handlePhotoUpload(file: File) {
 		URL.revokeObjectURL(tempImageUrl);
 	}
 }
-
-/**
- * Handles pasting text from the clipboard into the input field.
- */

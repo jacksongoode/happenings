@@ -17,12 +17,6 @@ const DEFAULT_OPTIONS: Required<CompressionOptions> = {
 	targetFormat: "image/jpeg",
 };
 
-/**
- * Compresses an image file using Canvas API
- * @param file - The image file to compress
- * @param options - Compression options
- * @returns Promise resolving to compressed Blob and metadata
- */
 export async function compressImage(
 	file: File,
 	options: CompressionOptions = {},
@@ -38,7 +32,7 @@ export async function compressImage(
 			URL.revokeObjectURL(objectUrl);
 
 			try {
-				// Calculate new dimensions while preserving aspect ratio
+				// Resize while preserving aspect ratio
 				let { width, height } = img;
 				const aspectRatio = width / height;
 
@@ -52,7 +46,6 @@ export async function compressImage(
 					width = height * aspectRatio;
 				}
 
-				// Create canvas and draw resized image
 				const canvas = document.createElement("canvas");
 				canvas.width = width;
 				canvas.height = height;
@@ -63,12 +56,10 @@ export async function compressImage(
 					return;
 				}
 
-				// Use high-quality image smoothing
 				ctx.imageSmoothingEnabled = true;
 				ctx.imageSmoothingQuality = "high";
 				ctx.drawImage(img, 0, 0, width, height);
 
-				// Convert to blob with compression
 				canvas.toBlob(
 					(blob) => {
 						if (!blob) {
@@ -82,7 +73,6 @@ export async function compressImage(
 						if (compressedSize < originalSize) {
 							resolve({ blob, originalSize, compressedSize });
 						} else {
-							// Original is smaller, use it instead
 							resolve({
 								blob: file,
 								originalSize,
@@ -108,39 +98,27 @@ export async function compressImage(
 }
 
 /**
- * Gets optimal compression format based on file type
- * @param file - The image file
- * @returns Optimal format for compression
+ * Picks the best compression format for the file type.
  */
 export function getOptimalFormat(
 	file: File,
 ): "image/jpeg" | "image/webp" | "image/png" {
-	// WebP support check
 	const supportsWebP =
 		document
 			.createElement("canvas")
 			.toDataURL("image/webp")
 			.indexOf("data:image/webp") === 0;
 
-	// Use WebP if supported and not already WebP
+	// Use WebP when available (smaller files); PNG keeps transparency
 	if (supportsWebP && !file.type.includes("webp")) {
 		return "image/webp";
 	}
-
-	// PNG for transparency (though we lose it with JPEG)
 	if (file.type === "image/png") {
 		return "image/png";
 	}
-
-	// Default to JPEG for photos
 	return "image/jpeg";
 }
 
-/**
- * Formats file size for display
- * @param bytes - Size in bytes
- * @returns Formatted string (e.g., "2.5 MB")
- */
 export function formatFileSize(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
