@@ -137,32 +137,23 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 };
 
 export const restoreFields = (item: HTMLElement, keepValues = false) => {
-	if (!keepValues && item.dataset.originals) {
-		const originals = safeJsonParse<Record<string, string>>(
-			item.dataset.originals,
-		);
-		item.querySelectorAll(".edit-input").forEach((input) => {
-			const inputElement = input as HTMLTextAreaElement;
-			const field = document.createElement("span");
-			field.className = "editable";
-			if (inputElement.dataset.field) {
-				field.dataset.field = inputElement.dataset.field;
-				field.textContent = originals?.[inputElement.dataset.field] || "";
-			}
-			inputElement.replaceWith(field);
-		});
-	} else {
-		item.querySelectorAll(".edit-input").forEach((input) => {
-			const inputElement = input as HTMLTextAreaElement;
-			const field = document.createElement("span");
-			field.className = "editable";
-			if (inputElement.dataset.field) {
-				field.dataset.field = inputElement.dataset.field;
-				field.textContent = inputElement.value;
-			}
-			inputElement.replaceWith(field);
-		});
-	}
+	const originals = safeJsonParse<Record<string, string>>(
+		item.dataset.originals,
+	);
+	const useOriginal = !keepValues && !!originals;
+
+	item.querySelectorAll(".edit-input").forEach((input) => {
+		const inputElement = input as HTMLTextAreaElement;
+		const field = document.createElement("span");
+		field.className = "editable";
+		if (inputElement.dataset.field) {
+			field.dataset.field = inputElement.dataset.field;
+			field.textContent = useOriginal
+				? originals![inputElement.dataset.field] || ""
+				: inputElement.value;
+		}
+		inputElement.replaceWith(field);
+	});
 
 	const editBtn = item.querySelector(".edit-mode-btn");
 	if (editBtn) editBtn.textContent = "Edit";

@@ -9,6 +9,7 @@ import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
 import { groupEntriesByDate, isInPast } from "../controllers";
+import { sortEntries } from "../utils";
 import {
 	CardExpanded,
 	CardHeader,
@@ -278,7 +279,9 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 };
 
 const isCollapsibleSection = (role?: string) =>
-	role === "past-events-container" || role === "repeating-events-container";
+	Object.values(SECTION_ROLES).includes(
+		role as (typeof SECTION_ROLES)[keyof typeof SECTION_ROLES],
+	);
 
 const createCollapsibleEventsSection = (
 	entries: LinkEntry[],
@@ -338,6 +341,11 @@ const SECTION_ROLES = {
 	past: "past-events-container",
 } as const;
 
+const SECTION_HEADERS = {
+	[SECTION_ROLES.repeating]: RepeatingEventsHeader,
+	[SECTION_ROLES.past]: PastEventsHeader,
+} as const;
+
 const findSection = (list: HTMLElement, role: string) =>
 	list.querySelector(`li[data-role="${role}"]`) as HTMLElement | null;
 
@@ -352,8 +360,8 @@ export const renderList = (entries: LinkEntry[]): void => {
 	const loading: LinkEntry[] = [];
 	const failed: LinkEntry[] = [];
 	const undated: LinkEntry[] = [];
-	const future: LinkEntry[] = [];
-	const past: LinkEntry[] = [];
+	let future: LinkEntry[] = [];
+	let past: LinkEntry[] = [];
 
 	entries.forEach((e) => {
 		if (!e.details) {
@@ -379,13 +387,8 @@ export const renderList = (entries: LinkEntry[]): void => {
 		}
 	});
 
-	const sortFn = (a: LinkEntry, b: LinkEntry) =>
-		(a.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE).localeCompare(
-			b.details?.sortDateTime || EVENT_CONSTANTS.FALLBACK_DATE,
-		);
-
-	past.sort(sortFn);
-	future.sort(sortFn);
+	past = sortEntries(past);
+	future = sortEntries(future);
 
 	const sections: {
 		id: string;
@@ -394,19 +397,50 @@ export const renderList = (entries: LinkEntry[]): void => {
 		label: string;
 		date?: dayjs.Dayjs;
 	}[] = [];
-	if (repeating.length > 0)
-		sections.push({ id: "repeating-events", type: "repeating", data: repeating, label: "Repeating Events" });
 	if (past.length > 0)
-		sections.push({ id: "past-events", type: "past", data: past, label: "Past Events" });
+		sections.push({
+			id: "past-events",
+			type: "past",
+			data: past,
+			label: "Past Events",
+		});
+	if (repeating.length > 0)
+		sections.push({
+			id: "repeating-events",
+			type: "repeating",
+			data: repeating,
+			label: "Repeating Events",
+		});
 	if (loading.length > 0)
-		sections.push({ id: "loading", type: "loading", data: loading, label: "Fetching details" });
+		sections.push({
+			id: "loading",
+			type: "loading",
+			data: loading,
+			label: "Fetching details",
+		});
 	if (failed.length > 0)
-		sections.push({ id: "failed", type: "failed", data: failed, label: "Unknown details" });
+		sections.push({
+			id: "failed",
+			type: "failed",
+			data: failed,
+			label: "Unknown details",
+		});
 	if (undated.length > 0)
-		sections.push({ id: "undated", type: "undated", data: undated, label: "Upcoming" });
+		sections.push({
+			id: "undated",
+			type: "undated",
+			data: undated,
+			label: "Upcoming",
+		});
 
 	groupEntriesByDate(future).forEach((g) => {
-		sections.push({ id: `date-${g.date.format(DATE_FORMAT)}`, type: "future", data: g.entries, label: "", date: g.date });
+		sections.push({
+			id: `date-${g.date.format(DATE_FORMAT)}`,
+			type: "future",
+			data: g.entries,
+			label: "",
+			date: g.date,
+		});
 	});
 
 	const existing = new Map<string, HTMLElement>();
@@ -415,12 +449,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 	});
 
 	const newEls = sections.map((s) => {
-		const role =
-			s.type === "repeating"
-				? SECTION_ROLES.repeating
-				: s.type === "past"
-					? SECTION_ROLES.past
-					: null;
+		const role = SECTION_ROLES[s.type as keyof typeof SECTION_ROLES] ?? null;
 
 		if (role) {
 			const el = existing.get(s.id);
@@ -429,8 +458,14 @@ export const renderList = (entries: LinkEntry[]): void => {
 				existing.delete(s.id);
 				return el;
 			}
-			const headerFn = s.type === "repeating" ? RepeatingEventsHeader : PastEventsHeader;
-			return createCollapsibleEventsSection(s.data, wasExpanded(role), role, s.id, headerFn);
+			const headerFn = SECTION_HEADERS[role];
+			return createCollapsibleEventsSection(
+				s.data,
+				wasExpanded(role),
+				role,
+				s.id,
+				headerFn,
+			);
 		}
 
 		let el = existing.get(s.id);
@@ -449,15 +484,6 @@ export const renderList = (entries: LinkEntry[]): void => {
 			list.insertBefore(el, list.children[i] || null);
 		}
 	});
-
-	// Restore expansion for collapsible sections
-	for (const role of Object.values(SECTION_ROLES)) {
-		if (wasExpanded(role)) {
-			const el = findSection(list, role);
-			if (el?.getAttribute("aria-expanded") === "false")
-				setExpansionState(el, true);
-		}
-	}
 
 	list.classList.toggle("list-visible", entries.length > 0);
 	if (entries.length === 0) {

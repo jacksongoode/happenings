@@ -333,6 +333,217 @@ describe("UI", () => {
 			expect(changeSpy).toHaveBeenCalled();
 		});
 
+		it("renders repeating events in a collapsible section below past events", async () => {
+			setLocalEntries([
+				{
+					id: "r-1",
+					url: "https://repeat.com",
+					details: {
+						title: "Weekly Standup",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+						isRepeating: true,
+						recurrence: {
+							frequency: "weekly",
+							humanReadable: "Every Friday",
+						},
+					},
+				},
+				{
+					id: "p-1",
+					url: "https://old.com",
+					details: {
+						title: "Old Event",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+					},
+				},
+			]);
+
+			const repeatingSection = document.querySelector(
+				'li[data-role="repeating-events-container"]',
+			);
+			const pastSection = document.querySelector(
+				'li[data-role="past-events-container"]',
+			);
+
+			expect(repeatingSection).not.toBeNull();
+			expect(pastSection).not.toBeNull();
+			// Repeating section renders after past section
+			expect(
+				pastSection!.compareDocumentPosition(repeatingSection!) &
+					Node.DOCUMENT_POSITION_FOLLOWING,
+			).toBeTruthy();
+			// Both default to collapsed
+			expect(repeatingSection).toHaveAttribute("aria-expanded", "false");
+			expect(pastSection).toHaveAttribute("aria-expanded", "false");
+		});
+
+		it("toggles the repeating events section on click", async () => {
+			setLocalEntries([
+				{
+					id: "r-1",
+					url: "https://repeat.com",
+					details: {
+						title: "Weekly Standup",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+						isRepeating: true,
+						recurrence: {
+							frequency: "weekly",
+							humanReadable: "Every Friday",
+						},
+					},
+				},
+			]);
+
+			const section = document.querySelector(
+				'li[data-role="repeating-events-container"]',
+			) as HTMLElement;
+			expect(section).toHaveAttribute("aria-expanded", "false");
+
+			fireEvent.click(section.querySelector(".event-card-header")!);
+			expect(section).toHaveAttribute("aria-expanded", "true");
+
+			fireEvent.click(section.querySelector(".event-card-header")!);
+			expect(section).toHaveAttribute("aria-expanded", "false");
+		});
+
+		it("toggles the repeating events section on Enter key", async () => {
+			setLocalEntries([
+				{
+					id: "r-1",
+					url: "https://repeat.com",
+					details: {
+						title: "Weekly Standup",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+						isRepeating: true,
+						recurrence: {
+							frequency: "weekly",
+							humanReadable: "Every Friday",
+						},
+					},
+				},
+			]);
+
+			const section = document.querySelector(
+				'li[data-role="repeating-events-container"]',
+			) as HTMLElement;
+			section.focus();
+			fireEvent.keyDown(section, { key: "Enter", bubbles: true });
+			expect(section).toHaveAttribute("aria-expanded", "true");
+		});
+
+		it("excludes repeating events from past events clear", async () => {
+			setLocalEntries([
+				{
+					id: "r-1",
+					url: "https://repeat.com",
+					details: {
+						title: "Weekly Standup",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+						isRepeating: true,
+						recurrence: {
+							frequency: "weekly",
+							humanReadable: "Every Friday",
+						},
+					},
+				},
+				{
+					id: "p-1",
+					url: "https://old.com",
+					details: {
+						title: "Old Event",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+					},
+				},
+			]);
+
+			vi.spyOn(API, "delete").mockResolvedValue(null);
+			const confirmSpy = vi.fn<() => boolean>(() => true);
+			vi.stubGlobal("confirm", confirmSpy);
+
+			const clearBtn = document.querySelector(".clear-past-btn");
+			await fireEvent.click(clearBtn!);
+
+			expect(confirmSpy).toHaveBeenCalledWith("Delete all 1 past events?");
+			expect(API.delete).toHaveBeenCalledWith(["p-1"]);
+			await waitFor(() => {
+				expect(
+					document.querySelector('li.event-card[data-id="r-1"]'),
+				).not.toBeNull();
+				expect(
+					document.querySelector('li.event-card[data-id="p-1"]'),
+				).toBeNull();
+			});
+		});
+
+		it("preserves collapsible section expansion across re-renders", async () => {
+			const entries = [
+				{
+					id: "p-1",
+					url: "https://old.com",
+					details: {
+						title: "Old Event",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+					},
+				},
+				{
+					id: "r-1",
+					url: "https://repeat.com",
+					details: {
+						title: "Weekly Standup",
+						date: "Fri, Jul 19, 2024",
+						sortDateTime: "2024-07-19",
+						isRepeating: true,
+						recurrence: {
+							frequency: "weekly",
+							humanReadable: "Every Friday",
+						},
+					},
+				},
+			];
+
+			setLocalEntries(entries);
+
+			// Expand both collapsible sections
+			const pastSection = document.querySelector(
+				'li[data-role="past-events-container"]',
+			) as HTMLElement;
+			const repeatingSection = document.querySelector(
+				'li[data-role="repeating-events-container"]',
+			) as HTMLElement;
+			fireEvent.click(pastSection.querySelector(".event-card-header")!);
+			fireEvent.click(repeatingSection.querySelector(".event-card-header")!);
+			expect(pastSection).toHaveAttribute("aria-expanded", "true");
+			expect(repeatingSection).toHaveAttribute("aria-expanded", "true");
+
+			// Re-render with updated entry data (same IDs → sections are reused)
+			setLocalEntries([
+				{
+					...entries[0],
+					details: { ...entries[0].details, price: "$10" },
+				},
+				{
+					...entries[1],
+					details: { ...entries[1].details, price: "Free" },
+				},
+			]);
+
+			const pastAfter = document.querySelector(
+				'li[data-role="past-events-container"]',
+			) as HTMLElement;
+			const repeatingAfter = document.querySelector(
+				'li[data-role="repeating-events-container"]',
+			) as HTMLElement;
+			expect(pastAfter).toHaveAttribute("aria-expanded", "true");
+			expect(repeatingAfter).toHaveAttribute("aria-expanded", "true");
+		});
+
 		it("should prevent duplicate URL submission", async () => {
 			setLocalEntries([
 				{
