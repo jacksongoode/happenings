@@ -5,6 +5,7 @@ import { createApiRouter } from "./api/index";
 import {
 	SESSION_MAX_AGE,
 	type ServerUser,
+	shouldRefreshSession,
 	verifySessionValue,
 	refreshSession,
 	isSecure,
@@ -25,14 +26,18 @@ app.use("/api/*", async (c, next) => {
 	const result = await verifySessionValue(sessionId, c.env.DB as any);
 	if (result) {
 		c.set("user", result);
-		await refreshSession(c.env.DB as any, result.sessionId);
-		setCookie(c, "happenings_session", result.sessionId, {
-			path: "/",
-			httpOnly: true,
-			sameSite: "Lax",
-			secure: isSecure(c.req.url),
-			maxAge: SESSION_MAX_AGE,
-		});
+		// Sliding expiry: only write when the session is near its expiry window,
+		// avoiding a D1 UPDATE on every single request.
+		if (shouldRefreshSession(result.expiresAt)) {
+			await refreshSession(c.env.DB as any, result.sessionId);
+			setCookie(c, "happenings_session", result.sessionId, {
+				path: "/",
+				httpOnly: true,
+				sameSite: "Lax",
+				secure: isSecure(c.req.url),
+				maxAge: SESSION_MAX_AGE,
+			});
+		}
 	} else {
 		c.set("user", undefined);
 	}

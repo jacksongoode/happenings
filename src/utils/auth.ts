@@ -123,12 +123,12 @@ export const verifyPassword = async (
 export const verifySessionValue = async (
 	sessionId: string | null | undefined,
 	db: D1Database,
-): Promise<(ServerUser & { sessionId: string }) | null> => {
+): Promise<(ServerUser & { sessionId: string; expiresAt?: string }) | null> => {
 	if (!sessionId) return null;
 	try {
 		const session = await db
 			.prepare(
-				`SELECT s.id, s.user_id, u.username FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.id = ? AND s.expires_at > CURRENT_TIMESTAMP`,
+				`SELECT s.id, s.user_id, u.username, s.expires_at FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.id = ? AND s.expires_at > CURRENT_TIMESTAMP`,
 			)
 			.bind(sessionId)
 			.first<any>();
@@ -139,10 +139,35 @@ export const verifySessionValue = async (
 				id: session.user_id,
 				username: session.username,
 				isAuthenticated: true,
+				expiresAt: session.expires_at,
 			};
 		}
 	} catch (error) {
 		console.error(`Error verifying session ${sessionId}:`, error);
 	}
 	return null;
+};
+
+// Refresh window: only extend sessions that are within this fraction of their
+// lifetime from expiring, so we avoid a D1 write on every request.
+export const SESSION_REFRESH_WINDOW_FRACTION = 0.5;
+
+// Stored as "YYYY-MM-DD HH:MM:SS" in UTC (see createSession).
+const parseStoredDate = (value: string): number => {
+	const ms = Date.parse(value.replace(" ", "T") + "Z");
+	return Number.isNaN(ms) ? 0 : ms;
+};
+
+/**
+ * Whether a session is close enough to expiry to warrant a sliding refresh.
+ * @param expiresAt Stored session expiry, or undefined if unknown.
+ * @param now Epoch ms, defaults to current time.
+ */
+export const shouldRefreshSession = (
+	expiresAt: string | undefined,
+	now: number = Date.now(),
+): boolean => {
+	if (!expiresAt) return true;
+	const remaining = parseStoredDate(expiresAt) - now;
+	return remaining < SESSION_MAX_AGE * 1000 * SESSION_REFRESH_WINDOW_FRACTION;
 };

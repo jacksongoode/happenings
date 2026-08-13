@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	SESSION_MAX_AGE,
 	isValidEmojiPassword,
 	isValidUsername,
+	shouldRefreshSession,
 	verifySessionValue,
 } from "../src/utils/auth";
 import { createMockD1 } from "./helpers/mock-d1";
@@ -60,5 +62,32 @@ describe("unit/utils/auth-utils: verifySessionValue", () => {
 		expect(result?.username).toBe("john-doe");
 		expect(result?.id).toBe("user-123");
 		expect(result?.isAuthenticated).toBe(true);
+	});
+});
+
+describe("unit/utils/auth-utils: shouldRefreshSession", () => {
+	const halfLifeMs = (SESSION_MAX_AGE * 1000) / 2;
+	const formatStored = (epochMs: number) =>
+		new Date(epochMs).toISOString().replace("T", " ").substring(0, 19);
+
+	it("refreshes when session is missing or near expiry", () => {
+		const now = Date.now();
+		// Expires within the refresh window (e.g. 25% of lifetime left)
+		const nearExpiry = formatStored(now + halfLifeMs / 2);
+		expect(shouldRefreshSession(nearExpiry, now)).toBe(true);
+		// Unknown expiry should be refreshed to be safe
+		expect(shouldRefreshSession(undefined, now)).toBe(true);
+	});
+
+	it("skips refresh when plenty of lifetime remains", () => {
+		const now = Date.now();
+		const farOut = formatStored(now + SESSION_MAX_AGE * 1000 * 0.9);
+		expect(shouldRefreshSession(farOut, now)).toBe(false);
+	});
+
+	it("treats exactly the refresh-window boundary as needing refresh", () => {
+		const now = Date.now();
+		const boundary = formatStored(now + halfLifeMs);
+		expect(shouldRefreshSession(boundary, now)).toBe(true);
 	});
 });
