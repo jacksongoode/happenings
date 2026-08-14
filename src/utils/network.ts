@@ -1,12 +1,7 @@
 import { NETWORK_CONSTANTS } from "../../common/constants";
 import { RetriableError, retry } from "../../common/utils/retry";
 import { determineReferer } from "./url-server";
-import { USER_AGENTS } from "./user-agents";
-
-export const getRandomUserAgent = (): string => {
-	const randomIndex = Math.floor(Math.random() * USER_AGENTS.length);
-	return USER_AGENTS[randomIndex];
-};
+import { getRandomUserAgent } from "./user-agents";
 
 export interface FetchOptions extends RequestInit {
 	retryCount?: number;
