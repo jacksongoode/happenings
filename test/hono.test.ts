@@ -79,4 +79,51 @@ describe("Hono Routing & Middleware", () => {
 		const res = await app.request("/images/missing.jpg", {}, mockEnv);
 		expect(res.status).toBe(404);
 	});
+
+	it("should exclude recurring events from the calendar subscription feed", async () => {
+		// The first row doubles as the calendar-token user AND a happening row
+		// (mock D1 serves results[0] for .first() and all rows for .all()).
+		const oneOffEvent = {
+			id: "user-1",
+			username: "test-user",
+			url: "https://example.com/one-off",
+			details_json: JSON.stringify({
+				title: "One-Off Event",
+				startDate: "2026-03-01",
+				startTime: "10:00 AM",
+			}),
+			title: "One-Off Event",
+			start_date: "2026-03-01",
+			location_title: null,
+			updated_at: "2026-03-01T00:00:00Z",
+		};
+		const recurringEvent = {
+			id: "evt-2",
+			url: "https://example.com/recurring",
+			details_json: JSON.stringify({
+				title: "Weekly Recurring",
+				startDate: "2026-03-02",
+				startTime: "06:00 PM",
+				isRepeating: true,
+				rrule: "FREQ=WEEKLY;BYDAY=MO",
+			}),
+			title: "Weekly Recurring",
+			start_date: "2026-03-02",
+			location_title: null,
+			updated_at: "2026-03-02T00:00:00Z",
+		};
+
+		const env = {
+			...mockEnv,
+			DB: createMockD1([oneOffEvent, recurringEvent]),
+		};
+
+		const res = await app.request("/api/calendar/token-123.ics", {}, env);
+		expect(res.status).toBe(200);
+		const ics = await res.text();
+
+		expect(ics).toContain("SUMMARY:One-Off Event");
+		expect(ics).not.toContain("SUMMARY:Weekly Recurring");
+		expect(ics).not.toContain("RRULE");
+	});
 });

@@ -251,7 +251,13 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 			const userLinks = D1LinkService.create(c.env, calendarUser);
 			const entries = await userLinks.getLinks();
 
-			const icsContent = generateICS(entries);
+			// Recurring events (carrying an RRULE) are intentionally excluded
+			// from the subscription aggregate; only one-off events are synced.
+			const nonRecurringEntries = entries.filter(
+				(entry) => !entry.details?.rrule,
+			);
+
+			const icsContent = generateICS(nonRecurringEntries);
 			return new Response(icsContent, {
 				status: 200,
 				headers: {
