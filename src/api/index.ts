@@ -114,8 +114,10 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.CEREBRAS_API_KEY,
 			env.AI as any,
 		);
+		// Vision can use a different provider/model than text; default to the
+		// same provider when VISION_PROVIDER is unset.
 		const visionProvider: AiProvider =
-			textProvider === "cloudflare" ? "cloudflare" : "groq";
+			env.VISION_PROVIDER || textProvider;
 		const visionClient = AiClientFactory.createClient(
 			visionProvider,
 			env.GROQ_API_KEY,

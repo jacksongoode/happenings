@@ -42,16 +42,18 @@ export class EventParserService {
 						model: this.visionModel,
 						messages: messages as any,
 						temperature: 0.1,
-						max_tokens: 4096,
-						response_format: { type: "json_object" },
+						max_tokens: 2048,
+						// JSON mode (response_format) is unreliable across providers —
+						// some models emit empty or degenerate output under it. Loose
+						// JSON is repaired downstream by parseAiResponse/jsonrepair.
 					});
 					const text = c.choices[0]?.message?.content;
 					if (!text)
-						throw new RetriableError("No content in Groq vision response");
+						throw new RetriableError("No content in vision response");
 					return text;
 				} catch (err) {
-					console.warn("Groq vision API error, retrying...", err);
-					throw new RetriableError("Groq vision API error");
+					console.warn("Vision API error, retrying...", err);
+					throw new RetriableError("Vision API error");
 				}
 			},
 			this.retryCount,
@@ -276,7 +278,6 @@ export class EventParserService {
 							{ role: "user", content: contentForAI },
 						],
 						temperature: 0.1,
-						response_format: { type: "json_object" },
 					});
 					const content = completion.choices[0]?.message?.content;
 					if (!content) {

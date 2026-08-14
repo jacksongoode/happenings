@@ -14,8 +14,9 @@ declare namespace Cloudflare {
 		PUBLIC_WORKER_URL: "https://happenings.now";
 		MAX_AI_CONTENT_LENGTH: 15000;
 		AI_PROVIDER: "cerebras";
-		TEXT_MODEL: "gpt-oss-120b";
-		VISION_MODEL: "qwen/qwen3.6-27b";
+		TEXT_MODEL: "gemma-4-31b";
+		VISION_MODEL: "gemma-4-31b";
+		VISION_PROVIDER?: "cerebras" | "groq" | "cloudflare";
 		RETRY_COUNT: 3;
 		GROQ_API_KEY: string;
 		CEREBRAS_API_KEY: string;

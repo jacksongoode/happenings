@@ -8,14 +8,15 @@ describe("isBotChallenge", () => {
 		["<title>Just a moment...</title>"],
 		["<title>Forbidden</title>"],
 		["<title>  Blocked  </title>"],
-		["akamai bot manager"],
+		["<title>Attention Required!</title>"],
 		["_Incapsula_Resource"],
 		["cf-challenge-running"],
 		["cf_clearance=xyz"],
 		["cf-chl-bypass"],
-		["turnstile challenge"],
-		["captcha required"],
-		["bot detected"],
+		["challenge-container"],
+		["h-captcha"],
+		["sgcaptcha"], // SiteGround meta-refresh challenge
+		["_abck"], // Akamai bot manager marker
 	])("detects %s as bot challenge", (snippet) => {
 		expect(isBotChallenge(`<html><body>${snippet}</body></html>`)).toBe(true);
 	});
@@ -23,7 +24,8 @@ describe("isBotChallenge", () => {
 	it.each([
 		["<title>Chanel Beads - Eventim</title>"],
 		["Buy tickets to great concert"],
-		["akami guitars"], // false positive check (close but not "akamai")
+		["akami guitars"], // close but not "akamai"
+		["Add a reCAPTCHA field to your contact form"], // widget, not a challenge
 	])("does not flag %s as bot challenge", (snippet) => {
 		expect(isBotChallenge(`<html><body>${snippet}</body></html>`)).toBe(false);
 	});

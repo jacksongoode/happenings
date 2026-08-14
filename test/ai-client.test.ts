@@ -46,18 +46,16 @@ describe("services/ai-client", () => {
 
 describe("configuration/models", () => {
 	describe("wrangler.toml model configuration", () => {
-		it("should have gpt-oss-120b as TEXT_MODEL", async () => {
+		it("should have gemma-4-31b as TEXT_MODEL", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
-			expect(content).toContain('TEXT_MODEL = "gpt-oss-120b"');
+			expect(content).toContain('TEXT_MODEL = "gemma-4-31b"');
 		});
 
-		it("should have qwen3.6-27b as VISION_MODEL", async () => {
+		it("should have gemma-4-31b as VISION_MODEL", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
-			expect(content).toContain(
-				'VISION_MODEL = "qwen/qwen3.6-27b"',
-			);
+			expect(content).toContain('VISION_MODEL = "gemma-4-31b"');
 		});
 
 		it("should have cerebras as AI_PROVIDER", async () => {

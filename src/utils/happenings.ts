@@ -79,13 +79,13 @@ export const processSourceAndCreateEntry = async (
 				throw new ValidationError("Public image is not available", 504);
 			});
 
-			if (isLocalDev) {
-				const object = await env.IMAGE_BUCKET.get(sourceInput.r2Key);
-				if (object) {
-					const buffer = await object.arrayBuffer();
-					const contentType = head?.httpMetadata?.contentType || "image/jpeg";
-					base64Data = `data:${contentType};base64,${Buffer.from(buffer).toString("base64")}`;
-				}
+			// Base64 data URIs are the most portable image format for vision models
+			// (many won't fetch external URLs); encode server-side in every environment.
+			const object = await env.IMAGE_BUCKET.get(sourceInput.r2Key);
+			if (object) {
+				const buffer = await object.arrayBuffer();
+				const contentType = head?.httpMetadata?.contentType || "image/jpeg";
+				base64Data = `data:${contentType};base64,${Buffer.from(buffer).toString("base64")}`;
 			}
 
 			details = await eventParser.parseEventDetailsFromPhotoUrl(
@@ -96,9 +96,8 @@ export const processSourceAndCreateEntry = async (
 				requestOrigin,
 			);
 
-			if (!details) {
-				await env.IMAGE_BUCKET.delete(sourceInput.r2Key);
-			}
+			// Keep the photo when analysis fails — deleting it would turn transient
+			// AI failures into permanent data loss and prevent retries.
 
 			isPhotoSource = true;
 			break;

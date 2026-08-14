@@ -1,11 +1,7 @@
 import type { LinkEntry } from "../../../common/types";
 import { API } from "../api";
 import { API_CONFIG, IMAGE_CONFIG } from "../constants";
-import {
-	compressImage,
-	formatFileSize,
-	getOptimalFormat,
-} from "../image-compress";
+import { compressImage, formatFileSize } from "../image-compress";
 import { $localEntries, setLocalEntries } from "../state";
 import { UI } from "./index";
 
@@ -46,14 +42,12 @@ export async function handlePhotoUpload(file: File) {
 			);
 		}
 
-		// Compress image before upload
+		// Compress to JPEG: the most broadly supported format across vision providers
 		UI.emit("statusUpdate", { message: "Compressing photo..." });
-		const targetFormat = getOptimalFormat(file);
 		const { blob, originalSize, compressedSize } = await compressImage(file, {
 			maxWidth: IMAGE_CONFIG.COMPRESSION.MAX_WIDTH,
 			maxHeight: IMAGE_CONFIG.COMPRESSION.MAX_HEIGHT,
 			quality: IMAGE_CONFIG.COMPRESSION.QUALITY,
-			targetFormat,
 		});
 
 		const savings = ((1 - compressedSize / originalSize) * 100).toFixed(0);
