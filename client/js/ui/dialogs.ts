@@ -8,8 +8,8 @@ const DIALOGS = `
 			attempts to integrate it in a calendar.
 		</p>
 		<p>
-			Drop those links and photos in Happenings and get the details at a
-			glance and add them automatically to your calendar.
+			Drop those links & photos in Happenings, get their details at a
+			glance and have them added automatically to your calendar.
 		</p>
 	</div>
 	<button
