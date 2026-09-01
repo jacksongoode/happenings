@@ -33,29 +33,33 @@ class CerebrasClient implements AiClient {
 	}
 }
 
-// Adapter for Cloudflare Workers AI to conform to the AiClient interface.
+// Adapter for Cloudflare Workers AI (`env.AI.run` returns `{response}` not `choices`).
 class CloudflareAiClient implements AiClient {
 	chat: AiClient["chat"];
-	constructor(ai: Ai) {
+	constructor(private ai: Ai) {
 		this.chat = {
 			completions: {
-				async create(params: any) {
-					const model = params.model || "@cf/google/gemma-4-26b-a4b-it";
-					const messages = params.messages;
-					const stream = params.stream ?? false;
-					const result = await ai.run(model, { messages, stream });
-					if (stream) {
-						return {
-							choices: [
-								{
-									message: {
-										content: result,
-									},
+				create: async (params: any) => {
+					const { model, messages, stream, ...rest } = params;
+					const result: any = await this.ai.run(
+						(model || "@cf/google/gemma-4-26b-a4b-it") as any,
+						{ messages, stream: !!stream, ...rest },
+					);
+					if (result?.response)
+						return { choices: [{ message: { content: result.response } }] };
+					if (result?.choices) return result;
+					return {
+						choices: [
+							{
+								message: {
+									content:
+										typeof result === "string"
+											? result
+											: JSON.stringify(result),
 								},
-							],
-						};
-					}
-					return result;
+							},
+						],
+					};
 				},
 			},
 		};

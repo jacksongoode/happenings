@@ -19,10 +19,10 @@ database_id = "633a1515-bdb3-48c6-b0f6-2bdeb52298d5"
 [vars]
 PUBLIC_WORKER_URL = "https://happenings.now" # Replace with your actual deployed worker URL
 MAX_AI_CONTENT_LENGTH = 15000
-AI_PROVIDER = "cerebras"
-TEXT_MODEL = "gemma-4-31b"
-VISION_MODEL = "gemma-4-31b"
-VISION_PROVIDER = "cerebras"
+AI_PROVIDER = "cloudflare"
+TEXT_MODEL = "@cf/ibm-granite/granite-4.0-h-micro"
+VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+VISION_PROVIDER = "cloudflare"
 RETRY_COUNT = 3
 
 [[r2_buckets]]
