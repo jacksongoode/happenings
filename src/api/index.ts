@@ -113,6 +113,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.GROQ_API_KEY,
 			env.CEREBRAS_API_KEY,
 			env.AI as any,
+			env.OPENROUTER_API_KEY,
 		);
 		// Vision can use a different provider/model than text; default to the
 		// same provider when VISION_PROVIDER is unset.
@@ -123,6 +124,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.GROQ_API_KEY,
 			env.CEREBRAS_API_KEY,
 			env.AI as any,
+			env.OPENROUTER_API_KEY,
 		);
 
 		const fetcher = new ContentFetcherService(
@@ -143,7 +145,10 @@ export function createApiRouter(): Hono<HonoEnv> {
 				(env.AI_PROVIDER === "cerebras"
 					? "qwen-3-235b-a22b-instruct-2507"
 					: "openai/gpt-oss-20b"),
-			env.VISION_MODEL || "qwen/qwen3.6-27b",
+			env.VISION_MODEL ||
+			(env.VISION_PROVIDER === "openrouter"
+				? "google/gemma-4-26b-a4b-it"
+				: "qwen/qwen3.6-27b"),
 			env.RETRY_COUNT || 3,
 			fetcher,
 		);

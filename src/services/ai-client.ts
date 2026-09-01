@@ -11,7 +11,11 @@ export interface AiClient {
 	};
 }
 
-export type AiProvider = "groq" | "cerebras" | "cloudflare";
+export type AiProvider =
+	| "groq"
+	| "cerebras"
+	| "cloudflare"
+	| "openrouter";
 
 // Adapter for the Groq SDK to conform to the AiClient interface.
 class GroqClient implements AiClient {
@@ -30,6 +34,37 @@ class CerebrasClient implements AiClient {
 	constructor(apiKey: string) {
 		this.client = new Cerebras({ apiKey });
 		this.chat = this.client.chat;
+	}
+}
+
+// Adapter for OpenRouter (OpenAI-compatible chat completions API).
+class OpenRouterClient implements AiClient {
+	chat: AiClient["chat"];
+	constructor(apiKey: string) {
+		this.chat = {
+			completions: {
+				create: async (params: any) => {
+					const res = await fetch(
+						"https://openrouter.ai/api/v1/chat/completions",
+						{
+							method: "POST",
+							headers: {
+								"Content-Type": "application/json",
+								Authorization: `Bearer ${apiKey}`,
+							},
+							body: JSON.stringify(params),
+						},
+					);
+					if (!res.ok) {
+						const errText = await res.text();
+						throw new Error(
+							`OpenRouter API error ${res.status}: ${errText.slice(0, 300)}`,
+						);
+					}
+					return res.json();
+				},
+			},
+		};
 	}
 }
 
@@ -73,6 +108,7 @@ export const AiClientFactory = {
 		groqApiKey: string,
 		cerebrasApiKey: string,
 		cloudflareAi?: Ai,
+		openRouterApiKey?: string,
 	): AiClient => {
 		switch (provider) {
 			case "groq":
@@ -80,6 +116,11 @@ export const AiClientFactory = {
 					throw new Error("Groq API key is missing");
 				}
 				return new GroqClient(groqApiKey);
+			case "openrouter":
+				if (!openRouterApiKey) {
+					throw new Error("OpenRouter API key is missing");
+				}
+				return new OpenRouterClient(openRouterApiKey);
 			case "cerebras":
 				if (!cerebrasApiKey) {
 					throw new Error("Cerebras API key is missing");

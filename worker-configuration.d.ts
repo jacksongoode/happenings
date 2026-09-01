@@ -16,10 +16,11 @@ declare namespace Cloudflare {
 		AI_PROVIDER: "cerebras";
 		TEXT_MODEL: "gemma-4-31b";
 		VISION_MODEL: "gemma-4-31b";
-		VISION_PROVIDER?: "cerebras" | "groq" | "cloudflare";
+		VISION_PROVIDER?: "cerebras" | "groq" | "cloudflare" | "openrouter";
 		RETRY_COUNT: 3;
 		GROQ_API_KEY: string;
 		CEREBRAS_API_KEY: string;
+		OPENROUTER_API_KEY: string;
 	}
 }
 interface Env extends Cloudflare.Env {}

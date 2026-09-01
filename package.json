@@ -5,6 +5,7 @@
 	"scripts": {
 		"start": "bun run dev",
 		"dev": "bun scripts/dev.ts",
+		"predev": "wrangler d1 execute DB --local --file=./schema.sql",
 		"dev:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --watch",
 		"watch:bundle": "bun build client/js/app.ts --watch --splitting --outdir=./dist/client --format=esm",
 		"dev:wrangler": "wrangler dev --show-interactive-dev-session=false",
