@@ -22,10 +22,12 @@ export const Favicon = (
 	tempPreviewUrl?: string,
 	faviconUrl?: string,
 ) => {
-	if (isLoading && tempPreviewUrl) {
-		return `<div class="favicon-container w-6 h-6 shrink-0">
-					<img src="${tempPreviewUrl}" alt="Uploading..." class="w-full h-full rounded-sm object-contain event-favicon">
-				 </div>`;
+	if (isLoading) {
+		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center">${
+			tempPreviewUrl
+				? `<img src="${tempPreviewUrl}" alt="Uploading..." class="w-full h-full rounded-sm object-contain event-favicon">`
+				: `<div class="w-4 h-4 loading-placeholder"></div>`
+		}</div>`;
 	}
 	if (url.includes("/images/")) {
 		return `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`;

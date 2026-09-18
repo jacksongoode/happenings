@@ -139,7 +139,8 @@ export const updateEventCard = (
 
 export const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	const url = entry.url;
-	if (!url) return document.createElement("li");
+	// Loading entries may not have a url yet (photo upload) — still render their card.
+	if (!url && entry.details) return document.createElement("li");
 
 	const li = document.createElement("li");
 	li.className = "event-card";

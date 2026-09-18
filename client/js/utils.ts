@@ -48,6 +48,12 @@ export const getFavicon = (url: string): string => {
 	return domain ? `/api/favicon?domain=${encodeURIComponent(domain)}` : "";
 };
 
+export function formatFileSize(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /**
  * Syncs the 'dark' class from the document root to a specific element.
  * Useful for top-layer elements (dialogs/popovers) that don't inherit classes normally.

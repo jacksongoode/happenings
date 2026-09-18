@@ -1,14 +1,11 @@
 import type { LinkEntry } from "../../../common/types";
 import { API } from "../api";
 import { API_CONFIG, IMAGE_CONFIG } from "../constants";
-import { compressImage, formatFileSize } from "../image-compress";
+import { compressImage, createPreview } from "../image-compress";
+import { formatFileSize } from "../utils";
 import { $localEntries, setLocalEntries } from "../state";
 import { UI } from "./index";
 
-/**
- * Handles the photo upload process, from selection to analysis.
- * @param file The image file to upload.
- */
 export async function handlePhotoUpload(file: File) {
 	if (!file) {
 		return UI.emit("statusUpdate", {
@@ -21,28 +18,29 @@ export async function handlePhotoUpload(file: File) {
 	const inputEl = document.getElementById("linkInput");
 	if (inputEl) inputEl.dispatchEvent(new Event("input"));
 
+	const maxBytes = IMAGE_CONFIG.MAX_FILE_SIZE_MB * 1024 * 1024;
+	if (file.size > maxBytes) {
+		return UI.emit("statusUpdate", {
+			message: `Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${IMAGE_CONFIG.MAX_FILE_SIZE_MB}MB allowed.`,
+			isError: true,
+		});
+	}
+
 	const tempId = `temp-photo-${Date.now()}`;
-	const tempImageUrl = URL.createObjectURL(file);
+	// Placeholder = quick ≤96px thumbnail (no full-res decode, the Safari reload
+	// trigger). Generated first so the card renders once with the real image.
+	const previewDataUrl = await createPreview(file);
 	const loadingEntry: LinkEntry = {
 		id: tempId,
-		url: tempImageUrl, // Use blob URL as temporary ID/URL until server responds
+		url: "", // Inert while loading; replaced by the server entry on success
 		details: null,
-		tempPreviewUrl: tempImageUrl,
+		tempPreviewUrl: previewDataUrl,
 	};
 
-	// Manually recreate optimistic update since we can't easily export it without circular deps right now
+	// Manual optimistic update (can't export this without circular deps).
 	setLocalEntries([loadingEntry, ...$localEntries.get()]);
-	UI.emit("statusUpdate", { message: "Compressing photo..." });
 
 	try {
-		const maxBytes = IMAGE_CONFIG.MAX_FILE_SIZE_MB * 1024 * 1024;
-		if (file.size > maxBytes) {
-			throw new Error(
-				`Original photo too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Max ${IMAGE_CONFIG.MAX_FILE_SIZE_MB}MB allowed.`,
-			);
-		}
-
-		// Compress to JPEG: the most broadly supported format across vision providers
 		UI.emit("statusUpdate", { message: "Compressing photo..." });
 		const { blob, originalSize, compressedSize } = await compressImage(file, {
 			maxWidth: IMAGE_CONFIG.COMPRESSION.MAX_WIDTH,
@@ -50,16 +48,14 @@ export async function handlePhotoUpload(file: File) {
 			quality: IMAGE_CONFIG.COMPRESSION.QUALITY,
 		});
 
-		const savings = ((1 - compressedSize / originalSize) * 100).toFixed(0);
 		if (compressedSize < originalSize) {
 			UI.emit("statusUpdate", {
-				message: `Compressed ${formatFileSize(originalSize)} → ${formatFileSize(compressedSize)} (${savings}% smaller)`,
+				message: `Compressed ${formatFileSize(originalSize)} → ${formatFileSize(compressedSize)} (${((1 - compressedSize / originalSize) * 100).toFixed(0)}% smaller)`,
 			});
 		}
 
 		UI.emit("statusUpdate", { message: "Uploading photo..." });
-		const uploadResult = await API.uploadPhoto(blob, file.name);
-		const r2Key = uploadResult.key;
+		const r2Key = (await API.uploadPhoto(blob, file.name)).key;
 
 		UI.emit("statusUpdate", { message: "Analyzing photo..." });
 		const finalEntry = await Promise.race([
@@ -77,9 +73,7 @@ export async function handlePhotoUpload(file: File) {
 		}
 
 		setLocalEntries(
-			$localEntries
-				.get()
-				.map((entry) => (entry.id === tempId ? finalEntry : entry)),
+			$localEntries.get().map((entry) => (entry.id === tempId ? finalEntry : entry)),
 		);
 		UI.emit("statusUpdate", { message: "Photo added successfully" });
 	} catch (error: any) {
@@ -90,7 +84,5 @@ export async function handlePhotoUpload(file: File) {
 			isError: true,
 		});
 		UI.refreshList();
-	} finally {
-		URL.revokeObjectURL(tempImageUrl);
 	}
 }
