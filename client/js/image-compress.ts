@@ -111,7 +111,12 @@ export async function compressImage(
 	file: File,
 	{ maxWidth = 1920, maxHeight = 1920, quality = 0.85, targetFormat = "image/jpeg" }: CompressionOptions = {},
 ): Promise<CompressionResult> {
-	const src = await decode(file, maxWidth, maxHeight);
+	// Undecodable format on this engine (HEIC outside Safari 17+, etc.): upload
+	// the original bytes untouched instead of failing the upload.
+	const src = await decode(file, maxWidth, maxHeight).catch(() => null);
+	if (!src) {
+		return { blob: file, originalSize: file.size, compressedSize: file.size };
+	}
 
 	try {
 		const canvas = paint(src, src.width, src.height);
@@ -135,11 +140,14 @@ const THUMB_QUALITY = 0.7;
 
 /** Quick ≤96px data-URL thumbnail for the optimistic placeholder. */
 export async function createPreview(file: File): Promise<string> {
-	const src = await decode(file, THUMB_SIZE, THUMB_SIZE);
+	let src: Source | null = null;
 	try {
+		src = await decode(file, THUMB_SIZE, THUMB_SIZE);
 		const canvas = paint(src, src.width, src.height);
 		return canvas ? canvas.toDataURL("image/jpeg", THUMB_QUALITY) : "";
+	} catch {
+		return ""; // Undecodable format (HEIC on non-Safari) → pulse placeholder.
 	} finally {
-		src.close?.();
+		src?.close?.();
 	}
 }

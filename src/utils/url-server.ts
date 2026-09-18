@@ -114,7 +114,7 @@ export const getMimeTypeExtension = (
 	if (parts.length === 2 && parts[0] === "image") {
 		const subType = parts[1].toLowerCase();
 		if (subType === "jpeg") return "jpg";
-		if (["png", "gif", "webp", "svg+xml"].includes(subType)) {
+		if (["png", "gif", "webp", "svg+xml", "heic", "heif"].includes(subType)) {
 			return subType.replace("+xml", "");
 		}
 	}
