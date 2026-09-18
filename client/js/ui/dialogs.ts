@@ -2,10 +2,11 @@ const DIALOGS = `
 <dialog id="infoDialog" class="p-6">
 	<h2>What is this?</h2>
 	<div class="space-y-4 text-sm text-neutral-600 dark:text-neutral-400">
-		<p>It's easy to lose track of events.</p>
+		<p>It's easy to lose track of what's happening.</p>
 		<p>
-			Posted randomly across chats, photos taken of fliers, and feeble
-			attempts to integrate it in a calendar.
+			Events might be scattered across chats,
+			a photo taken of a flier somewhere in your gallery,
+			that often never make it into a calendar.
 		</p>
 		<p>
 			Drop those links & photos in Happenings, get their details at a
