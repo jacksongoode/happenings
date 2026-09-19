@@ -18,8 +18,3 @@ export const IMAGE_CONFIG = {
 		MAX_HEIGHT: 2000,
 	},
 };
-
-export const STORAGE_KEYS = {
-	USER: "happenings_user",
-	USER_ENTRIES: "happenings_user_entries",
-};
