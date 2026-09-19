@@ -34,13 +34,18 @@ describe("retry", () => {
 	});
 
 	it("should wait for the specified delay between retries", async () => {
-		const fn = vi
-			.fn()
-			.mockRejectedValueOnce(new RetriableError("failure"))
-			.mockResolvedValue("success");
-		const start = Date.now();
-		await retry(fn, 1, 50);
-		const end = Date.now();
-		expect(end - start).toBeGreaterThanOrEqual(50);
+		vi.useFakeTimers();
+		try {
+			const fn = vi
+				.fn()
+				.mockRejectedValueOnce(new RetriableError("failure"))
+				.mockResolvedValue("success");
+			const promise = retry(fn, 1, 50);
+			await vi.advanceTimersByTimeAsync(50);
+			await expect(promise).resolves.toBe("success");
+			expect(fn).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
