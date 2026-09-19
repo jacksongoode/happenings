@@ -13,6 +13,7 @@ import {
 } from "./state";
 import ThemeManager from "./theme";
 import { UI } from "./ui/index";
+import { performOptimisticListUpdate } from "./optimistic";
 import {
 	compareUrls,
 	getImageProxyUrl,
@@ -45,49 +46,6 @@ export const initializeData = async () => {
  * Performs an optimistic UI update, followed by an API call.
  * Handles success and error cases, reverting the UI on failure.
  */
-async function performOptimisticListUpdate<T>(
-	optimisticUpdateFn: () => any,
-	apiCallFn: () => Promise<T | null>,
-	processSuccessFn: (response: T | null, optimisticData: any) => void,
-	successMessage: string,
-	errorMessagePrefix: string,
-) {
-	const optimisticData = optimisticUpdateFn();
-
-	try {
-		const response = await apiCallFn();
-		processSuccessFn(response, optimisticData);
-
-		if (response !== undefined) {
-			UI.emit("statusUpdate", { message: successMessage });
-		}
-	} catch (error: any) {
-		UI.emit("statusUpdate", {
-			message: `${errorMessagePrefix}: ${error?.message || "Unknown error"}`,
-			isError: true,
-		});
-		console.warn("Optimistic update failed, reverting with full refresh.");
-
-		if (
-			optimisticData &&
-			typeof optimisticData === "object" &&
-			"id" in optimisticData
-		) {
-			const tempEntryId = optimisticData.id;
-			const cleanedEntries = $localEntries
-				.get()
-				.filter((entry) => entry.id !== tempEntryId);
-			setLocalEntries(cleanedEntries);
-		} else {
-			console.warn(
-				"Could not identify temporary entry ID for immediate removal.",
-			);
-		}
-
-		await initializeData();
-	}
-}
-
 /**
  * Validates the URL input field and enables/disables the submit button.
  */
