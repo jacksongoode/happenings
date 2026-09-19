@@ -137,7 +137,7 @@ const updateEventCard = (
 	return li;
 };
 
-export const renderEventCard = (entry: LinkEntry): HTMLElement => {
+const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	const url = entry.url;
 	// Loading entries may not have a url yet (photo upload) — still render their card.
 	if (!url && entry.details) return document.createElement("li");
@@ -705,7 +705,6 @@ export const UI = {
 	initEventDelegation,
 	updateFavicon,
 	clearInput,
-	renderEventCard,
 	on,
 	emit,
 	refreshList,

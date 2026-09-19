@@ -2,7 +2,7 @@ import { API } from "../api";
 import { UI } from "./index";
 import { getRequiredElement } from "../utils";
 
-export async function updateCalendarUrlDisplay(isRegeneration = false) {
+async function updateCalendarUrlDisplay(isRegeneration = false) {
 	const urlInput = getRequiredElement<HTMLInputElement>("calendarUrlInput");
 	const copyBtn = getRequiredElement<HTMLButtonElement>("copyCalendarUrlBtn");
 	const regenBtn = getRequiredElement<HTMLButtonElement>("regenerateTokenBtn");
