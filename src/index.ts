@@ -84,7 +84,7 @@ app.all("*", async (c) => {
 	const res = await c.env.ASSETS.fetch(c.req.raw);
 	const newRes = new Response(res.body, res);
 	const { pathname } = new URL(c.req.url);
-	const noCache = ["/", "/index.html", "/manifest.json", "/styles.css"];
+	const noCache = ["/", "/index.html", "/app.js", "/manifest.json", "/styles.css"];
 	newRes.headers.set(
 		"Cache-Control",
 		noCache.includes(pathname)
