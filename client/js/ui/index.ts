@@ -546,7 +546,7 @@ export const initEventDelegation = (): void => {
 		statusBar.innerHTML = `
 			<div class="flex items-center gap-3">
 				${Icon("info")}
-				<span>${data.message}</span>
+				<span class="truncate min-w-0">${data.message}</span>
 			</div>
 		`.trim();
 		statusBar.classList.toggle("error", data.isError || false);
