@@ -6,7 +6,14 @@
 		"suspicious": "warn"
 	},
 	"rules": {
-		"no-explicit-any": "off"
+		"no-explicit-any": "off",
+		// vi.fn() infers from usage; explicit type params add noise without typechecking
+		// (tsconfig excludes test/). Keep the suite green so CI runs on every push.
+		"vitest/require-mock-type-parameters": "off",
+		// Network integration tests branch on per-URL parser presence (deterministic,
+		// not result-driven); conditional expects are intentional there.
+		"jest/no-conditional-expect": "off",
+		"vitest/no-conditional-expect": "off"
 	},
 	"settings": {
 		"jsx-a11y": {
