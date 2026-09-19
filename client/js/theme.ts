@@ -21,7 +21,7 @@ const ThemeManager = {
 		window
 			.matchMedia("(prefers-color-scheme: dark)")
 			.addEventListener("change", (e) => {
-				if (!this.getUserTheme() || this.getUserTheme() === "auto") {
+				if (!this.getUserTheme()) {
 					this.applyTheme(e.matches ? "dark" : "light");
 				}
 			});

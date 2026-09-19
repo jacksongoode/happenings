@@ -20,7 +20,7 @@ import {
 } from "./templates";
 
 // --- Module State ---
-let statusTimeout: NodeJS.Timeout | null = null;
+let statusTimeout: ReturnType<typeof setTimeout> | undefined;
 const eventListeners = new Map<string, ((data: any) => void)[]>();
 let delegationInitialized = false;
 
@@ -115,10 +115,7 @@ const getEventCardContent = (entry: LinkEntry): string => {
 	`;
 };
 
-const updateEventCard = (
-	li: HTMLElement,
-	entry: LinkEntry,
-): HTMLElement => {
+const updateEventCard = (li: HTMLElement, entry: LinkEntry): HTMLElement => {
 	const details = entry.details || ({} as EntryDetails);
 	if (details?.image) li.dataset.imageUrl = details.image;
 	else delete li.dataset.imageUrl;
@@ -544,7 +541,7 @@ export const initEventDelegation = (): void => {
 	on("statusUpdate", (data: { message: string; isError?: boolean }) => {
 		const statusBar = document.getElementById("statusBar");
 		if (!statusBar) return;
-		clearTimeout(statusTimeout as NodeJS.Timeout);
+		clearTimeout(statusTimeout);
 		statusBar.innerHTML = `
 			<div class="flex items-center gap-3">
 				${Icon("info")}

@@ -23,7 +23,7 @@
 		"format:check": "oxfmt --check",
 		"check": "oxlint . && oxfmt --check",
 		"check:fix": "oxlint --fix . && oxfmt --write",
-		"typecheck": "tsc --noEmit",
+		"typecheck": "tsc --noEmit && tsc -p client/tsconfig.json",
 		"validate": "bun run typecheck && bun run check:fix",
 		"cf-typegen": "wrangler types",
 		"clear-kv:local": "rm -rf .wrangler/state",
@@ -56,6 +56,7 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-pool-workers": "^0.15.2",
+		"@cloudflare/workers-types": "^5.20260919.1",
 		"@testing-library/dom": "^10.4.1",
 		"@testing-library/jest-dom": "^6.9.1",
 		"@testing-library/user-event": "^14.6.1",
