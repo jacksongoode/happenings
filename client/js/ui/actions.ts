@@ -2,7 +2,7 @@ import { FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails } from "../../../common/types";
 import { safeJsonParse } from "../../../common/utils/url";
 import { API } from "../api";
-import { $localEntries, setLocalEntries } from "../state";
+import { $localEntries, replaceEntry } from "../state";
 import { getImageProxyUrl, syncTheme } from "../utils";
 
 export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
@@ -106,11 +106,7 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 			details: { ...entryToUpdate.details, ...updates },
 		};
 
-		setLocalEntries(
-			$localEntries
-				.get()
-				.map((entry) => (entry.id === entryId ? optimisticEntry : entry)),
-		);
+		replaceEntry(entryId, optimisticEntry);
 
 		restoreFields(listItem, true);
 		editBtn.disabled = false;
@@ -127,11 +123,7 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 					message: "Failed to save changes",
 					isError: true,
 				});
-				setLocalEntries(
-					$localEntries
-						.get()
-						.map((entry) => (entry.id === entryId ? entryToUpdate : entry)),
-				);
+				replaceEntry(entryId, entryToUpdate);
 			});
 	}
 };

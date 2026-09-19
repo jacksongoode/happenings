@@ -3,7 +3,7 @@ import { API } from "../api";
 import { API_CONFIG, IMAGE_CONFIG } from "../constants";
 import { compressImage, createPreview } from "../image-compress";
 import { formatFileSize } from "../utils";
-import { $localEntries, setLocalEntries } from "../state";
+import { $localEntries, replaceEntry, setLocalEntries } from "../state";
 import { UI } from "./index";
 
 export async function handlePhotoUpload(file: File) {
@@ -72,9 +72,7 @@ export async function handlePhotoUpload(file: File) {
 			throw new Error("Could not parse event details from photo");
 		}
 
-		setLocalEntries(
-			$localEntries.get().map((entry) => (entry.id === tempId ? finalEntry : entry)),
-		);
+		replaceEntry(tempId, finalEntry);
 		UI.emit("statusUpdate", { message: "Photo added successfully" });
 	} catch (error: any) {
 		setLocalEntries($localEntries.get().filter((entry) => entry.id !== tempId));

@@ -51,6 +51,12 @@ export const mergeInitialEntries = (serverEntries: LinkEntry[]) => {
 	setLocalEntries([...serverEntries, ...tempEntries]);
 };
 
+/** Replaces the entry with the matching id (optimistic updates/rollbacks). */
+export const replaceEntry = (id: string, replacement: LinkEntry) =>
+	setLocalEntries(
+		$localEntries.get().map((entry) => (entry.id === id ? replacement : entry)),
+	);
+
 /**
  * Sets the authentication state and updates the user object.
  */

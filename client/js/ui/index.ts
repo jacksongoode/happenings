@@ -491,6 +491,8 @@ export const renderList = (entries: LinkEntry[]): void => {
 		document.documentElement.classList.remove("has-cached-entries");
 	}
 
+	// Keep the first-paint HTML cache (injected by an inline script before the
+	// bundle mounts) in sync with the current list.
 	try {
 		if (typeof localStorage !== "undefined") {
 			localStorage.setItem("happenings_list_html", list.innerHTML);

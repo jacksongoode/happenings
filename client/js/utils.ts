@@ -21,9 +21,6 @@ export {
 // Re-export shared types
 export type { LinkEntry };
 
-export const sleep = (ms: number): Promise<void> =>
-	new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * Routes external images through our proxy to avoid CORS.
  */

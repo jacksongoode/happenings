@@ -8,6 +8,7 @@ import {
 	$currentUser,
 	$localEntries,
 	mergeInitialEntries,
+	replaceEntry,
 	setLocalEntries,
 } from "./state";
 import ThemeManager from "./theme";
@@ -160,11 +161,7 @@ async function handleSubmit(e: Event) {
 		(response, optimisticEntry) => {
 			const finalEntry = response;
 			if (finalEntry?.id) {
-				const currentEntries = $localEntries.get();
-				const updatedEntries = currentEntries.map((entry) =>
-					entry.id === optimisticEntry.id ? finalEntry : entry,
-				);
-				setLocalEntries(updatedEntries);
+				replaceEntry(optimisticEntry.id, finalEntry);
 			}
 		},
 		"Event added successfully from link",
