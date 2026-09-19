@@ -16,7 +16,11 @@ import {
 	isBotChallenge,
 } from "./parsers/bot-challenge";
 import { InstagramParser } from "./parsers/instagram";
-import { extractJsonLd, findJsonLdByType, fromSchemaEvent } from "./parsers/utils";
+import {
+	extractJsonLd,
+	findJsonLdByType,
+	fromSchemaEvent,
+} from "./parsers/utils";
 import { cleanHtmlForAi } from "../utils/text";
 
 export interface FetchResult {
@@ -128,7 +132,9 @@ export class ContentFetcherService {
 		baseUrl: string | undefined,
 	): { image?: string; imageUploadPromise: Promise<string | null> } {
 		const cleaned = clean(imageUrl);
-		if (!cleaned || !isValidUrl(cleaned)) return {};
+		if (!cleaned || !isValidUrl(cleaned)) {
+			return { imageUploadPromise: Promise.resolve(null) };
+		}
 
 		return {
 			image: cleaned,
@@ -220,10 +226,7 @@ export class ContentFetcherService {
 				? buildStructuredContent(structured)
 				: `${metadata.title}\n${metadata.description}\n\n${JSON.stringify(
 						extractJsonLd(truncatedHtml),
-					)}\n\n${textContent}`.slice(
-						0,
-						this.maxContentLength,
-					);
+					)}\n\n${textContent}`.slice(0, this.maxContentLength);
 
 		return {
 			contentForAI,

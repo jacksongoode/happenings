@@ -84,20 +84,20 @@ export const generateICS = (entries: LinkEntry[]): string => {
 					parsedEndDayjs = parsedStartDayjs.add(1, "day");
 				}
 			} else {
-				// dayjs.tz types only declare a single format; arrays work at runtime.
-				parsedStartDayjs = (dayjs.tz as any)(
+				// Parse the naive wall time, then pin it into the target zone. (Plain
+				// dayjs.tz(str, fmt, zone) parses in the host's local zone instead,
+				// making output depend on the machine's TZ.)
+				parsedStartDayjs = dayjs(
 					`${startDate} ${startTime}`,
 					DATE_TIME_FORMATS,
-					eventTimezone,
-				);
+				).tz(eventTimezone, true);
 				if (!parsedStartDayjs.isValid()) return;
 
 				if (endDate || endTime) {
 					const stringToParse = `${endDate || startDate} ${endTime || startTime}`;
-					const parsedEndAttempt = (dayjs.tz as any)(
-						stringToParse,
-						DATE_TIME_FORMATS,
+					const parsedEndAttempt = dayjs(stringToParse, DATE_TIME_FORMATS).tz(
 						eventTimezone,
+						true,
 					);
 					if (
 						parsedEndAttempt.isValid() &&

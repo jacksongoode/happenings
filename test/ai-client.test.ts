@@ -46,22 +46,22 @@ describe("services/ai-client", () => {
 
 describe("configuration/models", () => {
 	describe("wrangler.toml model configuration", () => {
-		it("should have gemma-4-31b as TEXT_MODEL", async () => {
+		it("should have gemma-4-26b-a4b-it as TEXT_MODEL", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
-			expect(content).toContain('TEXT_MODEL = "gemma-4-31b"');
+			expect(content).toContain('TEXT_MODEL = "google/gemma-4-26b-a4b-it"');
 		});
 
-		it("should have gemma-4-31b as VISION_MODEL", async () => {
+		it("should have gemma-4-26b-a4b-it as VISION_MODEL", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
-			expect(content).toContain('VISION_MODEL = "gemma-4-31b"');
+			expect(content).toContain('VISION_MODEL = "google/gemma-4-26b-a4b-it"');
 		});
 
-		it("should have cerebras as AI_PROVIDER", async () => {
+		it("should have openrouter as AI_PROVIDER", async () => {
 			const fs = await import("fs");
 			const content = fs.readFileSync("wrangler.toml", "utf-8");
-			expect(content).toContain('AI_PROVIDER = "cerebras"');
+			expect(content).toContain('AI_PROVIDER = "openrouter"');
 		});
 	});
 });

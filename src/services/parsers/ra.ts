@@ -41,7 +41,10 @@ export class RaParser {
 			throw new Error(`RA GraphQL returned ${response.status}`);
 		}
 
-		const json = await response.json();
+		const json = (await response.json()) as {
+			errors?: { message: string }[];
+			data?: { event?: unknown };
+		};
 		if (json.errors?.length) {
 			throw new Error(`RA GraphQL error: ${json.errors[0].message}`);
 		}
@@ -49,9 +52,7 @@ export class RaParser {
 		return { content: json.data?.event ?? {} };
 	}
 
-	parseContent(
-		content: string | Record<string, any>,
-	): LinkEntry["details"] {
+	parseContent(content: string | Record<string, any>): LinkEntry["details"] {
 		const data = content as Record<string, any>;
 		const venue = data.venue ?? {};
 		const { date: startDate } = parseIsoDateTime(data.date);
