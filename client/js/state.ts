@@ -3,8 +3,9 @@ import type { LinkEntry, User } from "../../common/types";
 import { safeJsonParse } from "../../common/utils/url";
 import { sortEntries } from "./utils";
 
-export const USER_STORAGE_KEY = "happenings_user";
 export const USER_ENTRIES_STORAGE_KEY = "happenings_user_entries";
+
+const USER_STORAGE_KEY = "happenings_user";
 
 /**
  * Holds the current user's state.

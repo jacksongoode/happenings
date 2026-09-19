@@ -16,7 +16,7 @@ export const Icon = (name: string, size = 16) => {
 	return svg.replace(/SIZE/g, size.toString());
 };
 
-export const Favicon = (
+const Favicon = (
 	url: string,
 	isLoading: boolean,
 	tempPreviewUrl?: string,
@@ -45,7 +45,7 @@ export const Favicon = (
 export const Placeholder = (classes: string) =>
 	`<div class="${classes} loading-placeholder"></div>`;
 
-export const DetailRow = (
+const DetailRow = (
 	details: EntryDetails,
 	field: keyof EntryDetails,
 	label: string,

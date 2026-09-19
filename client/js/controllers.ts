@@ -7,7 +7,7 @@ import {
 	parseDisplayDateTime,
 } from "../../common/utils/datetime";
 
-export function createLocalDate(dateStr: string | undefined): dayjs.Dayjs {
+function createLocalDate(dateStr: string | undefined): dayjs.Dayjs {
 	if (!dateStr || dateStr === EVENT_CONSTANTS.DATE_TBD) {
 		return dayjs(EVENT_CONSTANTS.FALLBACK_DATE);
 	}

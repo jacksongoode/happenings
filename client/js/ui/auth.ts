@@ -71,7 +71,7 @@ export function clearClientSessionState() {
 	}
 }
 
-export async function handleAuthSubmit(
+async function handleAuthSubmit(
 	authForm: HTMLFormElement,
 	usernameInput: HTMLInputElement,
 	passwordField: HTMLInputElement,
@@ -328,7 +328,7 @@ export function setupUserDialog(handleClearAll: () => Promise<void>) {
 	});
 }
 
-export function showUserDialog() {
+function showUserDialog() {
 	if (!userDialogElements) return;
 
 	const user = $currentUser.get();
@@ -339,7 +339,7 @@ export function showUserDialog() {
 	userDialogElements.dialog.showModal();
 }
 
-export function handleLogout() {
+function handleLogout() {
 	UI.emit("statusUpdate", { message: "Logging out..." });
 
 	clearClientSessionState();
@@ -358,7 +358,7 @@ export function handleLogout() {
 		});
 }
 
-export async function handleDeleteAccount() {
+async function handleDeleteAccount() {
 	try {
 		UI.emit("statusUpdate", { message: "Deleting account..." });
 		await API.deleteAccount();

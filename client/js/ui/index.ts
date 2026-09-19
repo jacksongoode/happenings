@@ -115,7 +115,7 @@ const getEventCardContent = (entry: LinkEntry): string => {
 	`;
 };
 
-export const updateEventCard = (
+const updateEventCard = (
 	li: HTMLElement,
 	entry: LinkEntry,
 ): HTMLElement => {
