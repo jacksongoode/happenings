@@ -23,7 +23,7 @@
 		"format:check": "oxfmt --check",
 		"check": "oxlint . && oxfmt --check",
 		"check:fix": "oxlint --fix . && oxfmt --write",
-		"typecheck": "tsc --noEmit && tsc -p client/tsconfig.json",
+		"typecheck": "bun run generate:user-agents && tsc --noEmit && tsc -p client/tsconfig.json",
 		"validate": "bun run typecheck && bun run check:fix",
 		"cf-typegen": "wrangler types",
 		"clear-kv:local": "rm -rf .wrangler/state",
