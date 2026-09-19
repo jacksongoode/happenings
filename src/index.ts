@@ -89,7 +89,7 @@ app.all("*", async (c) => {
 		"Cache-Control",
 		noCache.includes(pathname)
 			? "no-cache"
-			: /\/assets\/.*\.[a-f0-9]+\.js$/.test(pathname)
+			: /-[a-z0-9]{6,}\.js$/.test(pathname) // hashed chunks (chunk-abc123.js), not app.js
 				? "public, max-age=31536000, immutable"
 				: "public, max-age=3600",
 	);
