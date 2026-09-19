@@ -11,11 +11,7 @@ export interface AiClient {
 	};
 }
 
-export type AiProvider =
-	| "groq"
-	| "cerebras"
-	| "cloudflare"
-	| "openrouter";
+export type AiProvider = "groq" | "cerebras" | "cloudflare" | "openrouter";
 
 // Adapter for the Groq SDK to conform to the AiClient interface.
 class GroqClient implements AiClient {

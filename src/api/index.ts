@@ -117,8 +117,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 		);
 		// Vision can use a different provider/model than text; default to the
 		// same provider when VISION_PROVIDER is unset.
-		const visionProvider: AiProvider =
-			env.VISION_PROVIDER || textProvider;
+		const visionProvider: AiProvider = env.VISION_PROVIDER || textProvider;
 		const visionClient = AiClientFactory.createClient(
 			visionProvider,
 			env.GROQ_API_KEY,
@@ -146,9 +145,9 @@ export function createApiRouter(): Hono<HonoEnv> {
 					? "qwen-3-235b-a22b-instruct-2507"
 					: "openai/gpt-oss-20b"),
 			env.VISION_MODEL ||
-			(env.VISION_PROVIDER === "openrouter"
-				? "google/gemma-4-26b-a4b-it"
-				: "qwen/qwen3.6-27b"),
+				(env.VISION_PROVIDER === "openrouter"
+					? "google/gemma-4-26b-a4b-it"
+					: "qwen/qwen3.6-27b"),
 			env.RETRY_COUNT || 3,
 			fetcher,
 		);

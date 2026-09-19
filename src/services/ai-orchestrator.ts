@@ -48,8 +48,7 @@ export class EventParserService {
 						// JSON is repaired downstream by parseAiResponse/jsonrepair.
 					});
 					const text = c.choices[0]?.message?.content;
-					if (!text)
-						throw new RetriableError("No content in vision response");
+					if (!text) throw new RetriableError("No content in vision response");
 					return text;
 				} catch (err) {
 					console.warn("Vision API error, retrying...", err);

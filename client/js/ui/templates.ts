@@ -154,11 +154,15 @@ export const CardExpanded = (
 	return `
 		<div class="p-4 space-y-3">
 			${detailFields.map(([field, label]) => DetailRow(details, field, label)).join("")}
-			${details.isRepeating && details.recurrence?.humanReadable ? `
+			${
+				details.isRepeating && details.recurrence?.humanReadable
+					? `
 			<div class="details-grid">
 				<span class="details-label select-none">Repeats</span>
 				<span>${details.recurrence.humanReadable}</span>
-			</div>` : ""}
+			</div>`
+					: ""
+			}
 			<div class="details-grid">
 				<span class="details-label select-none">Site</span>
 				<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
@@ -201,7 +205,12 @@ const CollapsibleSectionHeader = (
 	</div>`;
 
 export const PastEventsHeader = (count: number, isExpanded: boolean) =>
-	CollapsibleSectionHeader(count, isExpanded, "Past Events", `<button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Clear all past events">Clear All</button>`);
+	CollapsibleSectionHeader(
+		count,
+		isExpanded,
+		"Past Events",
+		`<button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Clear all past events">Clear All</button>`,
+	);
 
 export const RepeatingEventsHeader = (count: number, isExpanded: boolean) =>
 	CollapsibleSectionHeader(count, isExpanded, "Repeating Events");

@@ -183,8 +183,9 @@ const bestResolutionUrl = (items: any[], key: string): string | undefined =>
 	Array.isArray(items) && items.length
 		? [...items].sort(
 				(a, b) =>
-					((b.width || b.config_width || 0) * (b.height || b.config_height || 0)) -
-					((a.width || a.config_width || 0) * (a.height || a.config_height || 0)),
+					(b.width || b.config_width || 0) *
+						(b.height || b.config_height || 0) -
+					(a.width || a.config_width || 0) * (a.height || a.config_height || 0),
 			)[0]?.[key]
 		: undefined;
 

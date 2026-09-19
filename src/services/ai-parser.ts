@@ -68,9 +68,10 @@ export function cleanAllTextFields(obj: any): void {
 const VALID_FREQUENCIES = new Set(["daily", "weekly", "monthly", "yearly"]);
 
 /** Extracts and validates recurrence data from the AI response. */
-function extractRecurrence(
-	parsedData: any,
-): { isRepeating: boolean; recurrence?: RecurrenceInfo } {
+function extractRecurrence(parsedData: any): {
+	isRepeating: boolean;
+	recurrence?: RecurrenceInfo;
+} {
 	const isRepeating = parsedData.is_repeating === true;
 	if (!isRepeating || !parsedData.recurrence) return { isRepeating: false };
 
@@ -200,7 +201,12 @@ export function parseAiResponse(
 		};
 
 		if (isRepeating && recurrence) {
-			details.rrule = generateRecurrenceRule(recurrence, startDate, startTime, parsedData.timezone);
+			details.rrule = generateRecurrenceRule(
+				recurrence,
+				startDate,
+				startTime,
+				parsedData.timezone,
+			);
 		}
 
 		return details;

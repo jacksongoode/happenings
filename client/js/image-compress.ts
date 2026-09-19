@@ -36,18 +36,31 @@ const fit = (w: number, h: number, maxW: number, maxH: number) => {
 		h = maxH;
 		w = h * aspect;
 	}
-	return { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) };
+	return {
+		width: Math.max(1, Math.round(w)),
+		height: Math.max(1, Math.round(h)),
+	};
 };
 
 /** Decode at/below target size: resized ImageBitmap when possible, <img> otherwise. */
-async function decode(file: File, maxWidth: number, maxHeight: number): Promise<Source> {
-	const source = (img: CanvasImageSource, w: number, h: number, close?: () => void): Source => {
+async function decode(
+	file: File,
+	maxWidth: number,
+	maxHeight: number,
+): Promise<Source> {
+	const source = (
+		img: CanvasImageSource,
+		w: number,
+		h: number,
+		close?: () => void,
+	): Source => {
 		const { width, height } = fit(w, h, maxWidth, maxHeight);
 		return {
 			width,
 			height,
 			// Scale to destination canvas so encode and thumbnail draws both fit.
-			draw: (ctx) => ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height),
+			draw: (ctx) =>
+				ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height),
 			close,
 		};
 	};
@@ -62,7 +75,9 @@ async function decode(file: File, maxWidth: number, maxHeight: number): Promise<
 				imageOrientation: "from-image",
 			});
 			if (bitmap.width <= maxWidth) {
-				return source(bitmap, bitmap.width, bitmap.height, () => bitmap.close());
+				return source(bitmap, bitmap.width, bitmap.height, () =>
+					bitmap.close(),
+				);
 			}
 			bitmap.close(); // Engine ignored the options; fall back to <img>.
 		} catch {
@@ -79,7 +94,9 @@ async function decode(file: File, maxWidth: number, maxHeight: number): Promise<
 			try {
 				// <img> renders EXIF-oriented; use its bitmap so dims match pixels.
 				const bitmap = await createImageBitmap(img);
-				resolve(source(bitmap, bitmap.width, bitmap.height, () => bitmap.close()));
+				resolve(
+					source(bitmap, bitmap.width, bitmap.height, () => bitmap.close()),
+				);
 			} catch {
 				resolve(source(img, img.naturalWidth, img.naturalHeight));
 			}
@@ -109,7 +126,12 @@ const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) =>
 
 export async function compressImage(
 	file: File,
-	{ maxWidth = 1920, maxHeight = 1920, quality = 0.85, targetFormat = "image/jpeg" }: CompressionOptions = {},
+	{
+		maxWidth = 1920,
+		maxHeight = 1920,
+		quality = 0.85,
+		targetFormat = "image/jpeg",
+	}: CompressionOptions = {},
 ): Promise<CompressionResult> {
 	// Undecodable format on this engine (HEIC outside Safari 17+, etc.): upload
 	// the original bytes untouched instead of failing the upload.

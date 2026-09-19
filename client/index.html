@@ -26,22 +26,18 @@
 
 				// Theme detection
 				const theme = l.getItem("theme");
-				if (theme === "light" || theme === "dark")
-					doc.dataset.theme = theme;
+				if (theme === "light" || theme === "dark") doc.dataset.theme = theme;
 				if (
 					theme === "dark" ||
 					((!theme || theme === "auto") &&
-						window.matchMedia("(prefers-color-scheme: dark)")
-							.matches)
+						window.matchMedia("(prefers-color-scheme: dark)").matches)
 				) {
 					doc.classList.add("dark");
 				}
 
 				// Auth & cache
 				try {
-					const user = JSON.parse(
-						l.getItem("happenings_user") || "{}",
-					);
+					const user = JSON.parse(l.getItem("happenings_user") || "{}");
 					if (user.isAuthenticated) {
 						doc.classList.add("authenticated");
 						if (l.getItem("happenings_list_html"))
@@ -152,9 +148,7 @@
 								stroke-linejoin="round"
 								class="lucide lucide-log-in"
 							>
-								<path
-									d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"
-								/>
+								<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
 								<polyline points="10 17 15 12 10 7" />
 								<line x1="15" x2="3" y1="12" y2="12" />
 							</svg>
@@ -261,12 +255,7 @@
 						placeholder="Add an event link or upload a photo"
 						class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden placeholder-neutral-500 dark:placeholder-neutral-400"
 					/>
-					<input
-						type="file"
-						id="photoInput"
-						accept="image/*"
-						class="hidden"
-					/>
+					<input type="file" id="photoInput" accept="image/*" class="hidden" />
 					<button
 						type="button"
 						id="uploadPhotoButton"
@@ -322,14 +311,10 @@
 			<div
 				class="auth-message mt-4 flex flex-col items-center justify-center p-6 border border-neutral-200 dark:border-neutral-700 rounded-lg bg-white/50 dark:bg-neutral-800/50 backdrop-blur-sm"
 			>
-				<h2
-					class="text-lg font-medium text-neutral-800 dark:text-neutral-200"
-				>
+				<h2 class="text-lg font-medium text-neutral-800 dark:text-neutral-200">
 					What's going on?
 				</h2>
-				<p
-					class="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-4"
-				>
+				<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-1 mb-4">
 					Track all your events in one place
 				</p>
 				<button
@@ -348,13 +333,9 @@
 				(function () {
 					try {
 						if (
-							document.documentElement.classList.contains(
-								"has-cached-entries",
-							)
+							document.documentElement.classList.contains("has-cached-entries")
 						) {
-							const html = localStorage.getItem(
-								"happenings_list_html",
-							);
+							const html = localStorage.getItem("happenings_list_html");
 							const list = document.getElementById("linkList");
 							if (html && list) {
 								list.innerHTML = html;
@@ -369,9 +350,7 @@
 				id="emptyState"
 				class="auth-required flex flex-col items-center justify-center py-12 px-4 text-center"
 			>
-				<h3
-					class="text-lg font-medium text-neutral-800 dark:text-neutral-200"
-				>
+				<h3 class="text-lg font-medium text-neutral-800 dark:text-neutral-200">
 					Nothing happening?
 				</h3>
 				<p class="text-sm text-neutral-600 dark:text-neutral-400 mt-1">
@@ -380,7 +359,11 @@
 			</div>
 		</main>
 
-		<div id="statusBar" aria-hidden="true" class="transition-all duration-200"></div>
+		<div
+			id="statusBar"
+			aria-hidden="true"
+			class="transition-all duration-200"
+		></div>
 
 		<dialog id="eventPopover" class="event-modal-popover"></dialog>
 
