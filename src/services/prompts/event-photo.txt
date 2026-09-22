@@ -36,7 +36,7 @@ Extract event information from the provided image. Return ALL text fields (title
 
 Date Formatting Rules:
 1. ALWAYS use full numerical YYYY-MM-DD format for dates.
-2. For future dates without a year, use the current year ({{CURRENT_YEAR}}). If the date has already passed this year, assume next year.
+2. Today is {{TODAY}}. Resolve relative references ("next Tuesday", "tomorrow") and dates without a year against it; if such a date has already passed this year, assume next year.
 3. If a date is a range, use "range" type with "start" and "end" properties.
 4. If multiple specific dates, use "series" type with an array of dates.
 5. If no specific date is found, return null for the date object or its properties as appropriate based on the JSON structure.

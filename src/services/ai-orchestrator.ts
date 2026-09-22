@@ -2,6 +2,7 @@ import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
 import { isValidUrl } from "../../common/utils/url";
+import { resolveTimezone } from "../utils/datetime-server";
 import type { AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
@@ -66,18 +67,22 @@ export class EventParserService {
 		visitorLanguage?: string,
 		postDate?: string,
 	) {
-		const currentYear = new Date().getFullYear();
-		const currentTimezone =
-			visitorTimezone ??
-			Intl.DateTimeFormat().resolvedOptions().timeZone ??
-			"UTC";
+		// The visitor's own timezone, sent from their browser (e.g. "Asia/Tokyo").
+		const currentTimezone = resolveTimezone(visitorTimezone);
+		// "Today" means today in THAT timezone — the anchor day for relative dates.
+		// The locale (en-US) only shapes the text ("Tuesday, March 3, 2026");
+		// the timezone is the visitor's own.
+		const today = new Intl.DateTimeFormat("en-US", {
+			timeZone: currentTimezone,
+			dateStyle: "full",
+		}).format(new Date());
 		const browserLanguage =
 			visitorLanguage ||
 			Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
 			"en";
 
 		let processedPrompt = promptTemplate
-			.replace("{{CURRENT_YEAR}}", currentYear.toString())
+			.replace("{{TODAY}}", today)
 			.replace("{{TIMEZONE}}", currentTimezone)
 			.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
 
