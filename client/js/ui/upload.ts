@@ -1,7 +1,7 @@
 import type { LinkEntry } from "../../../common/types";
 import { API } from "../api";
 import { API_CONFIG, IMAGE_CONFIG } from "../constants";
-import { compressImage, createPreview } from "../image-compress";
+import { compressImage, extractPalette } from "../image-compress";
 import { performOptimisticListUpdate } from "../optimistic";
 import { formatFileSize } from "../utils";
 import { $localEntries, replaceEntry, setLocalEntries } from "../state";
@@ -27,9 +27,8 @@ export async function handlePhotoUpload(file: File) {
 		});
 	}
 
-	// Placeholder = quick ≤96px thumbnail (no full-res decode, the Safari reload
-	// trigger). Generated first so the card renders once with the real image.
-	const previewDataUrl = await createPreview(file);
+	// Tiny ≤16px decode first — its colors are the card's permanent favicon.
+	const palette = await extractPalette(file);
 
 	await performOptimisticListUpdate(
 		() => {
@@ -37,7 +36,7 @@ export async function handlePhotoUpload(file: File) {
 				id: `temp-photo-${Date.now()}`,
 				url: "",
 				details: null,
-				tempPreviewUrl: previewDataUrl,
+				tempPalette: palette,
 			};
 			setLocalEntries([loadingEntry, ...$localEntries.get()]);
 			return loadingEntry;
@@ -61,7 +60,7 @@ export async function handlePhotoUpload(file: File) {
 
 			UI.emit("statusUpdate", { message: "Analyzing photo..." });
 			const finalEntry = await Promise.race([
-				API.analyzePhotoByKey(r2Key, file.name),
+				API.analyzePhotoByKey(r2Key, file.name, palette),
 				new Promise<never>((_, reject) =>
 					setTimeout(
 						() => reject(new Error("Photo analysis timed out")),

@@ -156,13 +156,15 @@ const API = {
 		return result;
 	},
 
-	/**
-	 * Triggers analysis of a photo already uploaded to R2.
-	 */
-	analyzePhotoByKey: (key: string, filename: string): Promise<LinkEntry> => {
+	/** Triggers analysis of a photo already uploaded to R2. */
+	analyzePhotoByKey: (
+		key: string,
+		filename: string,
+		palette?: string[],
+	): Promise<LinkEntry> => {
 		return API.request("happenings/analyze-photo", {
 			method: "POST",
-			body: JSON.stringify({ key, filename, ...getUserContext() }),
+			body: JSON.stringify({ key, filename, palette, ...getUserContext() }),
 		});
 	},
 

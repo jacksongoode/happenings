@@ -1,7 +1,7 @@
 /**
  * Image compression that never decodes at full resolution (the mobile-Safari
  * tab-reload trigger for big camera photos): createImageBitmap at target size,
- * <img> fallback, plus createPreview for a ≤96px optimistic placeholder.
+ * <img> fallback, plus extractPalette for the photo's favicon orb.
  */
 
 export interface CompressionOptions {
@@ -58,7 +58,7 @@ async function decode(
 		return {
 			width,
 			height,
-			// Scale to destination canvas so encode and thumbnail draws both fit.
+			// Scale to destination canvas so every draw fits.
 			draw: (ctx) =>
 				ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height),
 			close,
@@ -157,18 +157,24 @@ export async function compressImage(
 	}
 }
 
-const THUMB_SIZE = 96;
-const THUMB_QUALITY = 0.7;
+const hex = (r: number, g: number, b: number) =>
+	"#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
 
-/** Quick ≤96px data-URL thumbnail for the optimistic placeholder. */
-export async function createPreview(file: File): Promise<string> {
+/**
+ * The photo's favicon orb: 2 colors = left/right half averages of a tiny decode.
+ * Scaling to a 2×1 canvas makes the browser's scaler do the averaging for us.
+ */
+export async function extractPalette(file: File): Promise<string[]> {
 	let src: Source | null = null;
 	try {
-		src = await decode(file, THUMB_SIZE, THUMB_SIZE);
-		const canvas = paint(src, src.width, src.height);
-		return canvas ? canvas.toDataURL("image/jpeg", THUMB_QUALITY) : "";
+		src = await decode(file, 16, 16);
+		const canvas = paint(src, 2, 1);
+		const ctx = canvas?.getContext("2d");
+		if (!canvas || !ctx) return [];
+		const d = ctx.getImageData(0, 0, 2, 1).data;
+		return [hex(d[0], d[1], d[2]), hex(d[4], d[5], d[6])];
 	} catch {
-		return ""; // Undecodable format (HEIC on non-Safari) → pulse placeholder.
+		return []; // Undecodable (HEIC on non-Safari) → emoji fallback.
 	} finally {
 		src?.close?.();
 	}

@@ -19,18 +19,23 @@ export const Icon = (name: string, size = 16) => {
 const Favicon = (
 	url: string,
 	isLoading: boolean,
-	tempPreviewUrl?: string,
-	faviconUrl?: string,
+	faviconUrl: string,
+	palette?: string[],
 ) => {
-	if (isLoading) {
-		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center">${
-			tempPreviewUrl
-				? `<img src="${tempPreviewUrl}" alt="Uploading..." class="w-full h-full rounded-sm object-contain event-favicon">`
-				: `<div class="w-4 h-4 loading-placeholder"></div>`
-		}</div>`;
+	// Photos: permanent orb from their palette (hex-validated — user-editable input).
+	const [core, edge] = (palette || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+	if (core && edge) {
+		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center">
+			<div class="w-6 h-6 rounded-full" style="background: radial-gradient(circle at 30% 30%, ${core}, ${edge});"></div>
+		</div>`;
 	}
 	if (url.includes("/images/")) {
 		return `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`;
+	}
+	if (isLoading) {
+		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center">
+			<div class="w-4 h-4 loading-placeholder"></div>
+		</div>`;
 	}
 	return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
 				${
@@ -81,6 +86,7 @@ export const CardHeader = (
 	details: EntryDetails,
 ) => {
 	const faviconUrl = getFavicon(url);
+	const palette = entry.tempPalette || entry.details?.palette;
 
 	const displayDate = details.date || EVENT_CONSTANTS.DATE_TBD;
 	const displayTime = details.time || EVENT_CONSTANTS.TIME_TBD;
@@ -93,7 +99,7 @@ export const CardHeader = (
 	return `
 		<div class="event-card-header flex justify-between items-center p-4 cursor-pointer">
 			<div class="flex items-center gap-4 min-w-0">
-				${Favicon(url, isLoading, entry.tempPreviewUrl, faviconUrl)}
+				${Favicon(url, isLoading, faviconUrl, palette)}
 				<div class="min-w-0 event-text-container">
 					<h3 class="text-sm event-title">
 						${

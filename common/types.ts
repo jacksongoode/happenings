@@ -22,7 +22,7 @@ export type EntryDetails = {
 	accessibility_caption?: string;
 	image?: string; // Original image URL from source (if available)
 	url?: string; // The primary URL for the event (could be the source URL or the R2 image URL)
-	previewThumbnail?: string; // URL for the thumbnail preview (often same as url or image)
+	palette?: string[]; // 2 sampled hex colors — the photo's permanent favicon orb
 	mapLink?: string; // Added for Google Maps link
 	sortDateTime?: string; // ISO 8601 format for reliable sorting
 	isPhysicalLocation?: boolean; // Whether the event has a physical location
@@ -49,7 +49,7 @@ export type LinkEntry = {
 	id: string; // Add unique identifier
 	url: string; // Normalized URL as the key
 	details: EntryDetails | null; // Details can be null initially or if parsing fails
-	tempPreviewUrl?: string; // For local image preview during upload/analysis
+	tempPalette?: string[]; // Local favicon orb (2 dominant colors) while upload/analysis is in flight
 	updatedAt?: string; // ISO timestamp from DB
 };
 

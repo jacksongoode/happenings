@@ -282,9 +282,9 @@ export class D1LinkService {
 
 				const otherReference = await this.db
 					.prepare(
-						`SELECT id FROM happenings WHERE (url = ? OR json_extract(details_json, '$.image') = ? OR json_extract(details_json, '$.previewThumbnail') = ?) ${excludeClause} LIMIT 1`,
+						`SELECT id FROM happenings WHERE (url = ? OR json_extract(details_json, '$.image') = ?) ${excludeClause} LIMIT 1`,
 					)
-					.bind(imageUrl, imageUrl, imageUrl, ...excludeIds)
+					.bind(imageUrl, imageUrl, ...excludeIds)
 					.first();
 
 				if (!otherReference) {

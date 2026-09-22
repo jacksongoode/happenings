@@ -12,13 +12,14 @@ export interface UrlRequest {
 	dataUrl?: string;
 	filename?: string;
 	key?: string;
+	palette?: string[];
 	timezone?: string;
 	language?: string;
 }
 
 export type SourceInput =
 	| { type: "url"; url: string }
-	| { type: "r2Photo"; r2Key: string }
+	| { type: "r2Photo"; r2Key: string; palette?: string[] }
 	| { type: "directPhotoUrl"; photoUrl: string; filename?: string };
 
 export const validateAddRequest = (body: UrlRequest): string => {
@@ -142,8 +143,9 @@ export const processSourceAndCreateEntry = async (
 
 	if (isPhotoSource) {
 		details.url = entryPrimaryUrl;
-		details.previewThumbnail = entryPrimaryUrl;
 		details.image = entryPrimaryUrl;
+		if (sourceInput.type === "r2Photo" && sourceInput.palette)
+			details.palette = sourceInput.palette;
 	}
 
 	details.timezone ||= visitorTimezone;

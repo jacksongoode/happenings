@@ -74,7 +74,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 
 		try {
 			const body = (await c.req.json()) as UrlRequest;
-			const { key, timezone, language } = body;
+			const { key, palette, timezone, language } = body;
 			const visitorTimezone =
 				timezone || c.req.header("X-Client-Timezone") || undefined;
 			const visitorLanguage = language || undefined;
@@ -92,7 +92,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 				eventParserService,
 				linksService,
 				c.env,
-				{ type: "r2Photo", r2Key: key },
+				{ type: "r2Photo", r2Key: key, palette },
 				requestOrigin,
 				visitorTimezone,
 				visitorLanguage,
