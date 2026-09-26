@@ -268,13 +268,6 @@ const API = {
 	},
 
 	/**
-	 * Seeds the user cache from local state to avoid redundant requests.
-	 */
-	setUser: (user: UserCacheData | null) => {
-		userCache = user;
-	},
-
-	/**
 	 * Gets the unique calendar subscription URL for the current user.
 	 */
 	getCalendarUrl: async (): Promise<string> => {

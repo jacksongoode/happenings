@@ -1,9 +1,8 @@
 import type { Hono } from "hono";
 import type { LinkEntry } from "../../../common/types";
 import { isDirectImageUrl } from "../../../common/utils/url";
-import { getMimeTypeExtension } from "../../utils/url-server";
 import { D1LinkService } from "../../services/links";
-import { generateImageHash } from "../../utils/helpers";
+import { storeImage } from "../../utils/helpers";
 import {
 	createErrorResponse,
 	createSuccessResponse,
@@ -34,7 +33,6 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 	api.post("/happenings/upload-image", async (c) => {
 		try {
 			const contentType = c.req.header("Content-Type");
-			const fileExtension = getMimeTypeExtension(contentType);
 			const imageBuffer = await c.req.arrayBuffer();
 
 			if (!imageBuffer || imageBuffer.byteLength === 0) {
@@ -44,24 +42,13 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 				);
 			}
 
-			const shortHashHex = await generateImageHash(imageBuffer);
-			const hashBasedFilename = `${shortHashHex}.${fileExtension}`;
-			const objectKey = `uploads/${hashBasedFilename}`;
-
-			await c.env.IMAGE_BUCKET.put(objectKey, imageBuffer, {
-				httpMetadata: {
-					contentType: contentType || "application/octet-stream",
-				},
-				customMetadata: { filename: hashBasedFilename },
-			});
-
-			return c.json(
-				createSuccessResponse({
-					url: `/images/${objectKey}`,
-					key: objectKey,
-				}),
-				201,
+			const { key } = await storeImage(
+				c.env.IMAGE_BUCKET,
+				imageBuffer,
+				contentType,
 			);
+
+			return c.json(createSuccessResponse({ url: `/images/${key}`, key }), 201);
 		} catch (error: unknown) {
 			console.error("Upload image failed.", error);
 			return handleApiError(c, error, "Failed to upload image");

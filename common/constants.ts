@@ -25,11 +25,6 @@ export const FIELD_FALLBACKS: Record<string, string> = {
 
 export const MAPS_BASE_URL = "https://www.google.com/maps/search/?api=1&query=";
 
-export const AUTH_CONSTANTS = {
-	ANONYMOUS_ID: "anonymous",
-	ANONYMOUS_USER: "anonymous",
-} as const;
-
 export const NETWORK_CONSTANTS = {
 	MAX_FETCH_SIZE_BYTES: 1024 * 1024, // 1MB safety cap for network requests
 	MAX_PROCESSING_HTML_CHARS: 500000, // Max characters to clean/scrape for AI

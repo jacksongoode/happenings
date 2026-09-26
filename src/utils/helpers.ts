@@ -1,5 +1,6 @@
-import type { KVNamespace } from "@cloudflare/workers-types";
+import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import { getDomain } from "../../common/utils/url";
+import { getMimeTypeExtension } from "./url-server";
 
 export async function generateImageHash(buffer: ArrayBuffer): Promise<string> {
 	const hashBuffer = await crypto.subtle.digest("MD5", buffer);
@@ -8,6 +9,21 @@ export async function generateImageHash(buffer: ArrayBuffer): Promise<string> {
 		.map((b) => b.toString(16).padStart(2, "0"))
 		.join("");
 	return fullHashHex.substring(0, 16);
+}
+
+/** Hash + store an image in R2 under uploads/, returning its key and filename. */
+export async function storeImage(
+	bucket: R2Bucket,
+	buffer: ArrayBuffer,
+	contentType: string | null | undefined,
+): Promise<{ key: string; filename: string }> {
+	const filename = `${await generateImageHash(buffer)}.${getMimeTypeExtension(contentType)}`;
+	const key = `uploads/${filename}`;
+	await bucket.put(key, buffer, {
+		httpMetadata: { contentType: contentType || "application/octet-stream" },
+		customMetadata: { filename },
+	});
+	return { key, filename };
 }
 
 export const getFaviconKvKey = (domain: string): string =>

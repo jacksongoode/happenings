@@ -6,9 +6,7 @@ import metascraperTitle from "metascraper-title";
 import type { EntryDetails } from "../../common/types";
 import { NETWORK_CONSTANTS } from "../../common/constants";
 import { isValidUrl } from "../../common/utils/url";
-import { getMimeTypeExtension } from "../utils/url-server";
-import { generateImageHash } from "../utils/helpers";
-import { tryDiscoverAndStoreFavicon } from "../utils/helpers";
+import { storeImage, tryDiscoverAndStoreFavicon } from "../utils/helpers";
 import { networkRequest } from "../utils/network";
 import { ParserRegistry, type Parser } from "./parsers";
 import {
@@ -103,23 +101,16 @@ export class ContentFetcherService {
 				return null;
 			}
 
-			const contentType = response.headers.get("Content-Type");
-			const imageBuffer = await response.arrayBuffer();
-			const shortHashHex = await generateImageHash(imageBuffer);
-			const fileExtension = getMimeTypeExtension(contentType);
-			const objectKey = `uploads/${shortHashHex}.${fileExtension}`;
-
-			await this.imageBucket.put(objectKey, imageBuffer, {
-				httpMetadata: {
-					contentType: contentType || "application/octet-stream",
-				},
-				customMetadata: { filename: `${shortHashHex}.${fileExtension}` },
-			});
+			const { key } = await storeImage(
+				this.imageBucket,
+				await response.arrayBuffer(),
+				response.headers.get("Content-Type"),
+			);
 
 			const domain = baseUrl
 				? baseUrl.replace(/\/+$/, "")
 				: this.publicWorkerUrl;
-			return `${domain}/images/${objectKey}`;
+			return `${domain}/images/${key}`;
 		} catch (error) {
 			console.error("Error persisting Instagram image:", error);
 			return null;

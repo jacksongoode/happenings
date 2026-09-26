@@ -1,23 +1,14 @@
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { LinkEntry } from "../../common/types";
-import { retry } from "../../common/utils/retry";
 import {
 	compareUrls,
 	getDomain,
 	isValidUrl,
 	normalizeEventUrl,
-	normalizeInstagramUrl,
 } from "../../common/utils/url";
 
 // Re-export shared functions needed directly by other client modules
-export {
-	normalizeInstagramUrl,
-	normalizeEventUrl,
-	isValidUrl,
-	compareUrls,
-	getDomain,
-	retry as withRetries,
-};
+export { normalizeEventUrl, isValidUrl, compareUrls, getDomain };
 // Re-export shared types
 export type { LinkEntry };
 
