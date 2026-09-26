@@ -42,7 +42,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 				);
 			}
 
-			const { key } = await storeImage(
+			const key = await storeImage(
 				c.env.IMAGE_BUCKET,
 				imageBuffer,
 				contentType,

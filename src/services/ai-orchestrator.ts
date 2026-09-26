@@ -35,25 +35,34 @@ export class EventParserService {
 		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
 	}
 
-	private async callVision(messages: any, retryDelayMs = 250): Promise<string> {
+	/**
+	 * Single retrying chat call. JSON mode (response_format) is intentionally not
+	 * used — it's unreliable across providers; loose JSON is repaired downstream
+	 * by parseAiResponse/jsonrepair.
+	 */
+	private async callModel(
+		client: AiClient,
+		model: string,
+		messages: any,
+		retryDelayMs = 500,
+		maxTokens?: number,
+	): Promise<string> {
 		return retry(
 			async () => {
 				try {
-					const c = await this.visionClient.chat.completions.create({
-						model: this.visionModel,
-						messages: messages as any,
+					const c = await client.chat.completions.create({
+						model,
+						messages,
 						temperature: 0.1,
-						max_tokens: 2048,
-						// JSON mode (response_format) is unreliable across providers —
-						// some models emit empty or degenerate output under it. Loose
-						// JSON is repaired downstream by parseAiResponse/jsonrepair.
+						...(maxTokens ? { max_tokens: maxTokens } : {}),
 					});
 					const text = c.choices[0]?.message?.content;
-					if (!text) throw new RetriableError("No content in vision response");
+					if (!text) throw new RetriableError("No content in AI response");
 					return text;
 				} catch (err) {
-					console.warn("Vision API error, retrying...", err);
-					throw new RetriableError("Vision API error");
+					if (err instanceof RetriableError) throw err;
+					console.warn("AI API error, retrying...", err);
+					throw new RetriableError("AI API error");
 				}
 			},
 			this.retryCount,
@@ -121,19 +130,23 @@ export class EventParserService {
 			timings.process = performance.now() - processStart;
 
 			const aiStart = performance.now();
-			const text = await this.callVision([
-				{ role: "system", content: processedPrompt },
+			const imageContent = [
 				{
-					role: "user",
-					content: [
-						{
-							type: "text",
-							text: "Extract event details from the following image. Provide the response strictly as JSON.",
-						},
-						{ type: "image_url", image_url: { url: base64Data || photoUrl } },
-					],
+					type: "text",
+					text: "Extract event details from the following image. Provide the response strictly as JSON.",
 				},
-			]);
+				{ type: "image_url", image_url: { url: base64Data || photoUrl } },
+			];
+			const text = await this.callModel(
+				this.visionClient,
+				this.visionModel,
+				[
+					{ role: "system", content: processedPrompt },
+					{ role: "user", content: imageContent },
+				],
+				250,
+				2048,
+			);
 			timings.ai = performance.now() - aiStart;
 			timings.total = performance.now() - startTime;
 
@@ -217,35 +230,20 @@ export class EventParserService {
 
 			const details = parseAiResponse(text, image, decodedUrl);
 
-			if (ctx) {
-				ctx.waitUntil(
-					this.persistAnalysisArtifacts({
-						cacheKey,
-						details,
-						decodedUrl,
-						parserName: parser?.constructor.name,
-						image,
-						initialContent,
-						contentForAI,
-						text,
-						timings,
-						baseUrl,
-					}),
-				);
-			} else {
-				await this.persistAnalysisArtifacts({
-					cacheKey,
-					details,
-					decodedUrl,
-					parserName: parser?.constructor.name,
-					image,
-					initialContent,
-					contentForAI,
-					text,
-					timings,
-					baseUrl,
-				});
-			}
+			const artifacts = {
+				cacheKey,
+				details,
+				decodedUrl,
+				parserName: parser?.constructor.name,
+				image,
+				initialContent,
+				contentForAI,
+				text,
+				timings,
+				baseUrl,
+			};
+			if (ctx) ctx.waitUntil(this.persistAnalysisArtifacts(artifacts));
+			else await this.persistAnalysisArtifacts(artifacts);
 
 			return details;
 		} catch (error) {
@@ -260,7 +258,6 @@ export class EventParserService {
 		visitorLanguage: string | undefined,
 		postDateHint: string | undefined,
 		timings: Record<string, number>,
-		retryDelayMs = 500,
 	): Promise<string | null> {
 		const processedPrompt = this._preparePromptContext(
 			eventPromptTemplate,
@@ -270,33 +267,10 @@ export class EventParserService {
 		);
 
 		const aiStart = performance.now();
-		const text = await retry(
-			async () => {
-				try {
-					const completion = await (
-						this.textClient as any
-					).chat.completions.create({
-						model: this.textModel,
-						messages: [
-							{ role: "system", content: processedPrompt },
-							{ role: "user", content: contentForAI },
-						],
-						temperature: 0.1,
-					});
-					const content = completion.choices[0]?.message?.content;
-					if (!content) {
-						throw new RetriableError("No content in AI text response");
-					}
-					return content;
-				} catch (err) {
-					if (err instanceof RetriableError) throw err;
-					console.warn("AI text API error, retrying...", err);
-					throw new RetriableError("AI text API error");
-				}
-			},
-			this.retryCount,
-			retryDelayMs,
-		).catch((err) => {
+		const text = await this.callModel(this.textClient, this.textModel, [
+			{ role: "system", content: processedPrompt },
+			{ role: "user", content: contentForAI },
+		]).catch((err) => {
 			console.error("AI text API error (after retries):", err);
 			return null;
 		});

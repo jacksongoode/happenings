@@ -11,19 +11,19 @@ export async function generateImageHash(buffer: ArrayBuffer): Promise<string> {
 	return fullHashHex.substring(0, 16);
 }
 
-/** Hash + store an image in R2 under uploads/, returning its key and filename. */
+/** Hash + store an image in R2 under uploads/, returning its object key. */
 export async function storeImage(
 	bucket: R2Bucket,
 	buffer: ArrayBuffer,
 	contentType: string | null | undefined,
-): Promise<{ key: string; filename: string }> {
+): Promise<string> {
 	const filename = `${await generateImageHash(buffer)}.${getMimeTypeExtension(contentType)}`;
 	const key = `uploads/${filename}`;
 	await bucket.put(key, buffer, {
 		httpMetadata: { contentType: contentType || "application/octet-stream" },
 		customMetadata: { filename },
 	});
-	return { key, filename };
+	return key;
 }
 
 export const getFaviconKvKey = (domain: string): string =>

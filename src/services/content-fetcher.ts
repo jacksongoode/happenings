@@ -101,7 +101,7 @@ export class ContentFetcherService {
 				return null;
 			}
 
-			const { key } = await storeImage(
+			const key = await storeImage(
 				this.imageBucket,
 				await response.arrayBuffer(),
 				response.headers.get("Content-Type"),
