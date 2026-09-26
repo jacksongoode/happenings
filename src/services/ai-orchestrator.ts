@@ -157,7 +157,6 @@ export class EventParserService {
 			);
 
 			await this.persistAnalysisArtifacts({
-				cacheKey: `analysis:photo:${photoUrl}`,
 				details,
 				decodedUrl: photoUrl,
 				parserName: "vision",
@@ -190,7 +189,6 @@ export class EventParserService {
 		const timings: Record<string, number> = {};
 
 		const decodedUrl = decodeURIComponent(url);
-		const cacheKey = `analysis:${decodedUrl}`;
 		let image: string | undefined;
 
 		try {
@@ -232,7 +230,6 @@ export class EventParserService {
 			const details = parseAiResponse(text, image, decodedUrl);
 
 			const artifacts = {
-				cacheKey,
 				details,
 				decodedUrl,
 				parserName: parser?.constructor.name,
@@ -301,7 +298,6 @@ export class EventParserService {
 	}
 
 	private async persistAnalysisArtifacts(params: {
-		cacheKey: string;
 		details: EntryDetails;
 		decodedUrl: string;
 		parserName: string | undefined;
@@ -313,7 +309,6 @@ export class EventParserService {
 		baseUrl?: string;
 	}): Promise<void> {
 		const {
-			cacheKey,
 			details,
 			decodedUrl,
 			parserName,
@@ -340,17 +335,12 @@ export class EventParserService {
 				baseUrl,
 			);
 
-			await Promise.all([
-				this.kv.put(cacheKey, JSON.stringify(details), {
-					expirationTtl: 86400,
-				}),
-				this.debugLogger.updateDebugSession(debugUrl, {
-					...baseDebugInfo,
-					aiResponse: text,
-					performance: timings,
-					parsedResponse: details,
-				}),
-			]);
+			await this.debugLogger.updateDebugSession(debugUrl, {
+				...baseDebugInfo,
+				aiResponse: text,
+				performance: timings,
+				parsedResponse: details,
+			});
 		} catch (error) {
 			console.warn("Non-critical analysis persistence failed:", error);
 		}

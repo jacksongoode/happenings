@@ -1,6 +1,6 @@
 import { decodeHTML } from "entities";
 import type { Hono } from "hono";
-import { isSafeUrl } from "../../utils/url-server";
+import { isValidUrl } from "../../../common/utils/url";
 import { getFaviconKvKey } from "../../utils/helpers";
 import { networkRequest } from "../../utils/network";
 import { createErrorResponse, handleApiError } from "../helpers";
@@ -16,11 +16,8 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 			);
 
 		const targetUrl = decodeHTML(targetUrlParam);
-		if (!isSafeUrl(targetUrl))
-			return c.json(
-				createErrorResponse("Invalid or unsafe URL", null, 400),
-				400,
-			);
+		if (!isValidUrl(targetUrl))
+			return c.json(createErrorResponse("Invalid URL", null, 400), 400);
 
 		try {
 			const response = await networkRequest(targetUrl);

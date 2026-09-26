@@ -41,29 +41,6 @@ export const normalizeEventUrlFull = (url: string): string => {
 	}
 };
 
-const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
-
-/**
- * Cheap defense-in-depth check before fetching a user-supplied URL.
- *
- * Cloudflare Workers already refuse to fetch private/loopback/disallowed IPs —
- * including DNS rebinding and redirect targets, since the runtime validates the
- * resolved address ("resolves to a local or disallowed IP"). So this is not the
- * primary protection. We reject IP literals generically instead of enumerating
- * private ranges: real event/image sources are always hostnames, and any
- * hand-maintained range or DNS-rebinding list would be incomplete anyway.
- */
-export const isSafeUrl = (url: string): boolean => {
-	try {
-		const u = new URL(url);
-		if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-		const host = u.hostname.replace(/^\[|\]$/g, "");
-		return !(host.includes(":") || IPV4_RE.test(host));
-	} catch {
-		return false;
-	}
-};
-
 export const determineReferer = (targetUrl: string): string | null => {
 	try {
 		const { origin, hostname } = new URL(targetUrl);
