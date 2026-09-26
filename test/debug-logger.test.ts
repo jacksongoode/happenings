@@ -3,6 +3,8 @@ import { type DebugInfo, DebugLogger } from "../src/services/debug-logger";
 
 import { createMockKV } from "./helpers/mock-kv";
 
+const USER = "user-1";
+
 const baseInfo = (): Omit<DebugInfo, "aiResponse" | "parsedResponse"> => ({
 	url: "https://example.com/event/123",
 	parser: "ExampleParser",
@@ -14,17 +16,28 @@ const baseInfo = (): Omit<DebugInfo, "aiResponse" | "parsedResponse"> => ({
 	processedContent: "Title",
 });
 
+/** KV key for a debug page, matching the owner-scoped layout. */
+const scopedKey = (debugUrl: string, userId = USER) => {
+	const filename = debugUrl.split("/").pop();
+	if (!filename) throw new Error("Unexpected debug URL format");
+	return `debug:${userId}:${filename}`;
+};
+
+const filenameOf = (debugUrl: string) => {
+	const filename = debugUrl.split("/").pop();
+	if (!filename) throw new Error("Unexpected debug URL format");
+	return filename;
+};
+
 describe("unit/services/DebugLogger", () => {
 	it("produces a relative debug URL when no baseUrl is provided", async () => {
-		const kv = createMockKV();
-		const logger = new DebugLogger(kv);
+		const logger = new DebugLogger(createMockKV(), USER);
 		const url = await logger.createDebugSession(baseInfo());
 		expect(url).toMatch(/^\/api\/debug\/content\/debug-/);
 	});
 
 	it("produces an absolute debug URL when baseUrl is provided", async () => {
-		const kv = createMockKV();
-		const logger = new DebugLogger(kv);
+		const logger = new DebugLogger(createMockKV(), USER);
 		const url = await logger.createDebugSession(
 			baseInfo(),
 			"https://prod.example",
@@ -36,13 +49,9 @@ describe("unit/services/DebugLogger", () => {
 
 	it("stores initial (processing) HTML and escapes original content", async () => {
 		const kv = createMockKV();
-		const logger = new DebugLogger(kv);
+		const logger = new DebugLogger(kv, USER);
 		const url = await logger.createDebugSession(baseInfo());
-		const filenamePart = url.split("/").pop();
-		expect(filenamePart).toBeTruthy();
-		if (!filenamePart) throw new Error("Unexpected debug URL format");
-		const filename = filenamePart;
-		const stored = await kv.get(`debug:${filename}`);
+		const stored = await kv.get(scopedKey(url));
 		expect(stored).toBeTruthy();
 		expect(stored).toContain("processing");
 		// Ensure script tag was escaped
@@ -51,17 +60,13 @@ describe("unit/services/DebugLogger", () => {
 
 	it("updates session with AI raw + parsed response and preserves ordering", async () => {
 		const kv = createMockKV();
-		const logger = new DebugLogger(kv);
+		const logger = new DebugLogger(kv, USER);
 		const url = await logger.createDebugSession(baseInfo());
-		const filenamePart = url.split("/").pop();
-		expect(filenamePart).toBeTruthy();
-		if (!filenamePart) throw new Error("Unexpected debug URL format");
-		const filename = filenamePart;
+		const key = scopedKey(url);
 
 		// Verify initial (processing) state
-		const initial = await kv.get(`debug:${filename}`);
+		const initial = await kv.get(key);
 		expect(initial).toBeTruthy();
-		if (!initial) throw new Error("Missing initial debug HTML");
 		expect(initial).toContain("processing");
 
 		// Perform update
@@ -72,7 +77,7 @@ describe("unit/services/DebugLogger", () => {
 		});
 
 		// Re-fetch after update
-		const updated = await kv.get(`debug:${filename}`);
+		const updated = await kv.get(key);
 		expect(updated).toBeTruthy();
 		if (!updated) throw new Error("Missing updated debug HTML");
 
@@ -99,7 +104,7 @@ describe("unit/services/DebugLogger", () => {
 
 	it("does nothing when updateDebugSession called with empty URL", async () => {
 		const kv = createMockKV();
-		const logger = new DebugLogger(kv);
+		const logger = new DebugLogger(kv, USER);
 		await logger.updateDebugSession("", {
 			...baseInfo(),
 			aiResponse: "{}",
@@ -108,5 +113,19 @@ describe("unit/services/DebugLogger", () => {
 		// KV should remain empty
 		const list = await kv.list({ prefix: "debug:" });
 		expect(list.keys.length).toBe(0);
+	});
+
+	it("scopes debug content to its owner", async () => {
+		const kv = createMockKV();
+		const owner = new DebugLogger(kv, "owner-1");
+		const url = await owner.createDebugSession(baseInfo());
+		const filename = filenameOf(url);
+
+		expect(await owner.getContent(filename)).toContain("processing");
+		// A different user (or anonymous) must not be able to read it.
+		expect(
+			await new DebugLogger(kv, "intruder-2").getContent(filename),
+		).toBeNull();
+		expect(await new DebugLogger(kv).getContent(filename)).toBeNull();
 	});
 });

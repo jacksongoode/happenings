@@ -54,7 +54,6 @@ export function createApiRouter(): Hono<HonoEnv> {
 			path.endsWith("/register") ||
 			path.endsWith("/logout") ||
 			path.includes("/calendar/") ||
-			path.includes("/debug/content/") ||
 			path.includes("/proxy") ||
 			path.includes("/favicon");
 
@@ -150,6 +149,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 					: "qwen/qwen3.6-27b"),
 			env.RETRY_COUNT || 3,
 			fetcher,
+			c.get("user")?.id,
 		);
 
 		c.set("services", { eventParserService });

@@ -1,5 +1,5 @@
 import type { Hono } from "hono";
-import { createErrorResponse, createSuccessResponse } from "../helpers";
+import { createErrorResponse } from "../helpers";
 import type { AuthenticatedEnv } from "../index";
 
 export const registerDebugRoutes = (api: Hono<AuthenticatedEnv>) => {
@@ -14,24 +14,15 @@ export const registerDebugRoutes = (api: Hono<AuthenticatedEnv>) => {
 			if (!content) return c.text("Debug content not found", 404);
 
 			return new Response(content, {
-				headers: { "Content-Type": "text/html; charset=utf-8" },
+				headers: {
+					"Content-Type": "text/html; charset=utf-8",
+					"Cache-Control": "no-store",
+					"X-Content-Type-Options": "nosniff",
+				},
 			});
 		} catch (error) {
 			return c.json(
 				createErrorResponse("Failed to fetch debug content", error),
-				500,
-			);
-		}
-	});
-
-	api.get("/debug/list", async (c) => {
-		const { eventParserService } = c.get("services");
-		try {
-			const list = await eventParserService.listDebugFiles();
-			return c.json(createSuccessResponse(list));
-		} catch (error) {
-			return c.json(
-				createErrorResponse("Failed to list debug sessions", error),
 				500,
 			);
 		}

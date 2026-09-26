@@ -41,48 +41,24 @@ export const normalizeEventUrlFull = (url: string): string => {
 	}
 };
 
+const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
 /**
- * Check if a URL is safe to fetch from our infrastructure.
- * Prevents SSRF by blocking local/internal addresses.
+ * Cheap defense-in-depth check before fetching a user-supplied URL.
+ *
+ * Cloudflare Workers already refuse to fetch private/loopback/disallowed IPs —
+ * including DNS rebinding and redirect targets, since the runtime validates the
+ * resolved address ("resolves to a local or disallowed IP"). So this is not the
+ * primary protection. We reject IP literals generically instead of enumerating
+ * private ranges: real event/image sources are always hostnames, and any
+ * hand-maintained range or DNS-rebinding list would be incomplete anyway.
  */
 export const isSafeUrl = (url: string): boolean => {
 	try {
 		const u = new URL(url);
 		if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-
-		const h = u.hostname.toLowerCase();
-
-		// Basic blocklist for local/internal hostnames
-		if (
-			h === "localhost" ||
-			h === "0.0.0.0" ||
-			h.endsWith(".local") ||
-			h.endsWith(".internal")
-		) {
-			return false;
-		}
-
-		// IPv4 Private & Reserved Ranges
-		if (h === "127.0.0.1" || h.startsWith("127.")) return false;
-		if (h.startsWith("10.")) return false;
-		if (h.startsWith("172.")) {
-			const parts = h.split(".");
-			const secondOctet = Number.parseInt(parts[1], 10);
-			if (secondOctet >= 16 && secondOctet <= 31) return false;
-		}
-		if (h.startsWith("192.168.")) return false;
-		if (h.startsWith("169.254.")) return false;
-		if (h.startsWith("100.")) {
-			const parts = h.split(".");
-			const secondOctet = Number.parseInt(parts[1], 10);
-			if (secondOctet >= 64 && secondOctet <= 127) return false;
-		}
-
-		// IPv6 Local/Private
-		if (h === "::1" || h.startsWith("fe80:") || h.startsWith("fd"))
-			return false;
-
-		return true;
+		const host = u.hostname.replace(/^\[|\]$/g, "");
+		return !(host.includes(":") || IPV4_RE.test(host));
 	} catch {
 		return false;
 	}

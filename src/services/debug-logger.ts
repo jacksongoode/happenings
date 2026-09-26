@@ -21,7 +21,10 @@ export interface DebugInfo {
 }
 
 export class DebugLogger {
-	constructor(private kv: KVNamespace) {}
+	constructor(
+		private kv: KVNamespace,
+		private userId?: string,
+	) {}
 
 	async createDebugSession(
 		info: Omit<DebugInfo, "aiResponse" | "parsedResponse">,
@@ -60,7 +63,17 @@ export class DebugLogger {
 	}
 
 	private kvKey(filename: string) {
-		return `debug:${filename}`;
+		return `debug:${this.userId ?? "anonymous"}:${filename}`;
+	}
+
+	/** Read a debug page, scoped to the owner so other users can't retrieve it. */
+	async getContent(filename: string): Promise<string | null> {
+		try {
+			return await this.kv.get(this.kvKey(filename));
+		} catch (error) {
+			console.error("Failed to retrieve debug content:", error);
+			return null;
+		}
 	}
 
 	private buildPath(filename: string) {

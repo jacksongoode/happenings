@@ -29,8 +29,9 @@ export class EventParserService {
 		private visionModel: string,
 		private retryCount: number,
 		private fetcher: ContentFetcherService,
+		private userId?: string,
 	) {
-		this.debugLogger = new DebugLogger(this.kv);
+		this.debugLogger = new DebugLogger(this.kv, this.userId);
 		// Remove trailing slash if present
 		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
 	}
@@ -355,24 +356,8 @@ export class EventParserService {
 		}
 	}
 
-	/** Utility method to retrieve debug content from KV storage. */
+	/** Retrieve the requesting user's debug content; other owners get null. */
 	async getDebugContent(filename: string): Promise<string | null> {
-		try {
-			return await this.kv.get(`debug:${filename}`);
-		} catch (error) {
-			console.error("Failed to retrieve debug content:", error);
-			return null;
-		}
-	}
-
-	/** List all debug files stored in KV. */
-	async listDebugFiles(): Promise<string[]> {
-		try {
-			const list = await this.kv.list({ prefix: "debug:" });
-			return list.keys.map((key) => key.name.replace("debug:", ""));
-		} catch (error) {
-			console.error("Failed to list debug files:", error);
-			return [];
-		}
+		return this.debugLogger.getContent(filename);
 	}
 }
