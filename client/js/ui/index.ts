@@ -229,7 +229,7 @@ const toggleSection = (sectionLi: HTMLElement) => {
 	const isExpanding = sectionLi.getAttribute("aria-expanded") !== "true";
 	setExpansionState(sectionLi, isExpanding);
 	const toggleButton = sectionLi.querySelector(".toggle-indicator");
-	if (toggleButton) toggleButton.classList.toggle("rotate-90", isExpanding);
+	if (toggleButton) toggleButton.classList.toggle("rotate-180", isExpanding);
 };
 
 const handleClearPast = async (btn: HTMLButtonElement) => {

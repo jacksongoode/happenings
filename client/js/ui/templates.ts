@@ -9,11 +9,13 @@ const ICONS: Record<string, string> = {
 	info: `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`,
 	"minimize-2": `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minimize-2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/></svg>`,
 	"log-in": `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-in"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/></svg>`,
+	"chevron-down": `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down"><path d="m6 9 6 6 6-6"/></svg>`,
 };
 
+/** Inline SVG by name; returns "" for unknown names (no runtime icon lib). */
 export const Icon = (name: string, size = 16) => {
-	const svg = ICONS[name] || `<i data-lucide="${name}"></i>`;
-	return svg.replace(/SIZE/g, size.toString());
+	const svg = ICONS[name];
+	return svg ? svg.replace(/SIZE/g, size.toString()) : "";
 };
 
 const Favicon = (
@@ -206,7 +208,7 @@ const CollapsibleSectionHeader = (
 		</div>
 		<div class="flex items-center gap-2 ml-4">
 			${extra || ""}
-			<span class="toggle-indicator text-lg text-neutral-500 dark:text-neutral-400 transition-transform duration-300 ${isExpanded ? "rotate-90" : ""}">→</span>
+			<span class="toggle-indicator text-neutral-500 dark:text-neutral-400 transition-transform duration-300 ${isExpanded ? "rotate-180" : ""}">${Icon("chevron-down", 20)}</span>
 		</div>
 	</div>`;
 
