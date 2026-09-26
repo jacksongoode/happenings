@@ -27,6 +27,7 @@ export interface FetchResult {
 	contentForAI: string;
 	imageUploadPromise: Promise<string | null>;
 	postDateHint?: string;
+	timezoneHint?: string;
 	image?: string;
 }
 
@@ -35,6 +36,7 @@ interface ProcessResult {
 	image?: string;
 	imageUploadPromise: Promise<string | null>;
 	postDateHint?: string;
+	timezoneHint?: string;
 }
 
 const scraper = metascraper([
@@ -180,6 +182,7 @@ export class ContentFetcherService {
 			image,
 			imageUploadPromise,
 			postDateHint: details?.startDate,
+			timezoneHint: details?.timezone,
 		};
 	}
 
@@ -224,6 +227,7 @@ export class ContentFetcherService {
 			image,
 			imageUploadPromise,
 			postDateHint: structured?.startDate,
+			timezoneHint: structured?.timezone,
 		};
 	}
 

@@ -198,6 +198,7 @@ export class EventParserService {
 				contentForAI,
 				imageUploadPromise,
 				postDateHint,
+				timezoneHint,
 				image: initialImage,
 			} = await this.fetcher.fetchAndPrepareContent(
 				decodedUrl,
@@ -228,6 +229,9 @@ export class EventParserService {
 			);
 
 			const details = parseAiResponse(text, image, decodedUrl);
+			// The model may not see an explicit zone (e.g. a JSON-LD offset);
+			// fall back to the deterministic hint from the source.
+			if (!details.timezone && timezoneHint) details.timezone = timezoneHint;
 
 			const artifacts = {
 				details,

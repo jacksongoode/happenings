@@ -173,6 +173,26 @@ describe("Calendar Generator (ICS)", () => {
 		expect(ics).toContain("DTEND:20260815T213000Z");
 	});
 
+	it("should convert fixed UTC offsets (JSON-LD) to the correct instant", () => {
+		// 19:00 at -07:00 is 02:00 UTC the next day.
+		const entries: LinkEntry[] = [
+			{
+				id: "offset-event",
+				url: "https://example.com/offset",
+				details: {
+					title: "Offset Event",
+					startDate: "2026-10-22",
+					startTime: "19:00",
+					timezone: "-07:00",
+				},
+			},
+		];
+
+		const ics = generateICS(entries);
+		expect(ics).toContain("DTSTART:20261023T020000Z");
+		expect(ics).toContain("DTEND:20261023T030000Z");
+	});
+
 	it("should pass through IANA names that aren't abbreviations", () => {
 		// timezone-soft is abbreviation-focused; longer IANA paths use the Intl fallback.
 		const entries: LinkEntry[] = [

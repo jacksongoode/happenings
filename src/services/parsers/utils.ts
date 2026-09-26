@@ -137,7 +137,11 @@ export function fromSchemaEvent(event: any): EntryDetails | null {
 	const addr = typeof loc.address === "object" ? loc.address : {};
 	const startIso = event.startDate;
 	const endIso = event.endDate;
-	const { date: startDate, time: startTime } = parseIsoDateTime(startIso);
+	const {
+		date: startDate,
+		time: startTime,
+		timezone,
+	} = parseIsoDateTime(startIso);
 	const { date: endDate, time: endTime } = parseIsoDateTime(endIso);
 	const location =
 		[
@@ -171,6 +175,7 @@ export function fromSchemaEvent(event: any): EntryDetails | null {
 		endDate,
 		startTime,
 		endTime,
+		timezone,
 		time: [startTime, endTime].filter(Boolean).join(" - ") || undefined,
 		sortDateTime: startIso,
 		isPhysicalLocation: loc["@type"] === "Place",

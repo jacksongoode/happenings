@@ -32,7 +32,7 @@ export type EntryDetails = {
 	endDate?: string; // YYYY-MM-DD (only if range)
 	startTime?: string; // HH:mm A (e.g., "07:30 PM") or HH:mm (24hr)
 	endTime?: string; // HH:mm A or HH:mm (only if range or specific duration)
-	timezone?: string; // IANA timezone string (e.g., "America/Los_Angeles")
+	timezone?: string; // IANA zone (e.g. "America/Los_Angeles") or fixed offset ("-07:00")
 
 	// Repeating events
 	isRepeating?: boolean;

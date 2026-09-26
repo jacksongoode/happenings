@@ -23,14 +23,47 @@ export const parseTime = (s: string | undefined): dayjs.Dayjs | null => {
 	return d.isValid() ? d : null;
 };
 
-/** Split an ISO 8601 string into structured date+time fields. */
+// Matches "YYYY-MM-DD" with an optional "T"/space-separated time and offset:
+// "2026-12-25", "2026-10-22T19:00:00-07:00", "2026-09-22 18:30:00 -0700".
+// A bare "YYYY-MM" deliberately does not match, so callers fall back instead of
+// storing a bogus date.
+const ISO_DATE_TIME_RE =
+	/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** Normalize a captured zone ("Z", "+0900", "-07:00") to "±HH:MM". */
+const normalizeUtcOffset = (zone: string): string => {
+	if (zone === "Z" || zone === "z") return "+00:00";
+	const digits = zone.slice(1).replace(":", "");
+	return `${zone[0]}${digits.slice(0, 2)}:${digits.slice(2, 4)}`;
+};
+
+/**
+ * Split an ISO 8601-ish string into validated date + time fields, preserving a
+ * fixed UTC offset when present (e.g. "-07:00"). A bare "YYYY-MM" deliberately
+ * does not match, so callers fall back instead of storing a bogus date.
+ */
 export const parseIsoDateTime = (
 	iso?: string,
-): { date?: string; time?: string } => {
-	if (!iso) return {};
-	const date = iso.slice(0, 10);
-	const time = iso.slice(11, 16) || undefined;
-	return { date, time };
+): { date?: string; time?: string; timezone?: string } => {
+	const match = iso?.trim().match(ISO_DATE_TIME_RE);
+	if (!match) return {};
+
+	const [, year, month, day, hour, minute, zone] = match;
+	const date = `${year}-${month}-${day}`;
+	// Strict parse rejects impossible dates (e.g. 2026-02-30).
+	if (!dayjs(date, DATE_FORMAT, true).isValid()) return {};
+
+	const result: { date?: string; time?: string; timezone?: string } = { date };
+	if (
+		hour !== undefined &&
+		minute !== undefined &&
+		+hour < 24 &&
+		+minute < 60
+	) {
+		result.time = `${hour}:${minute}`;
+	}
+	if (zone) result.timezone = normalizeUtcOffset(zone);
+	return result;
 };
 
 export function isDateInPast(dateStr: string | undefined): boolean {

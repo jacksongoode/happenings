@@ -28,9 +28,30 @@ const parseTime = (s: string) => {
 const IANA_TIMEZONES = new Set(Intl.supportedValuesOf("timeZone"));
 
 /** Accepts abbreviations (PDT, JST) and IANA names (Asia/Tokyo); falls back to UTC. */
+const UTC_OFFSET_RE = /^([+-])(\d{2}):(\d{2})$/;
+
+/**
+ * Accepts abbreviations (PDT, JST), IANA names (Asia/Tokyo) and fixed UTC
+ * offsets ("-07:00"); falls back to UTC. Whole-hour offsets map to the fixed
+ * Etc/GMT zones (whose signs are inverted: Etc/GMT+7 === UTC-7), so callers can
+ * keep using dayjs.tz(...) unchanged.
+ */
 export const resolveTimezone = (tz?: string): string => {
 	const trimmed = tz?.trim();
 	if (!trimmed) return "UTC";
+
+	const offset = trimmed.match(UTC_OFFSET_RE);
+	if (offset) {
+		const hours = Number(offset[2]);
+		const minutes = Number(offset[3]);
+		if (hours === 0 && minutes === 0) return "UTC";
+		if (hours <= 14 && minutes === 0) {
+			const sign = offset[1] === "-" ? "+" : "-";
+			return `Etc/GMT${sign}${hours}`;
+		}
+	}
+	if (/^Etc\/GMT[+-]\d{1,2}$/.test(trimmed)) return trimmed;
+
 	return (
 		tzSoft(trimmed)[0]?.iana ?? (IANA_TIMEZONES.has(trimmed) ? trimmed : "UTC")
 	);
