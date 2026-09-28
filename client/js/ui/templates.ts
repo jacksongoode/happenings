@@ -34,19 +34,20 @@ const Favicon = (
 	if (url.includes("/images/")) {
 		return `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`;
 	}
+	// Show the favicon as soon as we know the domain — even while the rest of
+	// the card is loading (the browser fetches /api/favicon right away).
+	if (faviconUrl) {
+		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
+				<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon"
+				 onerror="this.replaceWith('🌐');">
+			 </div>`;
+	}
 	if (isLoading) {
 		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center">
-			<div class="w-4 h-4 loading-placeholder"></div>
+			<div class="w-6 h-6 rounded-sm loading-placeholder"></div>
 		</div>`;
 	}
-	return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
-				${
-					faviconUrl
-						? `<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon"
-					 onerror="this.replaceWith('🌐');">`
-						: "🌐"
-				}
-			 </div>`;
+	return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">🌐</div>`;
 };
 
 export const Placeholder = (classes: string) =>
