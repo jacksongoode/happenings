@@ -343,6 +343,10 @@
 							if (html && list) {
 								list.innerHTML = html;
 								list.classList.add("list-visible");
+								// Sections are re-rendered (collapsed) from state on mount.
+								list
+									.querySelectorAll("li[data-role]")
+									.forEach((el) => el.remove());
 							}
 						}
 					} catch (e) {}

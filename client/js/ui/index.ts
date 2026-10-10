@@ -283,22 +283,21 @@ const isCollapsibleSection = (role?: string) =>
 
 const createCollapsibleEventsSection = (
 	entries: LinkEntry[],
-	isExpanded: boolean,
 	role: string,
 	sectionId: string,
-	headerFn: (count: number, expanded: boolean) => string,
+	headerFn: (count: number) => string,
 ): HTMLElement => {
 	const sectionLi = document.createElement("li");
 	sectionLi.className = "event-card";
 	sectionLi.tabIndex = 0;
 	sectionLi.setAttribute("role", "button");
-	sectionLi.setAttribute("aria-expanded", String(isExpanded));
+	sectionLi.setAttribute("aria-expanded", "false");
 	sectionLi.dataset.role = role;
 	sectionLi.dataset.sectionId = sectionId;
 
 	sectionLi.innerHTML = `
-		${headerFn(entries.length, isExpanded)}
-		<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700 ${isExpanded ? "expanding" : ""}">
+		${headerFn(entries.length)}
+		<div class="expandedDetails bg-neutral-100/50 dark:bg-neutral-800/50 border-t border-neutral-200 dark:border-neutral-700">
 			<div class="expandedDetails-content"><ul class="events-list space-y-3 px-2 py-4 max-h-[1000px] overflow-y-auto"></ul></div>
 		</div>
 	`;
@@ -344,15 +343,9 @@ const SECTION_HEADERS = {
 	[SECTION_ROLES.past]: PastEventsHeader,
 } as const;
 
-const findSection = (list: HTMLElement, role: string) =>
-	list.querySelector(`li[data-role="${role}"]`) as HTMLElement | null;
-
 export const renderList = (entries: LinkEntry[]): void => {
 	const list = document.getElementById("linkList");
 	if (!list) return;
-
-	const wasExpanded = (role: string) =>
-		findSection(list, role)?.getAttribute("aria-expanded") === "true";
 
 	const repeating: LinkEntry[] = [];
 	const loading: LinkEntry[] = [];
@@ -457,13 +450,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 				return el;
 			}
 			const headerFn = SECTION_HEADERS[role];
-			return createCollapsibleEventsSection(
-				s.data,
-				wasExpanded(role),
-				role,
-				s.id,
-				headerFn,
-			);
+			return createCollapsibleEventsSection(s.data, role, s.id, headerFn);
 		}
 
 		let el = existing.get(s.id);

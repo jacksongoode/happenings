@@ -197,7 +197,6 @@ export const SectionDivider = (label: string) => `
 
 const CollapsibleSectionHeader = (
 	count: number,
-	isExpanded: boolean,
 	label: string,
 	extra?: string,
 ) => `
@@ -209,17 +208,16 @@ const CollapsibleSectionHeader = (
 		</div>
 		<div class="flex items-center gap-2 ml-4">
 			${extra || ""}
-			<span class="toggle-indicator text-neutral-500 dark:text-neutral-400 transition-transform duration-300 ${isExpanded ? "rotate-180" : ""}">${Icon("chevron-down", 20)}</span>
+			<span class="toggle-indicator text-neutral-500 dark:text-neutral-400 transition-transform duration-300">${Icon("chevron-down", 20)}</span>
 		</div>
 	</div>`;
 
-export const PastEventsHeader = (count: number, isExpanded: boolean) =>
+export const PastEventsHeader = (count: number) =>
 	CollapsibleSectionHeader(
 		count,
-		isExpanded,
 		"Past Events",
 		`<button class="clear-past-btn text-xs text-neutral-500 dark:text-neutral-400 transition-opacity duration-200 py-1 px-2 rounded hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Clear all past events">Clear All</button>`,
 	);
 
-export const RepeatingEventsHeader = (count: number, isExpanded: boolean) =>
-	CollapsibleSectionHeader(count, isExpanded, "Repeating Events");
+export const RepeatingEventsHeader = (count: number) =>
+	CollapsibleSectionHeader(count, "Repeating Events");
