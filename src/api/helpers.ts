@@ -51,6 +51,17 @@ export const createSuccessResponse = <T>(data: T): ApiSuccess<T> => ({
 });
 
 /**
+ * Error response ready to return, so routes don't repeat createErrorResponse
+ * alongside the matching status.
+ */
+export const respondError = (
+	c: { json: (body: unknown, status: number) => Response },
+	message: string,
+	status = 500,
+	error: unknown = null,
+) => c.json(createErrorResponse(message, error, status), status);
+
+/**
  * Standardized API error handler to reduce boilerplate in routes.
  */
 export const handleApiError = (
@@ -71,7 +82,7 @@ export const handleApiError = (
 		status = 404;
 	}
 
-	return c.json(createErrorResponse(defaultMessage, error, status), status);
+	return respondError(c, defaultMessage, status, error);
 };
 
 /**

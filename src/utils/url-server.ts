@@ -1,5 +1,5 @@
 import normalizeUrl from "normalize-url";
-import { normalizeInstagramUrl } from "../../common/utils/url";
+import { normalizeInstagramUrl, TRACKING_PARAMS } from "../../common/utils/url";
 
 export * from "../../common/utils/url";
 
@@ -7,20 +7,7 @@ export * from "../../common/utils/url";
 export const URL_NORMALIZATION_OPTIONS = {
 	stripHash: true,
 	stripWWW: true,
-	removeQueryParameters: [
-		/^utm_/i,
-		"fbclid",
-		"gclid",
-		"dclid",
-		"gbraid",
-		"mc_cid",
-		"mc_eid",
-		"_ga",
-		"ref",
-		"source",
-		"campaign",
-		"medium",
-	],
+	removeQueryParameters: TRACKING_PARAMS,
 	forceHttps: true,
 	stripProtocol: false,
 	removeTrailingSlash: true,

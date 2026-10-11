@@ -3,7 +3,6 @@ import { EVENT_CONSTANTS } from "../../common/constants";
 import type { LinkEntry } from "../../common/types";
 import {
 	DISPLAY_DATE_FORMAT,
-	isDateInPast,
 	parseDisplayDateTime,
 } from "../../common/utils/datetime";
 
@@ -14,10 +13,6 @@ function createLocalDate(dateStr: string | undefined): dayjs.Dayjs {
 
 	const { startDate } = parseDisplayDateTime(dateStr);
 	return dayjs(startDate || EVENT_CONSTANTS.FALLBACK_DATE);
-}
-
-export function isInPast(dateStr: string | undefined): boolean {
-	return isDateInPast(dateStr);
 }
 
 export type DateGroup = {

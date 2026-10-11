@@ -16,9 +16,9 @@ import { D1LinkService } from "../../services/links";
 import { resolveTimezone } from "../../utils/datetime-server";
 import type { ServerUser } from "../../utils/auth";
 import {
-	createErrorResponse,
 	createSuccessResponse,
 	handleApiError,
+	respondError,
 } from "../helpers";
 import type { AuthenticatedEnv, HonoEnv } from "../index";
 
@@ -194,10 +194,7 @@ export const registerCalendarRoutes = (api: Hono<HonoEnv>) => {
 				.bind(user.id)
 				.first<any>();
 			if (!storedUser?.calendar_token) {
-				return c.json(
-					createErrorResponse("Calendar token not found", null, 404),
-					404,
-				);
+				return respondError(c, "Calendar token not found", 404);
 			}
 
 			const url = new URL(c.req.url);

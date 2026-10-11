@@ -11,10 +11,10 @@ import {
 	verifyPassword,
 } from "../../utils/auth";
 import {
-	createErrorResponse,
 	createSuccessResponse,
 	handleApiError,
 	NO_CACHE_HEADERS,
+	respondError,
 } from "../helpers";
 import type { AuthenticatedEnv, HonoEnv } from "../index";
 
@@ -38,22 +38,13 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 			const { username, password } = await c.req.json();
 
 			if (!username || !password) {
-				return c.json(
-					createErrorResponse("Username and password are required", null, 400),
-					400,
-				);
+				return respondError(c, "Username and password are required", 400);
 			}
 			if (!isValidUsername(username)) {
-				return c.json(
-					createErrorResponse("Invalid username format.", null, 400),
-					400,
-				);
+				return respondError(c, "Invalid username format.", 400);
 			}
 			if (!isValidEmojiPassword(password)) {
-				return c.json(
-					createErrorResponse("Invalid password format.", null, 400),
-					400,
-				);
+				return respondError(c, "Invalid password format.", 400);
 			}
 
 			const existingUser = await c.env.DB.prepare(
@@ -62,10 +53,7 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				.bind(username)
 				.first();
 			if (existingUser) {
-				return c.json(
-					createErrorResponse("Username already taken", null, 409),
-					409,
-				);
+				return respondError(c, "Username already taken", 409);
 			}
 
 			const userId = crypto.randomUUID();
@@ -99,19 +87,13 @@ export const registerAuthRoutes = (api: Hono<HonoEnv>) => {
 				.first<any>();
 
 			if (!storedUser || !storedUser.password_hash) {
-				return c.json(
-					createErrorResponse("Invalid credentials", null, 401),
-					401,
-				);
+				return respondError(c, "Invalid credentials", 401);
 			}
 
 			const isValid = await verifyPassword(password, storedUser.password_hash);
 
 			if (!isValid) {
-				return c.json(
-					createErrorResponse("Invalid credentials", null, 401),
-					401,
-				);
+				return respondError(c, "Invalid credentials", 401);
 			}
 
 			const { sessionId } = await createSession(c.env.DB as any, storedUser.id);

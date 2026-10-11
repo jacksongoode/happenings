@@ -17,7 +17,7 @@ describe("common/utils/url: normalizeEventUrl (light)", () => {
 	it("removes common tracking parameters", () => {
 		expect(
 			normalizeEventUrl(
-				"https://example.com?utm_source=test&fbclid=123&keep=me",
+				"https://example.com?utm_source=test&fbclid=123&dclid=1&ref=x&keep=me",
 			),
 		).toBe("https://example.com/?keep=me");
 	});

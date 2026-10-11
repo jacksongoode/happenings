@@ -106,23 +106,19 @@ export function createApiRouter(): Hono<HonoEnv> {
 		const env = c.env;
 
 		const textProvider = env.AI_PROVIDER as AiProvider;
-		const textClient = AiClientFactory.createClient(
-			textProvider,
-			env.GROQ_API_KEY,
-			env.CEREBRAS_API_KEY,
-			env.AI as any,
-			env.OPENROUTER_API_KEY,
-		);
 		// Vision can use a different provider/model than text; default to the
 		// same provider when VISION_PROVIDER is unset.
 		const visionProvider: AiProvider = env.VISION_PROVIDER || textProvider;
-		const visionClient = AiClientFactory.createClient(
-			visionProvider,
-			env.GROQ_API_KEY,
-			env.CEREBRAS_API_KEY,
-			env.AI as any,
-			env.OPENROUTER_API_KEY,
-		);
+		const createClient = (provider: AiProvider) =>
+			AiClientFactory.createClient(
+				provider,
+				env.GROQ_API_KEY,
+				env.CEREBRAS_API_KEY,
+				env.AI as any,
+				env.OPENROUTER_API_KEY,
+			);
+		const textClient = createClient(textProvider);
+		const visionClient = createClient(visionProvider);
 
 		const fetcher = new ContentFetcherService(
 			env.HAPPENINGS as KVNamespace,

@@ -2,13 +2,13 @@ import { onSet } from "nanostores";
 import dayjs from "dayjs";
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
-import { DATE_FORMAT } from "../../../common/utils/datetime";
+import { DATE_FORMAT, isDateInPast } from "../../../common/utils/datetime";
 import { API } from "../api";
 import { handleDeleteById } from "../app";
 import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
-import { groupEntriesByDate, isInPast } from "../controllers";
+import { groupEntriesByDate } from "../controllers";
 import { sortEntries } from "../utils";
 import {
 	CardExpanded,
@@ -236,10 +236,7 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 	const pastIds = $localEntries
 		.get()
 		.filter(
-			(entry) =>
-				entry.details?.date &&
-				isInPast(entry.details.date) &&
-				!entry.details?.isRepeating,
+			(entry) => !entry.details?.isRepeating && isPastEvent(entry.details),
 		)
 		.map((entry) => entry.id)
 		.filter(Boolean) as string[];
@@ -280,6 +277,12 @@ const isCollapsibleSection = (role?: string) =>
 	Object.values(SECTION_ROLES).includes(
 		role as (typeof SECTION_ROLES)[keyof typeof SECTION_ROLES],
 	);
+
+/** True when an entry belongs in the collapsed Past Events section. */
+const isPastEvent = (details?: EntryDetails | null): boolean => {
+	if (!details?.date || details.date === EVENT_CONSTANTS.DATE_TBD) return false;
+	return isDateInPast(details.endDate || details.startDate || details.date);
+};
 
 const createCollapsibleEventsSection = (
 	entries: LinkEntry[],
@@ -370,10 +373,10 @@ export const renderList = (entries: LinkEntry[]): void => {
 			const isTBD = !d.date || d.date === EVENT_CONSTANTS.DATE_TBD;
 			if (isTBD) {
 				undated.push(e);
+			} else if (isPastEvent(d)) {
+				past.push(e);
 			} else {
-				const dateToCheck = d.endDate || d.startDate || d.date;
-				if (isInPast(dateToCheck)) past.push(e);
-				else future.push(e);
+				future.push(e);
 			}
 		}
 	});

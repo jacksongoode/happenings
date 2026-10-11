@@ -3,21 +3,16 @@ import type { Hono } from "hono";
 import { isValidUrl } from "../../../common/utils/url";
 import { getFaviconKvKey } from "../../utils/helpers";
 import { networkRequest } from "../../utils/network";
-import { createErrorResponse, handleApiError } from "../helpers";
+import { handleApiError, respondError } from "../helpers";
 import type { HonoEnv } from "../index";
 
 export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 	api.get("/proxy", async (c) => {
 		const targetUrlParam = c.req.query("url");
-		if (!targetUrlParam)
-			return c.json(
-				createErrorResponse("Missing URL parameter", null, 400),
-				400,
-			);
+		if (!targetUrlParam) return respondError(c, "Missing URL parameter", 400);
 
 		const targetUrl = decodeHTML(targetUrlParam);
-		if (!isValidUrl(targetUrl))
-			return c.json(createErrorResponse("Invalid URL", null, 400), 400);
+		if (!isValidUrl(targetUrl)) return respondError(c, "Invalid URL", 400);
 
 		try {
 			const response = await networkRequest(targetUrl);
@@ -35,8 +30,7 @@ export const registerProxyRoutes = (api: Hono<HonoEnv>) => {
 
 	api.get("/favicon", async (c) => {
 		const domain = c.req.query("domain");
-		if (!domain)
-			return c.json(createErrorResponse("Missing domain", null, 400), 400);
+		if (!domain) return respondError(c, "Missing domain", 400);
 
 		const cache = caches.default;
 		const cacheKey = new Request(c.req.url);

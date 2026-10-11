@@ -45,6 +45,25 @@ export const normalizeInstagramUrl = (url: string): string => {
 };
 
 /**
+ * Query params stripped by normalization. Single source of truth: the frontend
+ * matches these by hand, the backend hands them to 'normalize-url'.
+ */
+export const TRACKING_PARAMS: (string | RegExp)[] = [
+	/^utm_/i,
+	"fbclid",
+	"gclid",
+	"dclid",
+	"gbraid",
+	"mc_cid",
+	"mc_eid",
+	"_ga",
+	"ref",
+	"source",
+	"campaign",
+	"medium",
+];
+
+/**
  * Lightweight normalization for the frontend.
  * Strips tracking params, ensures HTTPS, and removes WWW.
  */
@@ -59,18 +78,15 @@ export const normalizeEventUrl = (url: string): string => {
 		if (u.pathname.endsWith("/") && u.pathname.length > 1) {
 			u.pathname = u.pathname.slice(0, -1);
 		}
-		// Remove common tracking parameters
-		const params = u.searchParams;
-		const toRemove = [
-			"utm_source",
-			"utm_medium",
-			"utm_campaign",
-			"utm_term",
-			"utm_content",
-			"fbclid",
-			"gclid",
-		];
-		toRemove.forEach((p) => params.delete(p));
+		for (const key of [...u.searchParams.keys()]) {
+			if (
+				TRACKING_PARAMS.some((p) =>
+					typeof p === "string" ? p === key : p.test(key),
+				)
+			) {
+				u.searchParams.delete(key);
+			}
+		}
 		return u.toString();
 	} catch {
 		return url;

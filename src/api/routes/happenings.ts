@@ -4,11 +4,11 @@ import { isDirectImageUrl } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
 import { storeImage } from "../../utils/helpers";
 import {
-	createErrorResponse,
 	createSuccessResponse,
 	handleApiError,
 	NO_CACHE_HEADERS,
 	resolveRequestOrigin,
+	respondError,
 } from "../helpers";
 import type { AuthenticatedEnv } from "../index";
 import {
@@ -36,10 +36,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			const imageBuffer = await c.req.arrayBuffer();
 
 			if (!imageBuffer || imageBuffer.byteLength === 0) {
-				return c.json(
-					createErrorResponse("Missing image data in request body", null, 400),
-					400,
-				);
+				return respondError(c, "Missing image data in request body", 400);
 			}
 
 			const key = await storeImage(
@@ -68,10 +65,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			const requestOrigin = resolveRequestOrigin(c);
 
 			if (!key) {
-				return c.json(
-					createErrorResponse("Missing R2 object key", null, 400),
-					400,
-				);
+				return respondError(c, "Missing R2 object key", 400);
 			}
 
 			const linksService = D1LinkService.create(c.env, user);
@@ -136,12 +130,9 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			const ids = body.ids;
 
 			if (!ids || !Array.isArray(ids) || ids.length === 0) {
-				return c.json(
-					createErrorResponse(
-						"Missing or invalid IDs array in request body",
-						null,
-						400,
-					),
+				return respondError(
+					c,
+					"Missing or invalid IDs array in request body",
 					400,
 				);
 			}
@@ -169,19 +160,13 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 		const user = c.get("user");
 		const id = c.req.param("id");
 		if (!id) {
-			return c.json(
-				createErrorResponse("Missing happening ID", null, 400),
-				400,
-			);
+			return respondError(c, "Missing happening ID", 400);
 		}
 
 		try {
 			const body = await c.req.json();
 			if (!body.updates) {
-				return c.json(
-					createErrorResponse("Missing updates payload", null, 400),
-					400,
-				);
+				return respondError(c, "Missing updates payload", 400);
 			}
 
 			const linksService = D1LinkService.create(c.env, user);
