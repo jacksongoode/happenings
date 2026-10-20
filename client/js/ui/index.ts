@@ -316,7 +316,7 @@ const createCollapsibleEventsSection = (
 export const clearInput = (): void => {
 	const linkInput = document.getElementById(
 		"linkInput",
-	) as HTMLInputElement | null;
+	) as HTMLTextAreaElement | null;
 	if (linkInput) linkInput.value = "";
 };
 

@@ -12,6 +12,12 @@ export const isValidUrl = (url: string): boolean => {
 	}
 };
 
+/** Pasted-text entries have no page; their url is `text:<content hash>`. */
+export const TEXT_SOURCE_PREFIX = "text:";
+
+export const isTextSource = (url: string): boolean =>
+	url.startsWith(TEXT_SOURCE_PREFIX);
+
 export const getDomain = (url: string): string => {
 	try {
 		return new URL(url).hostname.replace(/^www\./, "");

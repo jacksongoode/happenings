@@ -1,6 +1,11 @@
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
-import { getDomain, isValidUrl } from "../../common/utils/url";
+import {
+	getDomain,
+	isDirectImageUrl,
+	isValidUrl,
+	TEXT_SOURCE_PREFIX,
+} from "../../common/utils/url";
 import { normalizeEventUrlFull } from "./url-server";
 import type { EventParserService } from "../services/ai-orchestrator";
 import type { D1LinkService } from "../services/links";
@@ -9,6 +14,7 @@ import { Buffer } from "node:buffer";
 
 export interface UrlRequest {
 	url?: string;
+	text?: string;
 	dataUrl?: string;
 	filename?: string;
 	key?: string;
@@ -20,7 +26,8 @@ export interface UrlRequest {
 export type SourceInput =
 	| { type: "url"; url: string }
 	| { type: "r2Photo"; r2Key: string; palette?: string[] }
-	| { type: "directPhotoUrl"; photoUrl: string; filename?: string };
+	| { type: "directPhotoUrl"; photoUrl: string; filename?: string }
+	| { type: "text"; text: string };
 
 export const validateAddRequest = (body: UrlRequest): string => {
 	try {
@@ -41,6 +48,27 @@ export const validateAddRequest = (body: UrlRequest): string => {
 	}
 };
 
+export const toSourceInput = (body: UrlRequest): SourceInput => {
+	if (body.text !== undefined) {
+		const text = String(body.text).trim();
+		if (!text) throw new ValidationError("Text is required", 400);
+		return { type: "text", text };
+	}
+	const url = validateAddRequest(body);
+	return isDirectImageUrl(url)
+		? { type: "directPhotoUrl", photoUrl: url }
+		: { type: "url", url };
+};
+
+/** Content-hash identity, so re-pasting the same text dedupes. */
+const textSourceUrl = async (text: string) =>
+	TEXT_SOURCE_PREFIX +
+	Buffer.from(
+		await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)),
+	)
+		.toString("hex")
+		.slice(0, 32);
+
 export const processSourceAndCreateEntry = async (
 	eventParser: EventParserService,
 	links: D1LinkService,
@@ -53,7 +81,10 @@ export const processSourceAndCreateEntry = async (
 ): Promise<LinkEntry> => {
 	let details: EntryDetails | null = null;
 	let entryPrimaryUrl: string;
-	let isPhotoSource = false;
+	// Photos and text have canonical identities (image URL, content hash); only page URLs are normalized.
+	const isPhotoSource =
+		sourceInput.type === "r2Photo" || sourceInput.type === "directPhotoUrl";
+	const isPageUrl = sourceInput.type === "url";
 
 	switch (sourceInput.type) {
 		case "r2Photo": {
@@ -99,8 +130,6 @@ export const processSourceAndCreateEntry = async (
 
 			// Keep the photo when analysis fails — deleting it would turn transient
 			// AI failures into permanent data loss and prevent retries.
-
-			isPhotoSource = true;
 			break;
 		}
 
@@ -113,7 +142,6 @@ export const processSourceAndCreateEntry = async (
 				undefined,
 				requestOrigin,
 			);
-			isPhotoSource = true;
 			break;
 		}
 
@@ -125,6 +153,19 @@ export const processSourceAndCreateEntry = async (
 				visitorLanguage,
 				requestOrigin,
 				ctx,
+			);
+			break;
+		}
+
+		case "text": {
+			entryPrimaryUrl = await textSourceUrl(sourceInput.text);
+			details = await eventParser.parseEventDetails(
+				entryPrimaryUrl,
+				visitorTimezone,
+				visitorLanguage,
+				requestOrigin,
+				ctx,
+				sourceInput.text,
 			);
 			break;
 		}
@@ -160,5 +201,5 @@ export const processSourceAndCreateEntry = async (
 		);
 	}
 
-	return links.addLink(entryPrimaryUrl, details, isPhotoSource);
+	return links.addLink(entryPrimaryUrl, details, !isPageUrl);
 };

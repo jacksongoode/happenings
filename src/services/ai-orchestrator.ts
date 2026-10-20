@@ -8,7 +8,7 @@ import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
 import { parseAiResponse, getFallback } from "./ai-parser";
-import { ContentFetcherService } from "./content-fetcher";
+import { ContentFetcherService, type FetchResult } from "./content-fetcher";
 import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
 
 /**
@@ -177,6 +177,7 @@ export class EventParserService {
 
 	/**
 	 * Fetches content from a URL, parses it using AI, and extracts event details.
+	 * With `pastedText`, nothing is fetched: `url` is only the entry's identity.
 	 */
 	async parseEventDetails(
 		url: string,
@@ -184,6 +185,7 @@ export class EventParserService {
 		visitorLanguage?: string,
 		baseUrl?: string,
 		ctx?: ExecutionContext,
+		pastedText?: string,
 	) {
 		const startTime = performance.now();
 		const timings: Record<string, number> = {};
@@ -200,11 +202,18 @@ export class EventParserService {
 				postDateHint,
 				timezoneHint,
 				image: initialImage,
-			} = await this.fetcher.fetchAndPrepareContent(
-				decodedUrl,
-				baseUrl,
-				timings,
-			);
+			}: FetchResult = pastedText === undefined
+				? await this.fetcher.fetchAndPrepareContent(
+						decodedUrl,
+						baseUrl,
+						timings,
+					)
+				: {
+						parser: null,
+						initialContent: pastedText,
+						contentForAI: pastedText.slice(0, this.maxContentLength),
+						imageUploadPromise: Promise.resolve(null),
+					};
 			image = initialImage;
 
 			const text =

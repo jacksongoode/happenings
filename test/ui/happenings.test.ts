@@ -632,7 +632,7 @@ describe("UI", () => {
 				]);
 
 				try {
-					await API.addLink(input.value);
+					await API.addLink({ url: input.value });
 				} catch {
 					UI.emit("statusUpdate", { message: "Failed", isError: true });
 					setLocalEntries(

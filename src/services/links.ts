@@ -79,7 +79,7 @@ export class D1LinkService {
 		details: EntryDetails,
 		skipNormalize = false,
 	): Promise<LinkEntry> {
-		if (!isValidUrl(url)) {
+		if (!skipNormalize && !isValidUrl(url)) {
 			throw new Error("Invalid URL provided");
 		}
 		const normalized = skipNormalize ? url : normalizeEventUrl(url);

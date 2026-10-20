@@ -47,43 +47,41 @@ export const initializeData = async () => {
  * Handles success and error cases, reverting the UI on failure.
  */
 /**
- * Validates the URL input field and enables/disables the submit button.
+ * Enables the submit button once there is something to analyze (URL or text).
  */
 function handleInputValidation() {
-	const input = document.getElementById("linkInput") as HTMLInputElement | null;
+	const input = document.getElementById(
+		"linkInput",
+	) as HTMLTextAreaElement | null;
 	const submitBtn = document.querySelector(
 		'form button[type="submit"]',
 	) as HTMLButtonElement | null;
 	if (!input || !submitBtn) return;
 
-	submitBtn.disabled = !isValidUrl(input.value.trim());
+	submitBtn.disabled = !input.value.trim();
 }
 /**
- * Handles the submission of a new URL from the input form.
+ * Handles submission of the input form: a URL is fetched, anything else is
+ * analyzed as pasted text.
  */
 async function handleSubmit(e: Event) {
 	e.preventDefault();
-	const input = getRequiredElement<HTMLInputElement>("linkInput");
-	const url = input.value.trim();
+	const input = getRequiredElement<HTMLTextAreaElement>("linkInput");
+	const value = input.value.trim();
+	if (!value) return;
 
-	if (!isValidUrl(url)) {
-		return UI.emit("statusUpdate", {
-			message: "Please enter a valid URL",
-			isError: true,
-		});
-	}
-
-	const normalizedUrl = normalizeEventUrl(url);
-	if (!normalizedUrl) {
+	const isUrl = isValidUrl(value);
+	const normalizedUrl = isUrl ? normalizeEventUrl(value) : "";
+	if (isUrl && !normalizedUrl) {
 		return UI.emit("statusUpdate", {
 			message: "Could not process this URL",
 			isError: true,
 		});
 	}
 
-	const exists = $localEntries
-		.get()
-		.some((entry) => compareUrls(entry.url, normalizedUrl));
+	const exists =
+		isUrl &&
+		$localEntries.get().some((entry) => compareUrls(entry.url, normalizedUrl));
 	if (exists) {
 		UI.emit("statusUpdate", { message: "Link already exists in your list" });
 		input.focus();
@@ -114,16 +112,23 @@ async function handleSubmit(e: Event) {
 					API_CONFIG.TIMEOUTS.LINK_ANALYSIS,
 				),
 			);
-			return await Promise.race([API.addLink(normalizedUrl), timeoutPromise]);
+			return await Promise.race([
+				API.addLink(isUrl ? { url: normalizedUrl } : { text: value }),
+				timeoutPromise,
+			]);
 		},
 		(response, optimisticEntry) => {
 			const finalEntry = response;
 			if (finalEntry?.id) {
+				// Re-pasted text resolves to an entry already in the list.
+				setLocalEntries(
+					$localEntries.get().filter((entry) => entry.id !== finalEntry.id),
+				);
 				replaceEntry(optimisticEntry.id, finalEntry);
 			}
 		},
-		"Event added successfully from link",
-		"Failed to add event from link",
+		"Event added successfully",
+		"Failed to add event",
 	);
 }
 
@@ -186,9 +191,16 @@ function setupImageDialog() {
 function setupFormHandlers() {
 	const linkInput = document.getElementById(
 		"linkInput",
-	) as HTMLInputElement | null;
+	) as HTMLTextAreaElement | null;
 	if (linkInput) {
 		linkInput.addEventListener("input", handleInputValidation);
+		// Enter submits; Shift+Enter breaks a line in pasted/typed text.
+		linkInput.addEventListener("keydown", (e: KeyboardEvent) => {
+			if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+				e.preventDefault();
+				linkInput.form?.requestSubmit();
+			}
+		});
 		linkInput.addEventListener("paste", async (event: ClipboardEvent) => {
 			await handleDirectPasteImage(event, handlePhotoUpload);
 		});

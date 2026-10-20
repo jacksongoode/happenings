@@ -1,6 +1,5 @@
 import type { Hono } from "hono";
 import type { LinkEntry } from "../../../common/types";
-import { isDirectImageUrl } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
 import { storeImage } from "../../utils/helpers";
 import {
@@ -13,9 +12,8 @@ import {
 import type { AuthenticatedEnv } from "../index";
 import {
 	processSourceAndCreateEntry,
-	type SourceInput,
+	toSourceInput,
 	type UrlRequest,
-	validateAddRequest,
 } from "../../utils/happenings";
 
 export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
@@ -96,15 +94,11 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 		try {
 			const body = (await c.req.json()) as UrlRequest;
 			const { timezone, language } = body;
-			const validatedUrl = validateAddRequest(body);
+			const sourceInput = toSourceInput(body);
 			const visitorTimezone =
 				timezone || c.req.header("X-Client-Timezone") || undefined;
 			const visitorLanguage = language || undefined;
 			const requestOrigin = resolveRequestOrigin(c);
-
-			const sourceInput: SourceInput = isDirectImageUrl(validatedUrl)
-				? { type: "directPhotoUrl", photoUrl: validatedUrl }
-				: { type: "url", url: validatedUrl };
 
 			const linksService = D1LinkService.create(c.env, user);
 			const newEntry = await processSourceAndCreateEntry(

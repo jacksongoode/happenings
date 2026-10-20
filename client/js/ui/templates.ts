@@ -1,5 +1,6 @@
 import { EVENT_CONSTANTS, FIELD_FALLBACKS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
+import { isTextSource } from "../../../common/utils/url";
 import { getFavicon } from "../utils";
 
 const ICONS: Record<string, string> = {
@@ -172,10 +173,14 @@ export const CardExpanded = (
 			</div>`
 					: ""
 			}
-			<div class="details-grid">
+			${
+				isTextSource(url)
+					? ""
+					: `<div class="details-grid">
 				<span class="details-label select-none">Site</span>
 				<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
-			</div>
+			</div>`
+			}
 			<div class="flex justify-between items-center mt-4">
 				<a href="/api/calendar/export/${entryId || ""}" class="btn-subtle" download="${details.title || "event"}.ics">
 					${Icon("calendar-plus")}

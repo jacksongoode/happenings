@@ -12,6 +12,7 @@ import ical, {
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import { DATE_FORMAT, DATE_TIME_FORMATS } from "../../../common/utils/datetime";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
+import { isTextSource } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
 import { resolveTimezone } from "../../utils/datetime-server";
 import type { ServerUser } from "../../utils/auth";
@@ -121,8 +122,9 @@ export const generateICS = (entries: LinkEntry[]): string => {
 
 			// Rich Description with source and attribution
 			let richDescription = description || "";
-			if (entry.url) {
-				richDescription += `\n\nSource: ${entry.url}`;
+			const sourceUrl = isTextSource(entry.url) ? "" : entry.url;
+			if (sourceUrl) {
+				richDescription += `\n\nSource: ${sourceUrl}`;
 			}
 			if (mapLink) {
 				richDescription += `\n\nMap: ${mapLink}`;
@@ -139,7 +141,7 @@ export const generateICS = (entries: LinkEntry[]): string => {
 					: parsedEndDayjs.utc().toDate(),
 				description: richDescription,
 				location: location || "",
-				url: entry.url,
+				url: sourceUrl || undefined,
 				allDay: isAllDay,
 				busystatus: ICalEventBusyStatus.BUSY,
 			};

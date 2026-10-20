@@ -125,10 +125,10 @@ const API = {
 		});
 	},
 
-	addLink: (url: string): Promise<LinkEntry> => {
+	addLink: (source: { url: string } | { text: string }): Promise<LinkEntry> => {
 		return API.request("happenings/analyze", {
 			method: "POST",
-			body: JSON.stringify({ url, ...getUserContext() }),
+			body: JSON.stringify({ ...source, ...getUserContext() }),
 		});
 	},
 
