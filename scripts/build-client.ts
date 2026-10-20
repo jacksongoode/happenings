@@ -66,9 +66,15 @@ const links = preloads
 		(name) => `\t\t<link rel="modulepreload" href="/${name.split("/").pop()}">`,
 	)
 	.join("\n");
+const out = html.replace("</head>", `${links}\n\t</head>`);
+writeFileSync(join(dir, "index.html"), out);
+
+// sw.js precaches this exact build; a new version makes the browser update it
+const files = ["/", ...Object.keys(meta.outputs).map((o) => o.slice(1))];
+const version = Bun.hash(out).toString(36);
 writeFileSync(
-	join(dir, "index.html"),
-	html.replace("</head>", `${links}\n\t</head>`),
+	join(dir, "sw.js"),
+	`const BUILD = ${JSON.stringify({ version, files })};\n${readFileSync("client/sw.js", "utf8")}`,
 );
 console.log(
 	`Preloading ${preloads.length}: ${preloads.map((p) => p.split("/").pop()).join(", ")}`,

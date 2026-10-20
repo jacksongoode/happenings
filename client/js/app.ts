@@ -299,6 +299,13 @@ if (typeof document !== "undefined") {
 		UI.renderList($localEntries.get());
 		// Fetch fresh data without waiting on the lazy auth chunk
 		if ($currentUser.get().isAuthenticated) initializeData();
+		// App-shell cache (deployed only, so dev never serves a stale build); check
+		// for a new deploy on every load since browsers throttle their own checks
+		if (location.protocol === "https:")
+			navigator.serviceWorker
+				?.register("/sw.js")
+				.then((r) => r.update())
+				.catch(console.error);
 
 		// Lazy load auth logic
 		import("./ui/auth").then(
