@@ -1,10 +1,11 @@
 /**
- * Bundle the client and inject <link rel="modulepreload"> for eager chunks
+ * Bundle the client, inline styles.css (first paint needs only the HTML), and
+ * inject <link rel="modulepreload"> for eager chunks
  * into dist/client/index.html (fetches start during HTML parsing; the module
  * script sits at the bottom of <body>). Eager = not reachable exclusively via
  * dynamic imports in the metafile. Runs after copy:client.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dir = "dist/client";
@@ -47,7 +48,12 @@ const preloads = Object.keys(meta.outputs)
 			Object.keys(meta.outputs[out].inputs).some((m) => !lazy.has(m)),
 	)
 	.sort();
-const html = readFileSync(join(dir, "index.html"), "utf8");
+const css = readFileSync(join(dir, "styles.css"), "utf8");
+rmSync(join(dir, "styles.css"));
+const html = readFileSync(join(dir, "index.html"), "utf8").replace(
+	'<link href="/styles.css" rel="stylesheet" />',
+	() => `<style>${css}</style>`,
+);
 const links = preloads
 	.map(
 		(name) => `\t\t<link rel="modulepreload" href="/${name.split("/").pop()}">`,
