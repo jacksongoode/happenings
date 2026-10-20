@@ -348,10 +348,13 @@
 							if (html && list) {
 								list.innerHTML = html;
 								list.classList.add("list-visible");
-								// Sections are re-rendered (collapsed) from state on mount.
-								list
-									.querySelectorAll("li[data-role]")
-									.forEach((el) => el.remove());
+								// Sections always start collapsed; the bundle reuses them on mount.
+								list.querySelectorAll("li[data-role]").forEach((el) => {
+									el.setAttribute("aria-expanded", "false");
+									el.querySelectorAll(".expanding, .rotate-180").forEach((c) =>
+										c.classList.remove("expanding", "rotate-180"),
+									);
+								});
 							}
 						}
 					} catch (e) {}
