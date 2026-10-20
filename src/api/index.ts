@@ -34,6 +34,15 @@ export type AuthenticatedEnv = HonoEnv & {
 	};
 };
 
+/** Hourly caps: [path suffix, bucket, keyed by user or IP, max]. */
+const RATE_LIMITS = [
+	["/happenings/analyze", "analyze", "user", 120],
+	["/happenings/analyze-photo", "analyze", "user", 120],
+	["/happenings/upload-image", "upload", "user", 120],
+	["/register", "register", "ip", 5],
+	["/login", "login", "ip", 20],
+] as const;
+
 /**
  * Creates and configures the Hono API router.
  * All routes registered here are prefixed with /api (from src/index.ts).
@@ -66,26 +75,25 @@ export function createApiRouter(): Hono<HonoEnv> {
 			);
 		}
 
-		// Rate Limit: 60 analysis requests per hour per user
-		const isAnalysisRoute =
-			c.req.path.endsWith("/happenings/analyze") ||
-			c.req.path.endsWith("/happenings/analyze-photo");
-
-		if (user?.id && isAnalysisRoute) {
+		const limit = RATE_LIMITS.find(([suffix]) => path.endsWith(suffix));
+		const id =
+			limit?.[2] === "ip" ? c.req.header("CF-Connecting-IP") : user?.id;
+		if (limit && id) {
+			const [, bucket, , max] = limit;
 			const rl = await checkRateLimit(
 				c.env.HAPPENINGS as any,
-				`analyze:${user.id}`,
-				60,
+				`${bucket}:${id}`,
+				max,
 				3600,
 			);
 			if (!rl.success) {
 				return c.json(
 					{
 						success: false,
-						message: "Analysis limit exceeded. Please try again in an hour.",
+						message: "Too many requests. Please try again in an hour.",
 						error: {
 							message: "Too many requests",
-							details: "Analysis rate limit (60/hr) reached",
+							details: `Rate limit (${max}/hr) reached`,
 						},
 					},
 					429,

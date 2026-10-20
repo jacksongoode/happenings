@@ -29,6 +29,27 @@ describe("Hono Routing & Middleware", () => {
 		expect(body.message).toContain("Unauthorized");
 	});
 
+	it("should rate limit /api/register per IP", async () => {
+		const env = { ...mockEnv, HAPPENINGS: createMockKV() };
+		const register = (ip: string) =>
+			app.request(
+				"/api/register",
+				{
+					method: "POST",
+					headers: { "CF-Connecting-IP": ip },
+					body: JSON.stringify({}),
+				},
+				env,
+			);
+
+		for (let i = 0; i < 5; i++)
+			expect((await register("1.1.1.1")).status).toBe(400);
+		const limited = await register("1.1.1.1");
+		expect(limited.status).toBe(429);
+		expect(limited.headers.get("Retry-After")).toBeTruthy();
+		expect((await register("2.2.2.2")).status).toBe(400);
+	});
+
 	it("should gate owner-scoped calendar export behind auth", async () => {
 		const res = await app.request("/api/calendar/export/evt-1", {}, mockEnv);
 		expect(res.status).toBe(401);
