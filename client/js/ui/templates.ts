@@ -200,7 +200,7 @@ const CollapsibleSectionHeader = (
 	label: string,
 	extra?: string,
 ) => `
-	<div class="event-card-header flex justify-between items-center py-2 px-4 cursor-pointer select-none">
+	<div class="event-card-header flex justify-between items-center h-10 px-4 cursor-pointer select-none">
 		<div class="flex items-center gap-4 min-w-0">
 			<div class="min-w-0">
 				<h3 class="text-sm text-neutral-500 dark:text-neutral-400">${label} (${count})</h3>
