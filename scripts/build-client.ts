@@ -1,6 +1,7 @@
 /**
- * Bundle the client, inline styles.css (first paint needs only the HTML), and
- * inject <link rel="modulepreload"> for eager chunks
+ * Bundle the client (content-hashed entry, so each HTML pins its exact JS),
+ * inline styles.css (first paint needs only the HTML), and inject
+ * <link rel="modulepreload"> for eager chunks
  * into dist/client/index.html (fetches start during HTML parsing; the module
  * script sits at the bottom of <body>). Eager = not reachable exclusively via
  * dynamic imports in the metafile. Runs after copy:client.
@@ -16,6 +17,7 @@ const build = await Bun.build({
 	format: "esm",
 	minify: true,
 	metafile: true,
+	naming: { entry: "[name]-[hash].[ext]" },
 });
 if (!build.success) {
 	console.error(build.logs);
@@ -41,19 +43,24 @@ while (queue.length) {
 	}
 }
 
+const entry = Object.keys(meta.outputs).find(
+	(o) => meta.outputs[o].entryPoint,
+)!;
 const preloads = Object.keys(meta.outputs)
 	.filter(
 		(out) =>
-			out === "./app.js" ||
+			out === entry ||
 			Object.keys(meta.outputs[out].inputs).some((m) => !lazy.has(m)),
 	)
 	.sort();
 const css = readFileSync(join(dir, "styles.css"), "utf8");
 rmSync(join(dir, "styles.css"));
-const html = readFileSync(join(dir, "index.html"), "utf8").replace(
-	'<link href="/styles.css" rel="stylesheet" />',
-	() => `<style>${css}</style>`,
-);
+const html = readFileSync(join(dir, "index.html"), "utf8")
+	.replace(
+		'<link href="/styles.css" rel="stylesheet" />',
+		() => `<style>${css}</style>`,
+	)
+	.replace('src="/app.js"', `src="/${entry.split("/").pop()}"`);
 const links = preloads
 	.map(
 		(name) => `\t\t<link rel="modulepreload" href="/${name.split("/").pop()}">`,

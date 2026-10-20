@@ -1,2 +1,4 @@
+/app-*
+  Cache-Control: public, max-age=31536000, immutable
 /chunk-*
   Cache-Control: public, max-age=31536000, immutable
