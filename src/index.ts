@@ -77,29 +77,6 @@ app.route("/api", createApiRouter());
  * Static Assets Fallback
  * For any route not matched by Hono, serve from Cloudflare Assets.
  */
-app.all("*", async (c) => {
-	if (!c.env.ASSETS) {
-		return c.text("Static assets not configured.", 500);
-	}
-	const res = await c.env.ASSETS.fetch(c.req.raw);
-	const newRes = new Response(res.body, res);
-	const { pathname } = new URL(c.req.url);
-	const noCache = [
-		"/",
-		"/index.html",
-		"/app.js",
-		"/manifest.json",
-		"/styles.css",
-	];
-	newRes.headers.set(
-		"Cache-Control",
-		noCache.includes(pathname)
-			? "no-cache"
-			: /-[a-z0-9]{6,}\.js$/.test(pathname) // hashed chunks (chunk-abc123.js), not app.js
-				? "public, max-age=31536000, immutable"
-				: "public, max-age=3600",
-	);
-	return newRes;
-});
+app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default app;

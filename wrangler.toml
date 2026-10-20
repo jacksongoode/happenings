@@ -43,4 +43,7 @@ remote = true
 directory = "./dist/client" # Directory containing your built client assets (index.html, bundle.js, etc.)
 binding = "ASSETS" # The binding name used in the worker code (env.ASSETS)
 not_found_handling = "single-page-application" # Serve index.html for unmatched routes (good for SPAs)
-run_worker_first = true # Route asset requests through the worker so our Cache-Control logic applies
+run_worker_first = [
+	"/api/*",
+	"/images/*",
+] # Static assets skip the worker; caching lives in client/_headers

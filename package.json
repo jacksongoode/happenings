@@ -12,7 +12,7 @@
 		"build": "bun run clean && bun run generate:user-agents && bun run build:css && bun run copy:client && bun run build:js",
 		"build:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --minify",
 		"build:js": "bun scripts/build-client.ts",
-		"copy:client": "mkdir -p dist/client && cp client/index.html dist/client/index.html && cp client/manifest.json dist/client/manifest.json",
+		"copy:client": "mkdir -p dist/client && cp client/index.html dist/client/index.html && cp client/manifest.json client/_headers dist/client/",
 		"clean": "rm -rf dist",
 		"deploy": "bun run build && wrangler deploy",
 		"preview": "bun run build && wrangler preview",
