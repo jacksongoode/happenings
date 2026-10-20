@@ -30,11 +30,7 @@ export async function initializeAppAuth() {
 	$currentUser.subscribe(syncUserUi);
 
 	const localUser = $currentUser.get();
-	if (localUser?.isAuthenticated) {
-		setAuthenticatedUser(localUser);
-		// Start fetching fresh data immediately if we have a local session
-		initializeData().catch(console.error);
-	}
+	if (localUser?.isAuthenticated) setAuthenticatedUser(localUser);
 
 	try {
 		// Force refresh to bypass cache and verify session with the server
@@ -103,6 +99,7 @@ async function handleAuthSubmit(
 		setAuthenticatedUser(response as any);
 
 		UI.emit("statusUpdate", { message: `Welcome, ${response.username}!` });
+		initializeData();
 		await initializeAppAuth();
 	} catch (error: any) {
 		let errorMessage = "Authentication failed. Please try again.";

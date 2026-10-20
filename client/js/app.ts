@@ -297,6 +297,8 @@ if (typeof document !== "undefined") {
 
 		// Render cached entries immediately to avoid empty list on first paint
 		UI.renderList($localEntries.get());
+		// Fetch fresh data without waiting on the lazy auth chunk
+		if ($currentUser.get().isAuthenticated) initializeData();
 
 		// Lazy load auth logic
 		import("./ui/auth").then(
