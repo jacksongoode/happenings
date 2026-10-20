@@ -29,6 +29,11 @@ describe("Hono Routing & Middleware", () => {
 		expect(body.message).toContain("Unauthorized");
 	});
 
+	it("should gate owner-scoped calendar export behind auth", async () => {
+		const res = await app.request("/api/calendar/export/evt-1", {}, mockEnv);
+		expect(res.status).toBe(401);
+	});
+
 	it("should identify authenticated users via cookie", async () => {
 		// Mock D1 response for session verification
 		const mockUser = { user_id: "user-123", username: "test-user" };
