@@ -40,6 +40,11 @@
 					const user = JSON.parse(l.getItem("happenings_user") || "{}");
 					if (user.isAuthenticated) {
 						doc.classList.add("authenticated");
+						// Start the entries fetch during HTML parse; API.get() reuses it
+						document.head.insertAdjacentHTML(
+							"beforeend",
+							'<link rel="preload" as="fetch" href="/api/happenings" crossorigin="use-credentials">',
+						);
 						if (l.getItem("happenings_list_html"))
 							doc.classList.add("has-cached-entries");
 					} else {
