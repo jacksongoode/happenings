@@ -14,8 +14,6 @@ export interface ApiSuccess<T> {
 	data: T;
 }
 
-export type ApiResponse<T> = ApiError | ApiSuccess<T>;
-
 export class ValidationError extends Error {
 	status: number;
 
@@ -65,7 +63,7 @@ export const respondError = (
  * Standardized API error handler to reduce boilerplate in routes.
  */
 export const handleApiError = (
-	c: any,
+	c: { json: (body: unknown, status: number) => Response },
 	error: unknown,
 	defaultMessage: string,
 ) => {

@@ -150,12 +150,15 @@ const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	return updateEventCard(li, entry);
 };
 
-const updateSectionChildren = (sectionEl: HTMLElement, sectionData: any) => {
+const updateSectionChildren = (
+	sectionEl: HTMLElement,
+	sectionData: { data: LinkEntry[]; label?: string; type?: string },
+) => {
 	const container =
 		sectionEl.querySelector(".events-list") ||
 		sectionEl.querySelector(".events-container");
 	if (!container) return;
-	const newEntries = sectionData.data as LinkEntry[];
+	const newEntries = sectionData.data;
 	const existingCardsMap = new Map<string, HTMLElement>();
 	container.querySelectorAll("li.event-card[data-id]").forEach((card) => {
 		const htmlCard = card as HTMLElement;
