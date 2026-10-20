@@ -2,13 +2,13 @@ import { onSet } from "nanostores";
 import dayjs from "dayjs";
 import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
-import { DATE_FORMAT, isDateInPast } from "../../../common/utils/datetime";
+import { DATE_FORMAT } from "../../../common/utils/datetime";
 import { API } from "../api";
 import { handleDeleteById } from "../app";
 import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
-import { groupEntriesByDate } from "../controllers";
+import { groupEntriesByDate, isPastEvent } from "../controllers";
 import { sortEntries } from "../utils";
 import {
 	CardExpanded,
@@ -277,12 +277,6 @@ const isCollapsibleSection = (role?: string) =>
 	Object.values(SECTION_ROLES).includes(
 		role as (typeof SECTION_ROLES)[keyof typeof SECTION_ROLES],
 	);
-
-/** True when an entry belongs in the collapsed Past Events section. */
-const isPastEvent = (details?: EntryDetails | null): boolean => {
-	if (!details?.date || details.date === EVENT_CONSTANTS.DATE_TBD) return false;
-	return isDateInPast(details.endDate || details.startDate || details.date);
-};
 
 const createCollapsibleEventsSection = (
 	entries: LinkEntry[],

@@ -1,8 +1,9 @@
 import dayjs from "dayjs";
 import { EVENT_CONSTANTS } from "../../common/constants";
-import type { LinkEntry } from "../../common/types";
+import type { EntryDetails, LinkEntry } from "../../common/types";
 import {
 	DISPLAY_DATE_FORMAT,
+	isDateInPast,
 	parseDisplayDateTime,
 } from "../../common/utils/datetime";
 
@@ -42,4 +43,10 @@ export const groupEntriesByDate = (
 		currentGroup?.entries.push(entry);
 	});
 	return groups;
+};
+
+/** True when an entry belongs in the collapsed Past Events section. */
+export const isPastEvent = (details?: EntryDetails | null): boolean => {
+	if (!details?.date || details.date === EVENT_CONSTANTS.DATE_TBD) return false;
+	return isDateInPast(details.endDate || details.startDate || details.date);
 };
