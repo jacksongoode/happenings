@@ -7,6 +7,12 @@ import { isValidUrl, safeJsonParse } from "../../common/utils/url";
 import { normalizeEventUrlFull as normalizeEventUrl } from "../utils/url-server";
 import type { ServerUser } from "../utils/auth";
 
+const ENTRY_COLUMNS =
+	"id, url, details_json, title, start_date, location_title, updated_at";
+
+// D1 caps bound parameters at 100 per query; both passes below chunk well under that.
+const DELETE_CHUNK_SIZE = 40;
+
 /**
  * Service for managing user-scoped event data in Cloudflare D1 and associated assets in R2.
  * Normalized for high-reliability sorting and display.
@@ -35,7 +41,7 @@ export class D1LinkService {
 	public async getLinks(): Promise<LinkEntry[]> {
 		const { results } = await this.db
 			.prepare(
-				"SELECT id, url, details_json, title, start_date, location_title, updated_at FROM happenings WHERE user_id = ? ORDER BY start_date ASC, created_at DESC",
+				`SELECT ${ENTRY_COLUMNS} FROM happenings WHERE user_id = ? ORDER BY start_date ASC, created_at DESC`,
 			)
 			.bind(this.user.id)
 			.all();
@@ -46,7 +52,7 @@ export class D1LinkService {
 	public async getLinkById(id: string): Promise<LinkEntry | null> {
 		const row = await this.db
 			.prepare(
-				"SELECT id, url, details_json, title, start_date, location_title, updated_at FROM happenings WHERE user_id = ? AND id = ?",
+				`SELECT ${ENTRY_COLUMNS} FROM happenings WHERE user_id = ? AND id = ?`,
 			)
 			.bind(this.user.id, id)
 			.first<any>();
@@ -214,86 +220,92 @@ export class D1LinkService {
 	 */
 	async deleteLinks(ids: string[]): Promise<void> {
 		if (!ids || ids.length === 0) return;
-
-		const placeholders = ids.map(() => "?").join(",");
-
-		// Find all affected happenings to check for R2 images
-		const { results } = await this.db
-			.prepare(
-				`SELECT details_json FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
-			)
-			.bind(this.user.id, ...ids)
-			.all();
-
-		await Promise.all([
-			...results.map((row: any) =>
-				this.deleteR2ImageIfPresent(row.details_json as string, ids),
-			),
-			this.db
-				.prepare(
-					`DELETE FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
-				)
-				.bind(this.user.id, ...ids)
-				.run(),
-		]);
+		await this.deleteEntries(ids);
 	}
 
 	async clearAll(): Promise<void> {
 		const { results } = await this.db
-			.prepare("SELECT id, details_json FROM happenings WHERE user_id = ?")
+			.prepare("SELECT id FROM happenings WHERE user_id = ?")
 			.bind(this.user.id)
 			.all();
 
-		const ids = results.map((row: any) => row.id as string);
-
-		await Promise.all([
-			...results.map((row: any) =>
-				this.deleteR2ImageIfPresent(row.details_json as string, ids),
-			),
-			this.db
-				.prepare("DELETE FROM happenings WHERE user_id = ?")
-				.bind(this.user.id)
-				.run(),
-		]);
+		await this.deleteEntries(results.map((row: any) => row.id as string));
 	}
 
-	private async deleteR2ImageIfPresent(
-		detailsJson: string,
-		excludeIds: string[] = [],
-	): Promise<void> {
-		if (!this.bucket) return;
+	/**
+	 * Deletes entries and then the uploaded images nothing references any more.
+	 * Rows go first, so the image pass only sees entries that survive.
+	 */
+	private async deleteEntries(ids: string[]): Promise<void> {
+		const imageUrls = new Set<string>();
 
-		const details = safeJsonParse<EntryDetails>(detailsJson);
-		if (!details) return;
+		for (let i = 0; i < ids.length; i += DELETE_CHUNK_SIZE) {
+			const chunk = ids.slice(i, i + DELETE_CHUNK_SIZE);
+			const placeholders = chunk.map(() => "?").join(",");
 
-		const imageUrl = details.image || details.url;
-		if (!imageUrl) return;
+			const { results } = await this.db
+				.prepare(
+					`SELECT details_json FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
+				)
+				.bind(this.user.id, ...chunk)
+				.all();
 
-		if (
-			imageUrl.includes("/images/uploads/") &&
-			(!imageUrl.startsWith("http") ||
-				(this.publicUrl && imageUrl.startsWith(this.publicUrl)))
-		) {
-			const key = imageUrl.split("/images/")[1];
-			if (key && imageUrl.length < 2000) {
-				const excludePlaceholders = excludeIds.map(() => "?").join(",");
-				const excludeClause =
-					excludeIds.length > 0 ? `AND id NOT IN (${excludePlaceholders})` : "";
-
-				const otherReference = await this.db
-					.prepare(
-						`SELECT id FROM happenings WHERE (url = ? OR json_extract(details_json, '$.image') = ?) ${excludeClause} LIMIT 1`,
-					)
-					.bind(imageUrl, imageUrl, ...excludeIds)
-					.first();
-
-				if (!otherReference) {
-					console.debug(`Deleting orphaned R2 image: ${key}`);
-					await this.bucket.delete(key);
-				} else {
-					console.debug(`Skipping R2 deletion; image still referenced: ${key}`);
-				}
+			for (const row of results) {
+				const imageUrl = this.uploadedImageUrl(row.details_json as string);
+				if (imageUrl) imageUrls.add(imageUrl);
 			}
+
+			await this.db
+				.prepare(
+					`DELETE FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
+				)
+				.bind(this.user.id, ...chunk)
+				.run();
+		}
+
+		await this.deleteUnreferencedImages([...imageUrls]);
+	}
+
+	/** The entry's own uploaded image URL, if it points at this worker's R2 uploads. */
+	private uploadedImageUrl(detailsJson: string): string | null {
+		const details = safeJsonParse<EntryDetails>(detailsJson);
+		const imageUrl = details?.image || details?.url;
+		if (!imageUrl || imageUrl.length >= 2000) return null;
+		if (!imageUrl.includes("/images/uploads/")) return null;
+
+		const ownUpload =
+			!imageUrl.startsWith("http") ||
+			(this.publicUrl && imageUrl.startsWith(this.publicUrl));
+		return ownUpload ? imageUrl : null;
+	}
+
+	/** Deletes the given images in one R2 call, keeping any that another entry still uses. */
+	private async deleteUnreferencedImages(imageUrls: string[]): Promise<void> {
+		if (!this.bucket || imageUrls.length === 0) return;
+
+		const referenced = new Set<string>();
+		for (let i = 0; i < imageUrls.length; i += DELETE_CHUNK_SIZE) {
+			const chunk = imageUrls.slice(i, i + DELETE_CHUNK_SIZE);
+			const placeholders = chunk.map(() => "?").join(",");
+			const { results } = await this.db
+				.prepare(
+					`SELECT url AS reference FROM happenings WHERE url IN (${placeholders})
+					UNION
+					SELECT json_extract(details_json, '$.image') FROM happenings WHERE json_extract(details_json, '$.image') IN (${placeholders})`,
+				)
+				.bind(...chunk, ...chunk)
+				.all();
+
+			for (const row of results) referenced.add(row.reference as string);
+		}
+
+		const keys = imageUrls
+			.filter((url) => !referenced.has(url))
+			.map((url) => url.split("/images/")[1]);
+
+		if (keys.length > 0) {
+			console.debug(`Deleting ${keys.length} unreferenced R2 image(s)`);
+			await this.bucket.delete(keys);
 		}
 	}
 }

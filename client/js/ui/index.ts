@@ -4,7 +4,6 @@ import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { DATE_FORMAT } from "../../../common/utils/datetime";
 import { API } from "../api";
-import { handleDeleteById } from "../app";
 import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
@@ -598,7 +597,7 @@ const handleListClick = (e: MouseEvent) => {
 	const url = decodeURIComponent(listItem.dataset.url || "");
 
 	if (target.closest(".delete-btn")) {
-		if (listItem.dataset.id) handleDeleteById(listItem.dataset.id);
+		if (listItem.dataset.id) emit("deleteEntry", listItem.dataset.id);
 		if (listItem.classList.contains("modal-card")) {
 			const dialogs = getDialogs();
 			if (dialogs.eventPopover)

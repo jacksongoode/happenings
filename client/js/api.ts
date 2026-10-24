@@ -178,15 +178,6 @@ const API = {
 	},
 
 	/**
-	 * Force clears the entire database (use with caution).
-	 */
-	forceClear: (): Promise<{ message: string }> => {
-		return API.request("happenings/force-clear", {
-			method: "POST",
-		});
-	},
-
-	/**
 	 * Updates a happening's details by ID.
 	 */
 	update: async (

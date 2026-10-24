@@ -132,14 +132,6 @@ async function handleSubmit(e: Event) {
 	);
 }
 
-/**
- * Handles the deletion of an event by its ID.
- * @param {string} id - The ID of the event to delete.
- */
-export async function handleDeleteById(id: string) {
-	UI.emit("deleteEntry", id);
-}
-
 function setupDialog(dialogId: string, triggerButtonId: string) {
 	const dialog = document.getElementById(dialogId) as HTMLDialogElement | null;
 	const trigger = document.getElementById(

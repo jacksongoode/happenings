@@ -55,4 +55,41 @@ describe("D1LinkService", () => {
 			expect.stringContaining("INSERT INTO happenings"),
 		);
 	});
+
+	it("should clear all entries and drop their images in one R2 call", async () => {
+		const rows = [0, 1, 2].map((i) => ({
+			id: `id-${i}`,
+			details_json: JSON.stringify({
+				image: `https://img.example/images/uploads/${i}.jpg`,
+			}),
+		}));
+		mockDB = createMockD1(rows);
+		const bucket = { delete: vi.fn().mockResolvedValue(undefined) };
+		service = new D1LinkService(
+			mockDB,
+			mockUser,
+			bucket as any,
+			"https://img.example",
+		);
+
+		await service.clearAll();
+
+		expect(bucket.delete).toHaveBeenCalledTimes(1);
+		expect(bucket.delete).toHaveBeenCalledWith([
+			"uploads/0.jpg",
+			"uploads/1.jpg",
+			"uploads/2.jpg",
+		]);
+	});
+
+	it("should stay below D1's 100 bound parameters per query", async () => {
+		mockDB = createMockD1([]);
+		service = new D1LinkService(mockDB, mockUser);
+
+		await service.deleteLinks(Array.from({ length: 150 }, (_, i) => `id-${i}`));
+
+		for (const { value } of mockDB.prepare.mock.results) {
+			expect(value.bind.mock.calls[0].length).toBeLessThanOrEqual(100);
+		}
+	});
 });
