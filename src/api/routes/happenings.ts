@@ -20,8 +20,8 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 	api.get("/happenings", async (c) => {
 		const user = c.get("user");
 		try {
-			const linksService = D1LinkService.create(c.env, user);
-			const entries: LinkEntry[] = await linksService.getLinks();
+			const entries: LinkEntry[] = await (c.get("entries") ??
+				D1LinkService.create(c.env, user).getLinks());
 			return c.json(createSuccessResponse(entries), 200, NO_CACHE_HEADERS);
 		} catch (error) {
 			return handleApiError(c, error, "Failed to fetch events");

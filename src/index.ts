@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
-import { createApiRouter } from "./api/index";
+import { createApiRouter, type HonoEnv } from "./api/index";
+import { D1LinkService } from "./services/links";
 import {
 	SESSION_MAX_AGE,
 	type ServerUser,
@@ -11,7 +12,7 @@ import {
 	isSecure,
 } from "./utils/auth";
 
-const app = new Hono<{ Bindings: Env; Variables: { user?: ServerUser } }>();
+const app = new Hono<HonoEnv>();
 
 app.use("/api/*", cors());
 
@@ -23,9 +24,17 @@ app.use("/api/*", async (c, next) => {
 		return await next();
 	}
 
+	// Query the list alongside the session check: one D1 round trip, not two
+	const entries =
+		c.req.method === "GET" && c.req.path === "/api/happenings"
+			? D1LinkService.create(c.env, {} as ServerUser).getLinks(sessionId)
+			: undefined;
+	entries?.catch(() => {});
+
 	const result = await verifySessionValue(sessionId, c.env.DB as any);
 	if (result) {
 		c.set("user", result);
+		c.set("entries", entries);
 		// Sliding expiry: only write when the session is near its expiry window,
 		// avoiding a D1 UPDATE on every single request.
 		if (shouldRefreshSession(result.expiresAt)) {

@@ -36,14 +36,17 @@ export class D1LinkService {
 
 	/**
 	 * Retrieves all link entries for the current user, sorted by date.
-	 * Uses SQL columns for reliable ordering.
+	 * Uses SQL columns for reliable ordering. Pass sessionId to resolve the user in SQL.
 	 */
-	public async getLinks(): Promise<LinkEntry[]> {
+	public async getLinks(sessionId?: string): Promise<LinkEntry[]> {
+		const owner = sessionId
+			? "(SELECT user_id FROM sessions WHERE id = ?)"
+			: "?";
 		const { results } = await this.db
 			.prepare(
-				`SELECT ${ENTRY_COLUMNS} FROM happenings WHERE user_id = ? ORDER BY start_date ASC, created_at DESC`,
+				`SELECT ${ENTRY_COLUMNS} FROM happenings WHERE user_id = ${owner} ORDER BY start_date ASC, created_at DESC`,
 			)
-			.bind(this.user.id)
+			.bind(sessionId ?? this.user.id)
 			.all();
 
 		return results.map((row: any) => this.mapRowToEntry(row));

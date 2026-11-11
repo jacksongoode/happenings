@@ -4,6 +4,7 @@ import { EventParserService } from "../services/ai-orchestrator";
 import { ContentFetcherService } from "../services/content-fetcher";
 import { AiClientFactory } from "../services/ai-client";
 import type { AiProvider } from "../services/ai-client";
+import type { LinkEntry } from "../../common/types";
 import type { ServerUser } from "../utils/auth";
 import { checkRateLimit } from "../utils/helpers";
 import { registerAuthRoutes } from "./routes/auth";
@@ -19,6 +20,7 @@ export type HonoEnv = {
 	Bindings: Env;
 	Variables: {
 		user?: ServerUser;
+		entries?: Promise<LinkEntry[]>;
 		services: {
 			eventParserService: EventParserService;
 		};
