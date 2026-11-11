@@ -13,8 +13,8 @@ kv_namespaces = [
 
 [[d1_databases]]
 binding = "DB"
-database_name = "happenings"
-database_id = "633a1515-bdb3-48c6-b0f6-2bdeb52298d5"
+database_name = "happenings-wnam"
+database_id = "5ef9c12e-567c-4687-98be-7441cd4dbf45"
 
 [vars]
 PUBLIC_WORKER_URL = "https://happenings.now" # Replace with your actual deployed worker URL
