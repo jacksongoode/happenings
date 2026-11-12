@@ -475,10 +475,14 @@ export const renderList = (entries: LinkEntry[]): void => {
 	}
 
 	// Keep the first-paint HTML cache (injected by an inline script before the
-	// bundle mounts) in sync with the current list.
+	// bundle mounts) in sync with the current list. Action animations are stripped
+	// so a cached class can't replay the fade on the next page load.
 	try {
 		if (typeof localStorage !== "undefined") {
-			localStorage.setItem("happenings_list_html", list.innerHTML);
+			localStorage.setItem(
+				"happenings_list_html",
+				list.innerHTML.replace(/ ?animate-fade-(?:in|out)/g, ""),
+			);
 		}
 	} catch (e) {
 		console.warn("Could not cache list HTML", e);
