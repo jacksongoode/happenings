@@ -1,5 +1,6 @@
 import type { EntryDetails } from "../../../common/types";
 import { parseIsoDateTime } from "../../../common/utils/datetime";
+import { safeJsonParse } from "../../../common/utils/url";
 import { decodeAllEscapes } from "../../utils/text";
 
 /** Extract Open Graph metadata from HTML. */
@@ -86,6 +87,78 @@ export function findJsonLdByType(html: string, type: string): any | null {
 			);
 		}) ?? null
 	);
+}
+
+/** JSON a framework embedded for hydration: JSON script tags and Next.js RSC rows. */
+export function hydrationBlobs(html: string): any[] {
+	const flight = [
+		...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g),
+	]
+		.map((m) => safeJsonParse<string>(m[1]) ?? "")
+		.join("");
+	return [
+		...[
+			...html.matchAll(
+				/<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi,
+			),
+		].map((m) => m[1]),
+		...flight.split("\n").map((l) => l.match(/^[0-9a-f]+:([[{].*)$/)?.[1]),
+	]
+		.map((s) => safeJsonParse(s))
+		.filter(Boolean);
+}
+
+const isDateLike = (v: unknown) =>
+	typeof v === "string" ? /^\d{4}-\d{2}-\d{2}/.test(v) : (v as number) > 1e9;
+
+/** 0 unless the object has a string title and a date-like start; +1 per venue/description key. */
+function eventScore(o: Record<string, any>): number {
+	const keys = Object.keys(o).filter((k) => o[k] != null && o[k] !== "");
+	const has = (re: RegExp, valid: (v: unknown) => boolean = () => true) =>
+		keys.some((k) => re.test(k) && valid(o[k]));
+	if (
+		!has(/^(event_?)?(name|title)$/i, (v) => typeof v === "string") ||
+		!has(/start|^date/i, isDateLike)
+	)
+		return 0;
+	return 1 + +has(/venue|location|address/i) + +has(/desc|summary|about/i);
+}
+
+/** Drop nulls, booleans, styling props and RSC refs; cap depth, arrays and strings. */
+function compact(v: any, depth = 0): any {
+	if (typeof v === "string")
+		return v.trim() && !v.startsWith("$") ? v.slice(0, 2000) : undefined;
+	if (typeof v === "number") return v;
+	if (!v || typeof v !== "object" || depth >= 3) return undefined;
+	const entries = Array.isArray(v)
+		? v.slice(0, 5).map((x, i) => [i, x])
+		: Object.entries(v).filter(
+				([k]) => !/^(__|data-)|className|font|color|^id$/i.test(k),
+			);
+	const kept = entries
+		.map(([k, x]) => [k, compact(x, depth + 1)])
+		.filter(([, x]) => x !== undefined);
+	if (!kept.length) return undefined;
+	return Array.isArray(v) ? kept.map(([, x]) => x) : Object.fromEntries(kept);
+}
+
+/**
+ * Find the most event-like object in a page's hydration data (Next.js, Nuxt,
+ * Apollo and other JSON script tags, or Next.js RSC rows), compacted for AI.
+ */
+export function findHydratedEvent(html: string): Record<string, any> | null {
+	let best = { score: 0, size: 0, obj: null as any };
+	const stack = hydrationBlobs(html);
+	while (stack.length) {
+		const o = stack.pop();
+		if (!o || typeof o !== "object") continue;
+		for (const v of Object.values(o)) stack.push(v);
+		const score = Array.isArray(o) ? 0 : eventScore(o);
+		if (!score || score < best.score) continue;
+		const size = JSON.stringify(o).length;
+		if (score > best.score || size > best.size) best = { score, size, obj: o };
+	}
+	return best.obj ? (compact(best.obj) ?? null) : null;
 }
 
 /** Try getters in order until one returns a non-null / non-undefined value. */

@@ -81,5 +81,10 @@ describe("unit/services/luma-parser: parseContent", () => {
 	it("returns null for non-event pages", () => {
 		expect(parser.parseContent({ kind: "calendar", data: {} })).toBeNull();
 		expect(parser.parseContent("<html></html>")).toBeNull();
+		expect(
+			parser.parseContent(
+				'<script id="__NEXT_DATA__" type="application/json">{oops</script>',
+			),
+		).toBeNull();
 	});
 });

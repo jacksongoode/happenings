@@ -16,6 +16,7 @@ import {
 import { InstagramParser } from "./parsers/instagram";
 import {
 	extractJsonLd,
+	findHydratedEvent,
 	findJsonLdByType,
 	fromSchemaEvent,
 } from "./parsers/utils";
@@ -215,12 +216,16 @@ export class ContentFetcherService {
 			baseUrl,
 		);
 
-		const contentForAI =
+		// Hydration data often carries what JSON-LD and rendered text lack.
+		const hydrated = findHydratedEvent(truncatedHtml);
+		const extra = hydrated ? `\n\n${JSON.stringify(hydrated)}` : "";
+		const contentForAI = (
 			structured?.title && structured?.startDate
-				? buildStructuredContent(structured)
-				: `${metadata.title}\n${metadata.description}\n\n${JSON.stringify(
+				? buildStructuredContent(structured) + extra
+				: `${metadata.title}\n${metadata.description}${extra}\n\n${JSON.stringify(
 						extractJsonLd(truncatedHtml),
-					)}\n\n${textContent}`.slice(0, this.maxContentLength);
+					)}\n\n${textContent}`
+		).slice(0, this.maxContentLength);
 
 		return {
 			contentForAI,

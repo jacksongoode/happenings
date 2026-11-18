@@ -13,6 +13,7 @@ import utc from "dayjs/plugin/utc";
 import type { EntryDetails } from "../../../common/types";
 import { parseIsoDateTime } from "../../../common/utils/datetime";
 import { networkRequest } from "../../utils/network";
+import { findValueByKey, hydrationBlobs } from "./utils";
 
 dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
@@ -50,11 +51,7 @@ export class LumaParser {
 	parseContent(content: string | Record<string, any>): EntryDetails | null {
 		const root =
 			typeof content === "string"
-				? JSON.parse(
-						content.match(
-							/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/,
-						)?.[1] ?? "{}",
-					).props?.pageProps?.initialData
+				? findValueByKey(hydrationBlobs(content), "initialData")
 				: content;
 		const d = root?.kind === "event" ? root.data : null;
 		const e = d?.event;

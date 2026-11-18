@@ -34,6 +34,9 @@ export const isRaUrl = (url: string): boolean => getDomain(url) === "ra.co";
 export const isEventbriteUrl = (url: string): boolean =>
 	getDomain(url) === "eventbrite.com";
 
+export const isLumaUrl = (url: string): boolean =>
+	["lu.ma", "luma.com"].includes(getDomain(url));
+
 export const isPeatixUrl = (url: string): boolean => {
 	const domain = getDomain(url);
 	return domain === "peatix.com" || domain.endsWith(".peatix.com");
