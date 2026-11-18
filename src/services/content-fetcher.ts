@@ -152,12 +152,10 @@ export class ContentFetcherService {
 			}
 		}
 
-		const response = await networkRequest(decodedUrl, { retryCount: 0 }).catch(
-			() => null,
-		);
+		const response = await networkRequest(decodedUrl).catch(() => null);
 		let html = response?.ok ? await response.text() : "";
-		// Rate-limited (shared Workers egress), forbidden or challenged: relay it.
-		if (!response || response.status === 403 || isBotChallenge(html))
+		// Blocked, rate-limited (shared Workers egress) or down: relay it. 404 is final.
+		if (response?.status !== 404 && (!html || isBotChallenge(html)))
 			html = await relayFetch(decodedUrl, this.relayApiKey);
 		return !html || isBotChallenge(html)
 			? { content: BOT_CHALLENGE_SENTINEL }
