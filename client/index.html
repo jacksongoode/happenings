@@ -355,6 +355,12 @@
 										c.classList.remove("expanding", "rotate-180"),
 									);
 								});
+								// A cached card keeps the class after its fade, so strip it.
+								list
+									.querySelectorAll(".animate-fade-in, .animate-fade-out")
+									.forEach((el) =>
+										el.classList.remove("animate-fade-in", "animate-fade-out"),
+									);
 							}
 						}
 					} catch (e) {}
