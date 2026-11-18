@@ -42,7 +42,7 @@ export class LumaParser {
 		if (!slug) throw new Error("Invalid Luma URL");
 		const res = await networkRequest(
 			`https://api.lu.ma/url?url=${encodeURIComponent(slug)}`,
-			{ headers: { Accept: "application/json" } },
+			{ headers: { Accept: "application/json" }, retryCount: 0 },
 		);
 		if (!res.ok) throw new Error(`Luma API: ${res.status}`);
 		return { content: (await res.json()) as any };

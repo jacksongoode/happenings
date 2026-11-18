@@ -8,6 +8,16 @@ export interface FetchOptions extends RequestInit {
 	retryDelayMs?: number;
 }
 
+/** Page HTML via ScrapingAnt (1 credit, no JS), for sites that block Workers egress. */
+export const relayFetch = async (url: string, apiKey?: string) => {
+	if (!apiKey) return "";
+	const res = await fetch(
+		`https://api.scrapingant.com/v2/general?browser=false&url=${encodeURIComponent(url)}`,
+		{ headers: { "x-api-key": apiKey }, signal: AbortSignal.timeout(20000) },
+	).catch(() => null);
+	return res?.ok ? res.text() : "";
+};
+
 export async function networkRequest(
 	url: string,
 	options: FetchOptions = {},

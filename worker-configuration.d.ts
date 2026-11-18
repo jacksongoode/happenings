@@ -21,6 +21,7 @@ declare namespace Cloudflare {
 		GROQ_API_KEY: string;
 		CEREBRAS_API_KEY: string;
 		OPENROUTER_API_KEY: string;
+		SCRAPINGANT_API_KEY?: string;
 	}
 }
 interface Env extends Cloudflare.Env {}

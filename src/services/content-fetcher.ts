@@ -7,7 +7,7 @@ import type { EntryDetails } from "../../common/types";
 import { NETWORK_CONSTANTS } from "../../common/constants";
 import { isValidUrl } from "../../common/utils/url";
 import { storeImage, tryDiscoverAndStoreFavicon } from "../utils/helpers";
-import { networkRequest } from "../utils/network";
+import { networkRequest, relayFetch } from "../utils/network";
 import { ParserRegistry, type Parser } from "./parsers";
 import {
 	BOT_CHALLENGE_SENTINEL,
@@ -74,6 +74,7 @@ export class ContentFetcherService {
 		private imageBucket: R2Bucket,
 		private publicWorkerUrl: string,
 		private maxContentLength: number,
+		private relayApiKey?: string,
 	) {
 		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
 	}
@@ -151,8 +152,13 @@ export class ContentFetcherService {
 			}
 		}
 
-		const response = await networkRequest(decodedUrl);
-		const html = response.ok ? await response.text() : "";
+		const response = await networkRequest(decodedUrl, { retryCount: 0 }).catch(
+			() => null,
+		);
+		let html = response?.ok ? await response.text() : "";
+		// Rate-limited (shared Workers egress), forbidden or challenged: relay it.
+		if (!response || response.status === 403 || isBotChallenge(html))
+			html = await relayFetch(decodedUrl, this.relayApiKey);
 		return !html || isBotChallenge(html)
 			? { content: BOT_CHALLENGE_SENTINEL }
 			: { content: html };

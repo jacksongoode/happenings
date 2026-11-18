@@ -135,6 +135,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 			env.IMAGE_BUCKET as any,
 			env.PUBLIC_WORKER_URL,
 			env.MAX_AI_CONTENT_LENGTH,
+			env.SCRAPINGANT_API_KEY,
 		);
 
 		const eventParserService = new EventParserService(
