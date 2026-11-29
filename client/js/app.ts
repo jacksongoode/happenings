@@ -17,7 +17,6 @@ import { performOptimisticListUpdate } from "./optimistic";
 import {
 	compareUrls,
 	getImageProxyUrl,
-	handleDirectPasteImage,
 	isValidUrl,
 	normalizeEventUrl,
 	getRequiredElement,
@@ -193,8 +192,24 @@ function setupFormHandlers() {
 				linkInput.form?.requestSubmit();
 			}
 		});
-		linkInput.addEventListener("paste", async (event: ClipboardEvent) => {
-			await handleDirectPasteImage(event, handlePhotoUpload);
+		// Paste anywhere adds the image or link; other fields and a non-empty linkInput paste normally.
+		document.addEventListener("paste", (event: ClipboardEvent) => {
+			const image = Array.from(event.clipboardData?.items ?? [])
+				.find((item) => item.kind === "file" && item.type.startsWith("image/"))
+				?.getAsFile();
+			if (image) {
+				event.preventDefault();
+				return handlePhotoUpload(image);
+			}
+			const target = event.target as HTMLElement;
+			const editable =
+				target.isContentEditable || target.matches("input, textarea");
+			if (editable && (target !== linkInput || linkInput.value)) return;
+			const text = event.clipboardData?.getData("text").trim();
+			if (!text) return;
+			event.preventDefault();
+			linkInput.value = text;
+			linkInput.form?.requestSubmit();
 		});
 		handleInputValidation();
 		linkInput.focus();
