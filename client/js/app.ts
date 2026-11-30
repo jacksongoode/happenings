@@ -29,13 +29,10 @@ let subscriptions: Subscription[] = [];
 
 const setSubscriptions = (subs: Subscription[]) => {
 	subscriptions = subs;
-	getRequiredElement("subscriptionsButton").classList.toggle(
-		"hidden",
-		!subs.length,
-	);
-	getRequiredElement("subscriptionsBadge").textContent = String(
-		subs.reduce((n, s) => n + s.event_count, 0),
-	);
+	const count = subs.reduce((n, s) => n + s.event_count, 0);
+	const badge = getRequiredElement("subscriptionsBadge");
+	badge.textContent = String(count);
+	badge.classList.toggle("hidden", !count);
 };
 
 export const initializeData = async () => {

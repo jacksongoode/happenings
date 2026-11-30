@@ -43,13 +43,25 @@ const Row = (s: Subscription) => {
 		</li>`;
 };
 
+const EMPTY = `
+	<li class="text-sm text-neutral-600 dark:text-neutral-400 space-y-2">
+		<p>Paste an Instagram profile link, like instagram.com/yourfavoritevenue, to subscribe.</p>
+		<p>Its posts are checked daily, and any events are added to your list automatically.</p>
+	</li>`;
+
 export function showSubscriptionsDialog(
 	subscriptions: Subscription[],
 	onChange: (subscriptions: Subscription[]) => void,
 ) {
 	const dialog = getRequiredElement<HTMLDialogElement>("subscriptionsDialog");
 	const list = getRequiredElement<HTMLUListElement>("subscriptionsList");
-	const render = () => (list.innerHTML = subscriptions.map(Row).join(""));
+	const restoreBtn = getRequiredElement<HTMLButtonElement>(
+		"restoreSubscriptionEventsBtn",
+	);
+	const render = () => {
+		list.innerHTML = subscriptions.map(Row).join("") || EMPTY;
+		restoreBtn.hidden = !subscriptions.length;
+	};
 
 	syncTheme(dialog);
 	render();
@@ -83,7 +95,6 @@ export function showSubscriptionsDialog(
 			subscriptions = subscriptions.filter((s) => s !== sub);
 			onChange(subscriptions);
 			render();
-			if (!subscriptions.length) dialog.close();
 		} catch {
 			button.disabled = false;
 			UI.emit("statusUpdate", {
@@ -92,9 +103,6 @@ export function showSubscriptionsDialog(
 			});
 		}
 	};
-	const restoreBtn = getRequiredElement<HTMLButtonElement>(
-		"restoreSubscriptionEventsBtn",
-	);
 	restoreBtn.onclick = async () => {
 		restoreBtn.disabled = true;
 		try {
