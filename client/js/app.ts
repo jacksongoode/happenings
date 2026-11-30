@@ -149,6 +149,9 @@ async function handleSubscribe(url: string) {
 	UI.clearInput();
 	handleInputValidation();
 	UI.emit("statusUpdate", { message: "Subscribing..." });
+	const badge = getRequiredElement("subscriptionsBadge");
+	badge.innerHTML = `<span class="block size-2 my-1 rounded-full border-[1.5px] border-current border-t-transparent animate-spin"></span>`;
+	badge.classList.remove("hidden");
 	try {
 		const { id } = await API.subscribe(url);
 		// The first check sets last_run_at; a failed one removes the subscription.
@@ -165,6 +168,8 @@ async function handleSubscribe(url: string) {
 		}
 	} catch (error: any) {
 		UI.emit("statusUpdate", { message: error.message, isError: true });
+	} finally {
+		setSubscriptions(subscriptions);
 	}
 }
 

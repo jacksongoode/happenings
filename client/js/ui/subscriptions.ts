@@ -39,7 +39,7 @@ const Row = (s: Subscription) => {
 				</div>
 			</div>
 			<button class="visibility-btn icon-button" data-id="${s.id}" aria-pressed="${!hidden}" aria-label="${hidden ? "Show" : "Hide"} events" title="${hidden ? "Show" : "Hide"} events">${Icon(hidden ? "eye-off" : "eye")}</button>
-			<button class="unsubscribe-btn shrink-0 text-xs text-neutral-500 dark:text-neutral-400 py-1 px-2 rounded hover:bg-black/5 dark:hover:bg-white/5" data-id="${s.id}">Unsubscribe</button>
+			<button class="unsubscribe-btn shrink-0 cursor-pointer disabled:cursor-default disabled:opacity-50 text-xs text-neutral-500 dark:text-neutral-400 py-1 px-2 rounded hover:bg-black/5 dark:hover:bg-white/5" data-id="${s.id}">Unsubscribe</button>
 		</li>`;
 };
 
