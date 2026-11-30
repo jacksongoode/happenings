@@ -26,7 +26,8 @@ export const runSubscription = async (
 	ctx?: ExecutionContext,
 ) => {
 	const { url, timezone, user_id } = subs[0];
-	const { label, items } = await getSource(url)!.poll(url, env);
+	const source = await getSource(url)!.poll(url, env);
+	const { label, items } = source;
 	// A new subscriber starts from the backfill window.
 	const seen = (sub: Subscription) =>
 		Math.max(Number(sub.cursor ?? 0), Date.now() - BACKFILL_MS);
@@ -59,6 +60,14 @@ export const runSubscription = async (
 			}),
 	);
 	const events = found.filter((e) => !!e);
+	// Remote icon URLs may expire, so keep a copy (content-addressed, so one per picture).
+	const icon =
+		(source.icon &&
+			(await parser.fetcher.persistImage(
+				source.icon,
+				env.PUBLIC_WORKER_URL,
+			))) ||
+		undefined;
 	const cursor = Math.max(0, ...items.map((item) => item.at));
 
 	for (const sub of subs) {
@@ -70,6 +79,7 @@ export const runSubscription = async (
 					links.addLink(e.url, {
 						...e.details,
 						via: label,
+						icon,
 						timezone: e.details.timezone || sub.timezone || undefined,
 					}),
 				),
@@ -77,7 +87,20 @@ export const runSubscription = async (
 		// Upcoming events are kept so deleted ones can be restored.
 		const kept = [...(JSON.parse(sub.events_json) as LinkEntry[]), ...added]
 			.filter(({ details }) => (details?.startDate ?? "") >= day(Date.now()))
-			.map((e) => ({ url: e.url, details: e.details as EntryDetails }));
+			.map((e) => ({
+				url: e.url,
+				details: {
+					...e.details,
+					icon: icon ?? e.details?.icon,
+				} as EntryDetails,
+			}));
+		// Earlier events from this source pick up the current icon too.
+		if (icon)
+			await env.DB.prepare(
+				"UPDATE happenings SET details_json = json_set(details_json, '$.icon', ?) WHERE user_id = ? AND json_extract(details_json, '$.via') = ?",
+			)
+				.bind(icon, sub.user_id, label)
+				.run();
 		await env.DB.prepare(
 			"UPDATE subscriptions SET label = ?, cursor = ?, last_run_at = CURRENT_TIMESTAMP, last_error = NULL, events_json = ? WHERE id = ?",
 		)

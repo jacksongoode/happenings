@@ -21,8 +21,14 @@ export interface SourceItem {
  * plus its URL rule in `subscriptionUrl`.
  */
 export interface Source {
-	/** Reads the page: its display label and recent items that may be events. */
-	poll(url: string, env: Env): Promise<{ label: string; items: SourceItem[] }>;
+	/**
+	 * Reads the page: its display label, an optional remote icon for its events
+	 * (otherwise the site favicon is used) and recent items that may be events.
+	 */
+	poll(
+		url: string,
+		env: Env,
+	): Promise<{ label: string; icon?: string; items: SourceItem[] }>;
 }
 
 const SOURCES: [(url: string) => boolean, Source][] = [

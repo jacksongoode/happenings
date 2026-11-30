@@ -1,6 +1,6 @@
 import { instagramProfile } from "../../../common/utils/url";
 import { networkRequest, relayFetch } from "../../utils/network";
-import { findValueByKey } from "../parsers/utils";
+import { findValueByKey, getOgData } from "../parsers/utils";
 import type { Source } from "./index";
 
 // Logged-out desktop navigations get the latest 12 posts inlined in the page.
@@ -20,7 +20,10 @@ const EVENT_HINT = new RegExp(
 	"i",
 );
 
-/** A profile's latest posts, with their captions, so post pages are never fetched. */
+/**
+ * A profile's latest posts, with their captions, so post pages are never fetched.
+ * The profile picture (`og:image`, 150px) is its events' icon.
+ */
 export const instagram: Source = {
 	async poll(url, env) {
 		const handle = instagramProfile(url)!;
@@ -40,6 +43,7 @@ export const instagram: Source = {
 			const edges = findValueByKey(JSON.parse(json), TIMELINE)?.edges ?? [];
 			return {
 				label: `@${handle}`,
+				icon: getOgData(html).image,
 				items: edges
 					.map(({ node }: any) => ({
 						url: `https://instagram.com/p/${node.code}/`,

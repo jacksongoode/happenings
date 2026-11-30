@@ -91,7 +91,7 @@ export const CardHeader = (
 	url: string,
 	details: EntryDetails,
 ) => {
-	const faviconUrl = getFavicon(url);
+	const faviconUrl = details.icon || getFavicon(url);
 	const palette = entry.tempPalette || entry.details?.palette;
 
 	const displayDate = details.date || EVENT_CONSTANTS.DATE_TBD;

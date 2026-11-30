@@ -37,7 +37,8 @@ export type EntryDetails = {
 	// Repeating events
 	isRepeating?: boolean;
 	isEvent?: boolean;
-	via?: string; // Instagram handle of the subscription that added it
+	via?: string; // label of the subscription that added it
+	icon?: string; // shown instead of the site favicon
 	recurrence?: RecurrenceInfo;
 	rrule?: string; // iCal RRULE, generated server-side at parse time
 
