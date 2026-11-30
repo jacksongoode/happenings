@@ -34,8 +34,8 @@ const Row = (s: Subscription) => {
 		<li class="flex justify-between items-center gap-4">
 			<div class="min-w-0 grow ${hidden ? "opacity-50" : ""}">
 				<a href="${s.url}" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-600 dark:text-blue-400 hover:underline">${label}</a>
-				<div class="text-xs text-neutral-500 dark:text-neutral-400 event-subtext">
-					<span>${s.event_count} ${s.event_count === 1 ? "event" : "events"}</span> • <span>${checked}</span>
+				<div class="text-xs text-neutral-500 dark:text-neutral-400">
+					<span class="whitespace-nowrap">${s.event_count} ${s.event_count === 1 ? "event" : "events"} •</span> <span class="whitespace-nowrap">${checked}</span>
 				</div>
 			</div>
 			<button class="visibility-btn icon-button" data-id="${s.id}" aria-pressed="${!hidden}" aria-label="${hidden ? "Show" : "Hide"} events" title="${hidden ? "Show" : "Hide"} events">${Icon(hidden ? "eye-off" : "eye")}</button>
