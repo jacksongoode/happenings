@@ -83,7 +83,7 @@ export class ContentFetcherService {
 		return scraper;
 	}
 
-	public async persistInstagramImage(
+	public async persistImage(
 		imageUrl: string,
 		baseUrl?: string,
 	): Promise<string | null> {
@@ -135,7 +135,7 @@ export class ContentFetcherService {
 			image: cleaned,
 			imageUploadPromise:
 				parser instanceof InstagramParser
-					? this.persistInstagramImage(cleaned, baseUrl)
+					? this.persistImage(cleaned, baseUrl)
 					: Promise.resolve(null),
 		};
 	}

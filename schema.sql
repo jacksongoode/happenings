@@ -38,6 +38,22 @@ CREATE TABLE IF NOT EXISTS happenings (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
+-- Pages a user follows (see src/services/sources); a cron adds their new events
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    label TEXT, -- display name from the source, e.g. @handle
+    timezone TEXT,
+    cursor TEXT, -- ms timestamp of the newest item seen
+    events_json TEXT NOT NULL DEFAULT '[]', -- upcoming events found, for restoring deleted ones
+    last_run_at DATETIME,
+    last_error TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, url),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_happenings_user_date ON happenings(user_id, start_date);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);

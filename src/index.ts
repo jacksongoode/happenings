@@ -3,6 +3,7 @@ import { getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { createApiRouter, type HonoEnv } from "./api/index";
 import { D1LinkService } from "./services/links";
+import { runSubscriptions } from "./services/subscriptions";
 import {
 	SESSION_MAX_AGE,
 	type ServerUser,
@@ -88,4 +89,6 @@ app.route("/api", createApiRouter());
  */
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
-export default app;
+export default Object.assign(app, {
+	scheduled: (_event, env, ctx) => ctx.waitUntil(runSubscriptions(env, ctx)),
+} satisfies ExportedHandler<Env>);

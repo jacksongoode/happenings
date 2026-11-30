@@ -3,11 +3,20 @@ import { determineReferer } from "./url-server";
 import { getRandomUserAgent } from "./user-agents";
 
 /** Page HTML via ScrapingAnt (1 credit, no JS), for sites that block Workers egress. */
-export const relayFetch = async (url: string, apiKey?: string) => {
+export const relayFetch = async (
+	url: string,
+	apiKey?: string,
+	headers: Record<string, string> = {},
+) => {
 	if (!apiKey) return "";
+	// ScrapingAnt forwards `ant-` prefixed headers to the target.
+	const forwarded = Object.entries(headers).map(([k, v]) => [`ant-${k}`, v]);
 	const res = await fetch(
 		`https://api.scrapingant.com/v2/general?browser=false&url=${encodeURIComponent(url)}`,
-		{ headers: { "x-api-key": apiKey }, signal: AbortSignal.timeout(20000) },
+		{
+			headers: { "x-api-key": apiKey, ...Object.fromEntries(forwarded) },
+			signal: AbortSignal.timeout(20000),
+		},
 	).catch(() => null);
 	return res?.ok ? res.text() : "";
 };

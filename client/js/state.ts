@@ -6,6 +6,17 @@ import { sortEntries } from "./utils";
 export const USER_ENTRIES_STORAGE_KEY = "happenings_user_entries";
 
 const USER_STORAGE_KEY = "happenings_user";
+const HIDDEN_STORAGE_KEY = "happenings_hidden_sources";
+
+/** Subscription labels (`via`) whose events are hidden from the list, per device. */
+export const $hiddenSources = atom<string[]>(
+	(typeof localStorage !== "undefined" &&
+		safeJsonParse<string[]>(localStorage.getItem(HIDDEN_STORAGE_KEY))) ||
+		[],
+);
+onSet($hiddenSources, ({ newValue }) =>
+	localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(newValue)),
+);
 
 /**
  * Holds the current user's state.

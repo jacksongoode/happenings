@@ -198,6 +198,7 @@ export function parseAiResponse(
 			isPhysicalLocation: isPhysical,
 			isRepeating,
 			recurrence,
+			isEvent: parsedData.is_event !== false,
 		};
 
 		if (isRepeating && recurrence) {

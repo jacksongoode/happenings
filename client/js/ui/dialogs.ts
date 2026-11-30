@@ -21,6 +21,26 @@ const DIALOGS = `
 	</button>
 </dialog>
 
+<dialog id="subscriptionsDialog" class="p-6">
+	<h2>Subscriptions</h2>
+	<ul id="subscriptionsList" class="space-y-3 max-h-80 overflow-y-auto"></ul>
+	<div class="flex flex-col sm:flex-row gap-2 mt-6">
+		<button
+			id="restoreSubscriptionEventsBtn"
+			title="Re-add upcoming events you deleted"
+			class="dialog-btn dialog-btn-secondary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+		>
+			Restore events
+		</button>
+		<button
+			class="dialog-btn dialog-btn-primary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+			onclick="this.closest('dialog').close()"
+		>
+			Close
+		</button>
+	</div>
+</dialog>
+
 <dialog id="authDialog" class="overflow-visible p-6">
 	<h2 id="authTitle">Sign In</h2>
 

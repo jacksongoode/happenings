@@ -1,5 +1,6 @@
 import type { LinkEntry } from "../../common/types";
-import { API } from "./api";
+import { subscriptionUrl } from "../../common/utils/url";
+import { API, type Subscription } from "./api";
 import { API_CONFIG } from "./constants";
 /**
  * Fetches initial data from the API and populates the local state.
@@ -24,7 +25,21 @@ import {
 import { handlePhotoUpload } from "./ui/upload";
 import { injectDialogs } from "./ui/dialogs";
 
+let subscriptions: Subscription[] = [];
+
+const setSubscriptions = (subs: Subscription[]) => {
+	subscriptions = subs;
+	getRequiredElement("subscriptionsButton").classList.toggle(
+		"hidden",
+		!subs.length,
+	);
+	getRequiredElement("subscriptionsBadge").textContent = String(
+		subs.reduce((n, s) => n + s.event_count, 0),
+	);
+};
+
 export const initializeData = async () => {
+	API.getSubscriptions().then(setSubscriptions).catch(console.error);
 	try {
 		const entries: LinkEntry[] = await API.get();
 		mergeInitialEntries(entries);
@@ -70,6 +85,7 @@ async function handleSubmit(e: Event) {
 	if (!value) return;
 
 	const isUrl = isValidUrl(value);
+	if (isUrl && subscriptionUrl(value)) return handleSubscribe(value);
 	const normalizedUrl = isUrl ? normalizeEventUrl(value) : "";
 	if (isUrl && !normalizedUrl) {
 		return UI.emit("statusUpdate", {
@@ -129,6 +145,30 @@ async function handleSubmit(e: Event) {
 		"Event added successfully",
 		"Failed to add event",
 	);
+}
+
+/** A pasted subscribable page subscribes to it; its recent events are added in the background. */
+async function handleSubscribe(url: string) {
+	UI.clearInput();
+	handleInputValidation();
+	UI.emit("statusUpdate", { message: "Subscribing..." });
+	try {
+		const { id } = await API.subscribe(url);
+		// The first check sets last_run_at; a failed one removes the subscription.
+		for (let i = 0; i < 20; i++) {
+			await new Promise((resolve) => setTimeout(resolve, 2000));
+			const sub = (await API.getSubscriptions()).find((s) => s.id === id);
+			if (sub?.last_run_at === null) continue;
+			if (!sub) throw new Error(`Could not read ${url}`);
+			await initializeData();
+			const n = sub.event_count;
+			return UI.emit("statusUpdate", {
+				message: `Subscribed to ${sub.label}, ${n} upcoming ${n === 1 ? "event" : "events"}`,
+			});
+		}
+	} catch (error: any) {
+		UI.emit("statusUpdate", { message: error.message, isError: true });
+	}
 }
 
 function setupDialog(dialogId: string, triggerButtonId: string) {
@@ -304,6 +344,12 @@ function setupGlobalEventHandlers() {
 			);
 		});
 	}
+
+	getRequiredElement("subscriptionsButton").addEventListener("click", () =>
+		import("./ui/subscriptions").then(({ showSubscriptionsDialog }) =>
+			showSubscriptionsDialog(subscriptions, setSubscriptions),
+		),
+	);
 }
 
 if (typeof document !== "undefined") {

@@ -7,6 +7,15 @@ import { API_CONFIG } from "./constants";
 
 type UserCacheData = User & { id: string };
 
+export type Subscription = {
+	id: string;
+	url: string;
+	label: string | null;
+	event_count: number;
+	last_run_at: string | null;
+	last_error: string | null;
+};
+
 /**
  * Gets user context for localization (timezone and language)
  * Essential for the AI to parse relative dates correctly.
@@ -131,6 +140,23 @@ const API = {
 			body: JSON.stringify({ ...source, ...getUserContext() }),
 		});
 	},
+
+	getSubscriptions: async (): Promise<Subscription[]> =>
+		(await API.request("subscriptions")) || [],
+
+	/** Follows an Instagram profile; its posts are read in the background. */
+	subscribe: (url: string): Promise<{ id: string }> =>
+		API.request("subscribe", {
+			method: "POST",
+			body: JSON.stringify({ url, ...getUserContext() }),
+		}),
+
+	/** Re-adds upcoming subscribed events that were deleted. */
+	restoreSubscriptionEvents: (): Promise<LinkEntry[]> =>
+		API.request("subscriptions/restore", { method: "POST" }),
+
+	unsubscribe: (id: string): Promise<null> =>
+		API.request(`subscriptions/${id}`, { method: "DELETE" }),
 
 	/**
 	 * Uploads a compressed photo blob to the server for storage in R2.

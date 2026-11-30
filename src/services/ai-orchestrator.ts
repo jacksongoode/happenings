@@ -3,7 +3,7 @@ import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
 import { isValidUrl } from "../../common/utils/url";
 import { resolveTimezone } from "../utils/datetime-server";
-import type { AiClient } from "./ai-client";
+import { AiClientFactory, type AiClient, type AiProvider } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
@@ -18,6 +18,51 @@ import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
 export class EventParserService {
 	private debugLogger: DebugLogger;
 
+	static create(env: Env, userId?: string): EventParserService {
+		const textProvider = env.AI_PROVIDER as AiProvider;
+		// Vision can use a different provider/model than text; default to the
+		// same provider when VISION_PROVIDER is unset.
+		const visionProvider: AiProvider = env.VISION_PROVIDER || textProvider;
+		const createClient = (provider: AiProvider) =>
+			AiClientFactory.createClient(
+				provider,
+				env.GROQ_API_KEY,
+				env.CEREBRAS_API_KEY,
+				env.AI as any,
+				env.OPENROUTER_API_KEY,
+			);
+		const textClient = createClient(textProvider);
+		const visionClient = createClient(visionProvider);
+
+		const fetcher = new ContentFetcherService(
+			env.HAPPENINGS as KVNamespace,
+			env.IMAGE_BUCKET as any,
+			env.PUBLIC_WORKER_URL,
+			env.MAX_AI_CONTENT_LENGTH,
+			env.SCRAPINGANT_API_KEY,
+		);
+
+		return new EventParserService(
+			textClient,
+			visionClient,
+			env.HAPPENINGS as KVNamespace,
+			env.IMAGE_BUCKET as any,
+			env.PUBLIC_WORKER_URL,
+			env.MAX_AI_CONTENT_LENGTH,
+			env.TEXT_MODEL ||
+				(env.AI_PROVIDER === "cerebras"
+					? "qwen-3-235b-a22b-instruct-2507"
+					: "openai/gpt-oss-20b"),
+			env.VISION_MODEL ||
+				(env.VISION_PROVIDER === "openrouter"
+					? "google/gemma-4-26b-a4b-it"
+					: "qwen/qwen3.6-27b"),
+			env.RETRY_COUNT || 3,
+			fetcher,
+			userId,
+		);
+	}
+
 	constructor(
 		private textClient: AiClient,
 		private visionClient: AiClient,
@@ -28,7 +73,7 @@ export class EventParserService {
 		private textModel: string,
 		private visionModel: string,
 		private retryCount: number,
-		private fetcher: ContentFetcherService,
+		readonly fetcher: ContentFetcherService,
 		private userId?: string,
 	) {
 		this.debugLogger = new DebugLogger(this.kv, this.userId);
@@ -177,7 +222,8 @@ export class EventParserService {
 
 	/**
 	 * Fetches content from a URL, parses it using AI, and extracts event details.
-	 * With `pastedText`, nothing is fetched: `url` is only the entry's identity.
+	 * With `pastedText`, nothing is fetched: `url` is only the entry's identity,
+	 * and `postDate` resolves its relative dates.
 	 */
 	async parseEventDetails(
 		url: string,
@@ -186,6 +232,7 @@ export class EventParserService {
 		baseUrl?: string,
 		ctx?: ExecutionContext,
 		pastedText?: string,
+		postDate?: string,
 	) {
 		const startTime = performance.now();
 		const timings: Record<string, number> = {};
@@ -213,6 +260,7 @@ export class EventParserService {
 						initialContent: pastedText,
 						contentForAI: pastedText.slice(0, this.maxContentLength),
 						imageUploadPromise: Promise.resolve(null),
+						postDateHint: postDate,
 					};
 			image = initialImage;
 

@@ -2,6 +2,7 @@ You are a precise event detail extractor.
 Extract event information from the provided content. Return ALL text fields (title, description, location, organizer, etc.) in {{BROWSER_LANGUAGE}}, formatted with consistent and clear text, and return it in this exact JSON structure:
 
 {
+  "is_event": boolean, // true if the content announces something people can attend; false for news, alerts, resources or business hours
   "title": string, // Clear, short, and comprehensive title of the event as a whole - avoid being too specific
   "date": {
     "type": "single" | "range" | "series",

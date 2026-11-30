@@ -29,6 +29,22 @@ export const getDomain = (url: string): string => {
 export const isInstagramUrl = (url: string): boolean =>
 	getDomain(url) === "instagram.com";
 
+/** Username of an Instagram profile URL; null for posts, reels and other pages. */
+export const instagramProfile = (url: string): string | null => {
+	if (!isInstagramUrl(url)) return null;
+	const [name, ...rest] = new URL(url).pathname.split("/").filter(Boolean);
+	const page = ["p", "reel", "reels", "stories", "explore", "accounts"];
+	return /^[\w.]+$/.test(name ?? "") && !rest.length && !page.includes(name)
+		? name.toLowerCase()
+		: null;
+};
+
+/** Canonical URL of a page that can be subscribed to (see src/services/sources), or null. */
+export const subscriptionUrl = (url: string): string | null => {
+	const handle = instagramProfile(url);
+	return handle ? `https://instagram.com/${handle}/` : null;
+};
+
 export const isRaUrl = (url: string): boolean => getDomain(url) === "ra.co";
 
 export const isEventbriteUrl = (url: string): boolean =>

@@ -1,0 +1,121 @@
+import { API, type Subscription } from "../api";
+import { $hiddenSources, $localEntries, setLocalEntries } from "../state";
+import { getRequiredElement, syncTheme } from "../utils";
+import { UI } from "./index";
+import { Icon } from "./templates";
+
+/** Display name, also the `via` its events carry. */
+const labelOf = (s: Subscription) => s.label ?? s.url;
+
+const UNITS = [
+	["day", 864e5],
+	["hour", 36e5],
+	["minute", 6e4],
+] as const;
+
+/** "4 hours ago"; D1 timestamps are UTC without a zone marker. */
+const ago = (timestamp: string) => {
+	const ms = Date.now() - Date.parse(`${timestamp.replace(" ", "T")}Z`);
+	if (ms < 6e4) return "just now";
+	const [unit, size] = UNITS.find(([, s]) => ms >= s) ?? UNITS[2];
+	return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(
+		-Math.round(ms / size),
+		unit,
+	);
+};
+
+const Row = (s: Subscription) => {
+	const label = labelOf(s);
+	const hidden = $hiddenSources.get().includes(label);
+	const checked = s.last_run_at
+		? `${s.last_error ? "Failed" : "Checked"} ${ago(s.last_run_at)}`
+		: "Checking...";
+	return `
+		<li class="flex justify-between items-center gap-4">
+			<div class="min-w-0 grow ${hidden ? "opacity-50" : ""}">
+				<a href="${s.url}" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-600 dark:text-blue-400 hover:underline">${label}</a>
+				<div class="text-xs text-neutral-500 dark:text-neutral-400 event-subtext">
+					<span>${s.event_count} ${s.event_count === 1 ? "event" : "events"}</span> • <span>${checked}</span>
+				</div>
+			</div>
+			<button class="visibility-btn icon-button" data-id="${s.id}" aria-pressed="${!hidden}" aria-label="${hidden ? "Show" : "Hide"} events" title="${hidden ? "Show" : "Hide"} events">${Icon(hidden ? "eye-off" : "eye")}</button>
+			<button class="unsubscribe-btn shrink-0 text-xs text-neutral-500 dark:text-neutral-400 py-1 px-2 rounded hover:bg-black/5 dark:hover:bg-white/5" data-id="${s.id}">Unsubscribe</button>
+		</li>`;
+};
+
+export function showSubscriptionsDialog(
+	subscriptions: Subscription[],
+	onChange: (subscriptions: Subscription[]) => void,
+) {
+	const dialog = getRequiredElement<HTMLDialogElement>("subscriptionsDialog");
+	const list = getRequiredElement<HTMLUListElement>("subscriptionsList");
+	const render = () => (list.innerHTML = subscriptions.map(Row).join(""));
+
+	syncTheme(dialog);
+	render();
+	dialog.showModal();
+
+	const toggle = (label: string, hide: boolean) =>
+		$hiddenSources.set([
+			...$hiddenSources.get().filter((l) => l !== label),
+			...(hide ? [label] : []),
+		]);
+	const byId = (id?: string) => subscriptions.find((s) => s.id === id);
+
+	list.onclick = async (e) => {
+		const target = e.target as HTMLElement;
+		const shown = byId(
+			target.closest<HTMLElement>(".visibility-btn")?.dataset.id,
+		);
+		if (shown) {
+			const label = labelOf(shown);
+			toggle(label, !$hiddenSources.get().includes(label));
+			return render();
+		}
+		const button = target.closest<HTMLButtonElement>(".unsubscribe-btn");
+		if (!button) return;
+		button.disabled = true;
+		try {
+			await API.unsubscribe(button.dataset.id!);
+			const sub = byId(button.dataset.id)!;
+			// Its events stay in the list, so they must not stay hidden without a toggle.
+			toggle(labelOf(sub), false);
+			subscriptions = subscriptions.filter((s) => s !== sub);
+			onChange(subscriptions);
+			render();
+			if (!subscriptions.length) dialog.close();
+		} catch {
+			button.disabled = false;
+			UI.emit("statusUpdate", {
+				message: "Failed to unsubscribe",
+				isError: true,
+			});
+		}
+	};
+	const restoreBtn = getRequiredElement<HTMLButtonElement>(
+		"restoreSubscriptionEventsBtn",
+	);
+	restoreBtn.onclick = async () => {
+		restoreBtn.disabled = true;
+		try {
+			const local = new Set($localEntries.get().map((e) => e.id));
+			const entries = await API.restoreSubscriptionEvents();
+			const restored = entries.filter((e) => !local.has(e.id)).length;
+			setLocalEntries([...entries, ...$localEntries.get()]);
+			UI.emit("statusUpdate", {
+				message: restored
+					? `Restored ${restored} ${restored === 1 ? "event" : "events"}`
+					: "No events to restore",
+			});
+		} catch {
+			UI.emit("statusUpdate", {
+				message: "Failed to restore events",
+				isError: true,
+			});
+		}
+		restoreBtn.disabled = false;
+	};
+	dialog.onclick = (e) => {
+		if (e.target === dialog) dialog.close();
+	};
+}

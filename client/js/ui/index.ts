@@ -4,7 +4,12 @@ import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { DATE_FORMAT } from "../../../common/utils/datetime";
 import { API } from "../api";
-import { $expandedEventId, $localEntries, setLocalEntries } from "../state";
+import {
+	$expandedEventId,
+	$hiddenSources,
+	$localEntries,
+	setLocalEntries,
+} from "../state";
 import { syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
 import { groupEntriesByDate, isPastEvent } from "../controllers";
@@ -345,6 +350,8 @@ const SECTION_HEADERS = {
 export const renderList = (entries: LinkEntry[]): void => {
 	const list = document.getElementById("linkList");
 	if (!list) return;
+	const hidden = $hiddenSources.get();
+	entries = entries.filter((e) => !hidden.includes(e.details?.via ?? ""));
 
 	const repeating: LinkEntry[] = [];
 	const loading: LinkEntry[] = [];
@@ -663,6 +670,7 @@ export const updateFavicon = (): void => {
 
 // --- Store Connection ---
 onSet($localEntries, ({ newValue }) => renderList(newValue));
+$hiddenSources.listen(() => renderList($localEntries.get()));
 
 // When the expanded event changes, update all card DOM elements to match.
 onSet($expandedEventId, ({ newValue: expandedId }) => {
