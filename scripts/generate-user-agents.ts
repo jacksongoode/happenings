@@ -16,11 +16,12 @@ console.log(`Generating ${USER_AGENT_COUNT} user agents...`);
 
 // One UA dominates the package's distribution, so sampling with replacement
 // yields a list that's mostly duplicates. Draw a larger sample and dedupe so
-// rotation actually varies.
+// rotation actually varies. One instance filters the data once; random() reuses it.
+const desktop = new UserAgent({ deviceCategory: "desktop" });
 const userAgents = [
 	...new Set(
 		Array.from({ length: USER_AGENT_COUNT * 50 }, () =>
-			new UserAgent({ deviceCategory: "desktop" }).toString(),
+			desktop.random().toString(),
 		),
 	),
 ];
