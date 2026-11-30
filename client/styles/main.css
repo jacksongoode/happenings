@@ -233,7 +233,7 @@
 		padding: 0;
 		margin: 0;
 		max-width: 90vw;
-		width: 360px;
+		width: 420px;
 
 		/* States */
 		&:popover-open,
