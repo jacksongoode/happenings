@@ -1,4 +1,5 @@
 import type { EntryDetails, LinkEntry } from "../../common/types";
+import { isDateInPast } from "../../common/utils/datetime";
 import type { ServerUser } from "../utils/auth";
 import { EventParserService } from "./ai-orchestrator";
 import { D1LinkService } from "./links";
@@ -100,6 +101,12 @@ export const runSubscription = async (
 					image,
 				);
 				if (!details?.startDate || details.isEvent === false) return null;
+				// Backfilled posts may announce events that are already over.
+				if (
+					!details.isRepeating &&
+					isDateInPast(details.endDate || details.startDate)
+				)
+					return null;
 				if (item.image)
 					details.image =
 						(await parser.fetcher.persistImage(
