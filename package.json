@@ -6,9 +6,6 @@
 		"start": "bun run dev",
 		"dev": "bun scripts/dev.ts",
 		"predev": "wrangler d1 execute DB --local --file=./schema.sql",
-		"dev:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --watch",
-		"watch:bundle": "bun build client/js/app.ts --watch --splitting --outdir=./dist/client --format=esm",
-		"dev:wrangler": "wrangler dev --show-interactive-dev-session=false",
 		"build": "bun run clean && bun run generate:user-agents && bun run build:css && bun run copy:client && bun run build:js",
 		"build:css": "bunx @tailwindcss/cli -i ./client/styles/main.css -o ./dist/client/styles.css --minify",
 		"build:js": "bun scripts/build-client.ts",
@@ -35,7 +32,6 @@
 	"dependencies": {
 		"@cerebras/cerebras_cloud_sdk": "^1.91.0",
 		"@cloudflare/ai": "^1.2.2",
-		"@cloudflare/ai-utils": "^1.0.1",
 		"dayjs": "^1.11.23",
 		"emoji-picker-element": "^1.29.1",
 		"entities": "^8.1.0",
@@ -50,11 +46,9 @@
 		"nanostores": "1.5.5",
 		"normalize-url": "^10.0.0",
 		"timezone-soft": "^1.7.0",
-		"title-case": "^4.3.2",
 		"user-agents": "^2.1.225"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-pool-workers": "^0.23.0",
 		"@cloudflare/workers-types": "^5.20261026.1",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/jest-dom": "^7.0.1",
@@ -64,7 +58,6 @@
 		"oxlint": "^1.89.0",
 		"playwright": "^1.64.1",
 		"tailwindcss": "^4.3.3",
-		"turbo": "^2.11.10",
 		"typescript": "^7.0.2",
 		"vitest": "~5.0.5",
 		"wrangler": "^4.153.0"

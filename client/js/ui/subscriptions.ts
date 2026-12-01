@@ -4,8 +4,9 @@ import { getRequiredElement, syncTheme } from "../utils";
 import { UI } from "./index";
 import { Icon } from "./templates";
 
-/** Display name, also the `via` its events carry. */
-const labelOf = (s: Subscription) => s.label ?? s.url;
+/** Display name, also the `via` its events carry; set by the first check. */
+const labelOf = (s: Subscription) =>
+	s.label ?? s.url.replace(/^https:\/\/instagram\.com\/(.+)\/$/, "@$1");
 
 const UNITS = [
 	["day", 864e5],

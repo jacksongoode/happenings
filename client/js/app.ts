@@ -26,17 +26,48 @@ import { handlePhotoUpload } from "./ui/upload";
 import { injectDialogs } from "./ui/dialogs";
 
 let subscriptions: Subscription[] = [];
+let polls = 0;
+let poll: ReturnType<typeof setTimeout> | undefined;
 
+/** Subscriptions awaiting their first check spin the badge and are polled (for up to a minute). */
 const setSubscriptions = (subs: Subscription[]) => {
 	subscriptions = subs;
 	const count = subs.reduce((n, s) => n + s.event_count, 0);
+	const polling = subs.some((s) => !s.last_run_at) && polls++ < 30;
 	const badge = getRequiredElement("subscriptionsBadge");
-	badge.textContent = String(count);
-	badge.classList.toggle("hidden", !count);
+	clearTimeout(poll);
+	if (polling) {
+		badge.innerHTML = `<span class="block size-2 my-1 rounded-full border-[1.5px] border-current border-t-transparent animate-spin"></span>`;
+		poll = setTimeout(() => refreshSubscriptions().catch(console.error), 2000);
+	} else badge.textContent = String(count);
+	badge.classList.toggle("hidden", !count && !polling);
+};
+
+/** Reports each first check that ended; a failed one removes the subscription. */
+const refreshSubscriptions = async () => {
+	const subs = await API.getSubscriptions();
+	const ended = subscriptions.filter(
+		(s) =>
+			!s.last_run_at && subs.find((n) => n.id === s.id)?.last_run_at !== null,
+	);
+	setSubscriptions(subs);
+	for (const old of ended) {
+		const sub = subs.find((s) => s.id === old.id);
+		const n = sub?.event_count ?? 0;
+		UI.emit(
+			"statusUpdate",
+			sub
+				? {
+						message: `Subscribed to ${sub.label}, ${n} upcoming ${n === 1 ? "event" : "events"}`,
+					}
+				: { message: `Could not read ${old.url}`, isError: true },
+		);
+	}
+	if (ended.length) await initializeData();
 };
 
 export const initializeData = async () => {
-	API.getSubscriptions().then(setSubscriptions).catch(console.error);
+	refreshSubscriptions().catch(console.error);
 	try {
 		const entries: LinkEntry[] = await API.get();
 		mergeInitialEntries(entries);
@@ -149,27 +180,12 @@ async function handleSubscribe(url: string) {
 	UI.clearInput();
 	handleInputValidation();
 	UI.emit("statusUpdate", { message: "Subscribing..." });
-	const badge = getRequiredElement("subscriptionsBadge");
-	badge.innerHTML = `<span class="block size-2 my-1 rounded-full border-[1.5px] border-current border-t-transparent animate-spin"></span>`;
-	badge.classList.remove("hidden");
 	try {
-		const { id } = await API.subscribe(url);
-		// The first check sets last_run_at; a failed one removes the subscription.
-		for (let i = 0; i < 20; i++) {
-			await new Promise((resolve) => setTimeout(resolve, 2000));
-			const sub = (await API.getSubscriptions()).find((s) => s.id === id);
-			if (sub?.last_run_at === null) continue;
-			if (!sub) throw new Error(`Could not read ${url}`);
-			await initializeData();
-			const n = sub.event_count;
-			return UI.emit("statusUpdate", {
-				message: `Subscribed to ${sub.label}, ${n} upcoming ${n === 1 ? "event" : "events"}`,
-			});
-		}
+		await API.subscribe(url);
+		polls = 0;
+		await refreshSubscriptions();
 	} catch (error: any) {
 		UI.emit("statusUpdate", { message: error.message, isError: true });
-	} finally {
-		setSubscriptions(subscriptions);
 	}
 }
 

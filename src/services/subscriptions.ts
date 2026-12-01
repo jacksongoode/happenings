@@ -38,17 +38,15 @@ export const runSubscription = async (
 		items
 			.filter((item) => item.at > since)
 			.map(async (item) => {
-				const details =
-					item.details ??
-					(await parser.parseEventDetails(
-						item.url,
-						timezone ?? undefined,
-						undefined,
-						env.PUBLIC_WORKER_URL,
-						ctx,
-						item.text,
-						day(item.at),
-					));
+				const details = await parser.parseEventDetails(
+					item.url,
+					timezone ?? undefined,
+					undefined,
+					env.PUBLIC_WORKER_URL,
+					ctx,
+					item.text,
+					day(item.at),
+				);
 				if (!details?.startDate || details.isEvent === false) return null;
 				if (item.image)
 					details.image =

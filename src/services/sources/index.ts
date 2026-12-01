@@ -1,4 +1,3 @@
-import type { EntryDetails } from "../../../common/types";
 import { isInstagramUrl } from "../../../common/utils/url";
 import { instagram } from "./instagram";
 
@@ -12,8 +11,6 @@ export interface SourceItem {
 	text?: string;
 	/** Remote image to keep with the entry. */
 	image?: string;
-	/** Already structured (e.g. an ICS event), so the AI parser is skipped. */
-	details?: EntryDetails;
 }
 
 /**
