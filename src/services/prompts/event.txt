@@ -57,7 +57,7 @@ Location Rules:
 3. Set 'is_physical_location' to false for online events, room numbers (like 'Room 101', 'Building C'), generic areas ('Downtown'), or if the location is unknown/TBD.
 
 For Instagram Posts:
-1. Use description/caption AND the accessibility caption for the event details.
+1. Use the caption AND the attached image for the event details; either may hold the date, time or address alone.
 
 Repeating Event Rules:
 1. Set "is_repeating" to true ONLY for events with a genuine repeating schedule (weekly class, monthly meetup, daily office hours, etc.).

@@ -46,6 +46,7 @@ export const runSubscription = async (
 					ctx,
 					item.text,
 					day(item.at),
+					item.image,
 				);
 				if (!details?.startDate || details.isEvent === false) return null;
 				if (item.image)

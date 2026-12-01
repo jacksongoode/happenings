@@ -10,6 +10,7 @@ import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
 import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService, type FetchResult } from "./content-fetcher";
 import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
+import { InstagramParser } from "./parsers/instagram";
 
 /**
  * Service for fetching, parsing, and extracting event details from URLs and photos using AI.
@@ -223,7 +224,7 @@ export class EventParserService {
 	/**
 	 * Fetches content from a URL, parses it using AI, and extracts event details.
 	 * With `pastedText`, nothing is fetched: `url` is only the entry's identity,
-	 * and `postDate` resolves its relative dates.
+	 * `postDate` resolves its relative dates and `pastedImage` is read with it.
 	 */
 	async parseEventDetails(
 		url: string,
@@ -233,6 +234,7 @@ export class EventParserService {
 		ctx?: ExecutionContext,
 		pastedText?: string,
 		postDate?: string,
+		pastedImage?: string,
 	) {
 		const startTime = performance.now();
 		const timings: Record<string, number> = {};
@@ -263,6 +265,10 @@ export class EventParserService {
 						postDateHint: postDate,
 					};
 			image = initialImage;
+			// A post's details can be in its caption, its picture or both.
+			const picture =
+				pastedImage ??
+				(parser instanceof InstagramParser ? initialImage : undefined);
 
 			const text =
 				initialContent === BOT_CHALLENGE_SENTINEL
@@ -273,6 +279,7 @@ export class EventParserService {
 							visitorLanguage,
 							postDateHint,
 							timings,
+							picture,
 						);
 
 			const r2Url = await imageUploadPromise;
@@ -317,6 +324,7 @@ export class EventParserService {
 		visitorLanguage: string | undefined,
 		postDateHint: string | undefined,
 		timings: Record<string, number>,
+		picture?: string,
 	): Promise<string | null> {
 		const processedPrompt = this._preparePromptContext(
 			eventPromptTemplate,
@@ -326,10 +334,22 @@ export class EventParserService {
 		);
 
 		const aiStart = performance.now();
-		const text = await this.callModel(this.textClient, this.textModel, [
-			{ role: "system", content: processedPrompt },
-			{ role: "user", content: contentForAI },
-		]).catch((err) => {
+		const text = await this.callModel(
+			picture ? this.visionClient : this.textClient,
+			picture ? this.visionModel : this.textModel,
+			[
+				{ role: "system", content: processedPrompt },
+				{
+					role: "user",
+					content: picture
+						? [
+								{ type: "text", text: contentForAI },
+								{ type: "image_url", image_url: { url: picture } },
+							]
+						: contentForAI,
+				},
+			],
+		).catch((err) => {
 			console.error("AI text API error (after retries):", err);
 			return null;
 		});
