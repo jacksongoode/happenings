@@ -41,7 +41,7 @@ Dates:
 
 Times:
 1. Use 12-hour format with AM/PM (e.g., "7:30 PM"). Use "range" only for a single time range (e.g. "2:00 PM - 5:00 PM") and "multiple" only for truly distinct times.
-2. Keep explicit timezone abbreviations (e.g. PST) in the time strings. With no explicit timezone, assume {{TIMEZONE}}.
+2. Put an explicit timezone only in "timezone", never in the time strings. With none, assume {{TIMEZONE}}.
 3. If the time is unknown, return null rather than guessing.
 
 Location:
