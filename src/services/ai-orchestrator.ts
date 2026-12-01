@@ -6,7 +6,6 @@ import { resolveTimezone } from "../utils/datetime-server";
 import { AiClientFactory, type AiClient, type AiProvider } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import eventPromptTemplate from "./prompts/event.txt?raw";
-import eventPhotoPromptTemplate from "./prompts/event-photo.txt?raw";
 import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService, type FetchResult } from "./content-fetcher";
 import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
@@ -118,7 +117,6 @@ export class EventParserService {
 	}
 
 	private _preparePromptContext(
-		promptTemplate: string,
 		visitorTimezone?: string,
 		visitorLanguage?: string,
 		postDate?: string,
@@ -137,7 +135,7 @@ export class EventParserService {
 			Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0] ||
 			"en";
 
-		let processedPrompt = promptTemplate
+		let processedPrompt = eventPromptTemplate
 			.replace("{{TODAY}}", today)
 			.replace("{{TIMEZONE}}", currentTimezone)
 			.replace("{{BROWSER_LANGUAGE}}", browserLanguage);
@@ -170,7 +168,6 @@ export class EventParserService {
 		try {
 			const processStart = performance.now();
 			const processedPrompt = this._preparePromptContext(
-				eventPhotoPromptTemplate,
 				visitorTimezone,
 				visitorLanguage,
 			);
@@ -327,7 +324,6 @@ export class EventParserService {
 		picture?: string,
 	): Promise<string | null> {
 		const processedPrompt = this._preparePromptContext(
-			eventPromptTemplate,
 			visitorTimezone,
 			visitorLanguage,
 			postDateHint,
