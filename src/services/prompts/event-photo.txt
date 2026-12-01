@@ -19,7 +19,6 @@ Extract event information from the provided image. Return ALL text fields (title
   "location": string, // Full formatted address ready for Google Maps
   "is_physical_location": boolean, // true if 'location' is a specific, mappable physical address (street address, venue name + city, etc.), false otherwise (e.g., online, room number like 'AF 206B', 'TBD', general area like 'Downtown').
   "description": string, // Brief event description, make sure it is well formatted and brief
-  "accessibility_caption": string, // Generate a brief, objective description of the image content itself (not the event details) for accessibility purposes (e.g., "Flyer with stylized text and abstract background"). REQUIRED.
   "price": string, // Price information including any fees
   "organizer": string, // Event host/organization
   "timezone": string | null, // Explicit timezone found in image (e.g., "PST", "America/Los_Angeles"), null if none found/inferred.
@@ -62,4 +61,4 @@ Repeating Event Rules:
 4. Provide "until" or "count" if an end date or total count is known; otherwise leave null.
 5. Write "human_readable" as a short natural-language description of the schedule (e.g. "Every Tuesday at 7:00 PM until Dec 31").
 
-CRITICAL: Ensure the output is *perfectly valid* JSON. Pay close attention to quoting, commas, and braces. Do not include extraneous characters or newlines within string values unless they are part of the actual text content. Respond ONLY with the JSON object.
+CRITICAL: Respond ONLY with the JSON object as compact, perfectly valid JSON on a single line: no code fences, no indentation, no comments.
