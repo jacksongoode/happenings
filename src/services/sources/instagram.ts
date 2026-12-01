@@ -13,12 +13,6 @@ const PROFILE_HEADERS = {
 const TIMELINE = "polaris_ordered_timeline_connection";
 // Media ids are milliseconds since this epoch, shifted left 23 bits.
 const IG_EPOCH = 1314220021721n;
-const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
-// Only captions with a time, date or event cue get an AI pass.
-const EVENT_HINT = new RegExp(
-	`\\b(\\d{1,2}(:\\d{2})?\\s?[ap]\\.?m|\\d{1,2}/\\d{1,2}|${MONTH}\\s+\\d{1,2}(st|nd|rd|th)?|\\d{1,2}(st|nd|rd|th)?\\s+(of\\s+)?${MONTH}|(mon|tues|wednes|thurs|fri|satur|sun)day|tonight|tomorrow|join us|rsvp|tickets?)\\b`,
-	"i",
-);
 
 /**
  * A profile's latest posts, with their captions, so post pages are never fetched.
@@ -44,14 +38,12 @@ export const instagram: Source = {
 			return {
 				label: `@${handle}`,
 				icon: getOgData(html).image,
-				items: edges
-					.map(({ node }: any) => ({
-						url: `https://instagram.com/p/${node.code}/`,
-						at: Number((BigInt(node.pk) >> 23n) + IG_EPOCH),
-						text: node.caption?.text ?? "",
-						image: node.display_uri,
-					}))
-					.filter(({ text }: { text: string }) => EVENT_HINT.test(text)),
+				items: edges.map(({ node }: any) => ({
+					url: `https://instagram.com/p/${node.code}/`,
+					at: Number((BigInt(node.pk) >> 23n) + IG_EPOCH),
+					text: node.caption?.text ?? "",
+					image: node.display_uri,
+				})),
 			};
 		}
 		throw new Error(`Could not read posts from @${handle}`);

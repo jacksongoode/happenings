@@ -16,6 +16,55 @@ export interface Subscription {
 const BACKFILL_MS = 21 * 24 * 3600 * 1000;
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+const DECIDER = "perplexity/pplx-decider-v1.3:free";
+// Posts less likely than this to be events skip the full parse.
+const MIN_EVENT_CHANCE = 0.2;
+const IS_EVENT = {
+	type: "noul",
+	instructions: "The post announces a specific event at a set date or time",
+	criteria: {
+		true: "A show, party, class, talk, market or meetup at a particular time",
+		false:
+			"News, a product or menu, opening hours, a recap of a past event, or general promotion",
+	},
+};
+
+// Fetched once and inlined: the decider reads no remote images.
+const dataUrl = async (url?: string) => {
+	const res = url ? await fetch(url).catch(() => null) : null;
+	if (!res?.ok) return undefined;
+	const type = res.headers.get("Content-Type") || "image/jpeg";
+	return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+};
+
+/** Whether a decision model thinks a post may be an event; yes if it is unavailable. */
+const mayBeEvent = async (
+	text: string,
+	image: string | undefined,
+	env: Env,
+) => {
+	const res = await fetch("https://openrouter.ai/api/alpha/decisions", {
+		method: "POST",
+		headers: {
+			Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify({
+			model: DECIDER,
+			state: image
+				? [text, { type: "image_url", image_url: { url: image } }]
+				: text,
+			questions: { event: IS_EVENT },
+		}),
+	}).catch(() => null);
+	const chance = res?.ok
+		? (await res.json<any>().catch(() => null))?.answers?.event?.noul
+		: undefined;
+	if (chance === undefined)
+		console.warn("Event gate unavailable:", res?.status);
+	return (chance ?? 1) >= MIN_EVENT_CHANCE;
+};
+
 /**
  * Polls one subscribed page for all of its subscribers: each new item is
  * parsed once, then added for every subscriber that has not seen it.
@@ -38,6 +87,8 @@ export const runSubscription = async (
 		items
 			.filter((item) => item.at > since)
 			.map(async (item) => {
+				const image = await dataUrl(item.image);
+				if (!(await mayBeEvent(item.text ?? "", image, env))) return null;
 				const details = await parser.parseEventDetails(
 					item.url,
 					timezone ?? undefined,
@@ -46,7 +97,7 @@ export const runSubscription = async (
 					ctx,
 					item.text,
 					day(item.at),
-					item.image,
+					image,
 				);
 				if (!details?.startDate || details.isEvent === false) return null;
 				if (item.image)
