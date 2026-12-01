@@ -37,7 +37,9 @@ const setSubscriptions = (subs: Subscription[]) => {
 	const badge = getRequiredElement("subscriptionsBadge");
 	clearTimeout(poll);
 	if (polling) {
-		badge.innerHTML = `<span class="block size-2 my-1 rounded-full border-[1.5px] border-current border-t-transparent animate-spin"></span>`;
+		// Replacing a running spinner restarts its rotation.
+		if (!badge.firstElementChild)
+			badge.innerHTML = `<span class="block size-2 my-1 rounded-full border-[1.5px] border-current border-t-transparent animate-spin"></span>`;
 		poll = setTimeout(() => refreshSubscriptions().catch(console.error), 2000);
 	} else badge.textContent = String(count);
 	badge.classList.toggle("hidden", !count && !polling);
