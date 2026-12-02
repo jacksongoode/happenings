@@ -14,7 +14,7 @@ export interface Subscription {
 	events_json: string;
 }
 
-const BACKFILL_MS = 21 * 24 * 3600 * 1000;
+const BACKFILL_MS = 30 * 24 * 3600 * 1000;
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 const DECIDER = "perplexity/pplx-decider-v1.3:free";
