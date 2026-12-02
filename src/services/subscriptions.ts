@@ -1,8 +1,8 @@
 import type { EntryDetails, LinkEntry } from "../../common/types";
-import { isDateInPast } from "../../common/utils/datetime";
 import type { ServerUser } from "../utils/auth";
 import { EventParserService } from "./ai-orchestrator";
 import { D1LinkService } from "./links";
+import { cacheDetails, getCachedDetails, isOver } from "./parse-cache";
 import { getSource } from "./sources";
 
 export interface Subscription {
@@ -88,31 +88,32 @@ export const runSubscription = async (
 		items
 			.filter((item) => item.at > since)
 			.map(async (item) => {
-				const image = await dataUrl(item.image);
-				if (!(await mayBeEvent(item.text ?? "", image, env))) return null;
-				const details = await parser.parseEventDetails(
-					item.url,
-					timezone ?? undefined,
-					undefined,
-					env.PUBLIC_WORKER_URL,
-					ctx,
-					item.text,
-					day(item.at),
-					image,
-				);
-				if (!details?.startDate || details.isEvent === false) return null;
-				// Backfilled posts may announce events that are already over.
-				if (
-					!details.isRepeating &&
-					isDateInPast(details.endDate || details.startDate)
-				)
-					return null;
-				if (item.image)
-					details.image =
-						(await parser.fetcher.persistImage(
-							item.image,
-							env.PUBLIC_WORKER_URL,
-						)) ?? details.image;
+				// Another subscriber or a pasted link may already have parsed it.
+				let details = await getCachedDetails(env.HAPPENINGS, item.url);
+				if (!details) {
+					const image = await dataUrl(item.image);
+					if (!(await mayBeEvent(item.text ?? "", image, env))) return null;
+					details = await parser.parseEventDetails(
+						item.url,
+						timezone ?? undefined,
+						undefined,
+						env.PUBLIC_WORKER_URL,
+						ctx,
+						item.text,
+						day(item.at),
+						image,
+					);
+					if (!details?.startDate || details.isEvent === false) return null;
+					// Backfilled posts may announce events that are already over.
+					if (isOver(details)) return null;
+					if (item.image)
+						details.image =
+							(await parser.fetcher.persistImage(
+								item.image,
+								env.PUBLIC_WORKER_URL,
+							)) ?? details.image;
+					await cacheDetails(env.HAPPENINGS, item.url, details);
+				} else if (isOver(details)) return null;
 				return { ...item, details };
 			}),
 	);
