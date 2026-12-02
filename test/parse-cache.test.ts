@@ -5,6 +5,8 @@ import {
 	getCachedDetails,
 	parseCacheKey,
 } from "../src/services/parse-cache";
+import { processSourceAndCreateEntry } from "../src/utils/happenings";
+import { createTestEventParserService } from "./helpers/mock-event-parser";
 
 const fakeKv = () => {
 	const store = new Map<string, string>();
@@ -55,5 +57,42 @@ describe("parse cache", () => {
 		expect(parseCacheKey("https://www.instagram.com/p/abc/?img_index=2")).toBe(
 			parseCacheKey("https://instagram.com/p/abc/"),
 		);
+	});
+
+	describe("pasting a link", () => {
+		const paste = async (kv: any) => {
+			const parser = createTestEventParserService();
+			const parse = vi
+				.spyOn(parser, "parseEventDetails")
+				.mockResolvedValue({ ...future } as any);
+			const links = {
+				addLink: vi.fn(async (url, details) => ({ url, details })),
+			};
+			const entry: any = await processSourceAndCreateEntry(
+				parser,
+				links as any,
+				{ HAPPENINGS: kv } as unknown as Env,
+				{ type: "url", url: URL },
+				"https://happenings.now",
+				"America/Los_Angeles",
+			);
+			return { entry, parse };
+		};
+
+		it("parses once, then returns the cached details instantly", async () => {
+			const kv = fakeKv();
+			const first = await paste(kv);
+			expect(first.parse).toHaveBeenCalledTimes(1);
+			const second = await paste(kv);
+			expect(second.parse).not.toHaveBeenCalled();
+			expect(second.entry.details.title).toBe("Show");
+		});
+
+		it("caches without the first visitor's timezone", async () => {
+			const kv = fakeKv();
+			const { entry } = await paste(kv);
+			expect(entry.details.timezone).toBe("America/Los_Angeles");
+			expect((await getCachedDetails(kv, URL))?.timezone).toBeUndefined();
+		});
 	});
 });

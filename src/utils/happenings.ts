@@ -9,6 +9,7 @@ import {
 import { normalizeEventUrlFull } from "./url-server";
 import type { EventParserService } from "../services/ai-orchestrator";
 import type { D1LinkService } from "../services/links";
+import { cacheDetails, getCachedDetails } from "../services/parse-cache";
 import { ValidationError } from "../api/helpers";
 import { Buffer } from "node:buffer";
 
@@ -85,6 +86,11 @@ export const processSourceAndCreateEntry = async (
 	const isPhotoSource =
 		sourceInput.type === "r2Photo" || sourceInput.type === "directPhotoUrl";
 	const isPageUrl = sourceInput.type === "url";
+	// Cached before this user's timezone is filled in, so others get their own.
+	const remember = (url: string, parsed: EntryDetails | null) => {
+		const write = cacheDetails(env.HAPPENINGS, url, parsed);
+		return ctx ? (ctx.waitUntil(write), undefined) : write;
+	};
 
 	switch (sourceInput.type) {
 		case "r2Photo": {
@@ -147,6 +153,8 @@ export const processSourceAndCreateEntry = async (
 
 		case "url": {
 			entryPrimaryUrl = sourceInput.url;
+			details = await getCachedDetails(env.HAPPENINGS, entryPrimaryUrl);
+			if (details) break;
 			details = await eventParser.parseEventDetails(
 				entryPrimaryUrl,
 				visitorTimezone,
@@ -154,11 +162,14 @@ export const processSourceAndCreateEntry = async (
 				requestOrigin,
 				ctx,
 			);
+			await remember(entryPrimaryUrl, details);
 			break;
 		}
 
 		case "text": {
 			entryPrimaryUrl = await textSourceUrl(sourceInput.text);
+			details = await getCachedDetails(env.HAPPENINGS, entryPrimaryUrl);
+			if (details) break;
 			details = await eventParser.parseEventDetails(
 				entryPrimaryUrl,
 				visitorTimezone,
@@ -167,6 +178,7 @@ export const processSourceAndCreateEntry = async (
 				ctx,
 				sourceInput.text,
 			);
+			await remember(entryPrimaryUrl, details);
 			break;
 		}
 
