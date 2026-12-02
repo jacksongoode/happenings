@@ -1,4 +1,8 @@
-import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import type {
+	D1Database,
+	KVNamespace,
+	R2Bucket,
+} from "@cloudflare/workers-types";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { parseDisplayDateTime } from "../../common/utils/datetime";
@@ -6,6 +10,7 @@ import { getMapLink } from "../../common/utils/event";
 import { isValidUrl, safeJsonParse } from "../../common/utils/url";
 import { normalizeEventUrlFull as normalizeEventUrl } from "../utils/url-server";
 import type { ServerUser } from "../utils/auth";
+import { forgetCachedDetails, isOver } from "./parse-cache";
 
 const ENTRY_COLUMNS =
 	"id, url, details_json, title, start_date, location_title, updated_at";
@@ -24,6 +29,7 @@ export class D1LinkService {
 			user,
 			env.IMAGE_BUCKET as any,
 			env.PUBLIC_WORKER_URL,
+			env.HAPPENINGS as any,
 		);
 	}
 
@@ -32,6 +38,7 @@ export class D1LinkService {
 		private user: ServerUser,
 		private bucket?: R2Bucket,
 		private publicUrl?: string,
+		private cache?: KVNamespace,
 	) {}
 
 	/**
@@ -74,7 +81,7 @@ export class D1LinkService {
 			details: {
 				...details,
 				title: row.title || details?.title,
-				startDate: row.start_date || details?.startDate,
+				startDate: (row.start_date as string) || details?.startDate,
 				location_title: row.location_title || details?.location_title,
 			},
 		};
@@ -238,9 +245,11 @@ export class D1LinkService {
 	/**
 	 * Deletes entries and then the uploaded images nothing references any more.
 	 * Rows go first, so the image pass only sees entries that survive.
+	 * Parsed details stay cached for other users, except for events that are over.
 	 */
 	private async deleteEntries(ids: string[]): Promise<void> {
 		const imageUrls = new Set<string>();
+		const overUrls: string[] = [];
 
 		for (let i = 0; i < ids.length; i += DELETE_CHUNK_SIZE) {
 			const chunk = ids.slice(i, i + DELETE_CHUNK_SIZE);
@@ -248,7 +257,7 @@ export class D1LinkService {
 
 			const { results } = await this.db
 				.prepare(
-					`SELECT details_json FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
+					`SELECT url, start_date, details_json FROM happenings WHERE user_id = ? AND id IN (${placeholders})`,
 				)
 				.bind(this.user.id, ...chunk)
 				.all();
@@ -256,6 +265,14 @@ export class D1LinkService {
 			for (const row of results) {
 				const imageUrl = this.uploadedImageUrl(row.details_json as string);
 				if (imageUrl) imageUrls.add(imageUrl);
+				const details = safeJsonParse<EntryDetails>(row.details_json as string);
+				if (
+					isOver({
+						...details,
+						startDate: (row.start_date as string) || details?.startDate,
+					})
+				)
+					overUrls.push(row.url as string);
 			}
 
 			await this.db
@@ -267,6 +284,7 @@ export class D1LinkService {
 		}
 
 		await this.deleteUnreferencedImages([...imageUrls]);
+		await forgetCachedDetails(this.cache, overUrls);
 	}
 
 	/** The entry's own uploaded image URL, if it points at this worker's R2 uploads. */

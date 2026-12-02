@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { D1LinkService } from "../src/services/links";
 import {
 	PARSE_CACHE_TTL,
 	cacheDetails,
@@ -6,6 +7,7 @@ import {
 	parseCacheKey,
 } from "../src/services/parse-cache";
 import { processSourceAndCreateEntry } from "../src/utils/happenings";
+import { createMockD1 } from "./helpers/mock-d1";
 import { createTestEventParserService } from "./helpers/mock-event-parser";
 
 const fakeKv = () => {
@@ -93,6 +95,39 @@ describe("parse cache", () => {
 			const { entry } = await paste(kv);
 			expect(entry.details.timezone).toBe("America/Los_Angeles");
 			expect((await getCachedDetails(kv, URL))?.timezone).toBeUndefined();
+		});
+	});
+
+	describe("deleting an entry", () => {
+		const remove = async (url: string, details: any) => {
+			const kv = fakeKv();
+			await kv.put(parseCacheKey(url), JSON.stringify(details));
+			const db = createMockD1([
+				{
+					id: "1",
+					url,
+					start_date: details.startDate,
+					details_json: JSON.stringify(details),
+				},
+			]);
+			await new D1LinkService(
+				db,
+				{ id: "u" } as any,
+				undefined,
+				undefined,
+				kv,
+			).deleteLinks(["1"]);
+			return kv;
+		};
+
+		it("keeps upcoming events cached for other users", async () => {
+			const kv = await remove(URL, future);
+			expect(kv.store.has(parseCacheKey(URL))).toBe(true);
+		});
+
+		it("drops events that are over", async () => {
+			const kv = await remove(URL, past);
+			expect(kv.store.has(parseCacheKey(URL))).toBe(false);
 		});
 	});
 });
