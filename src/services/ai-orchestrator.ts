@@ -1,4 +1,4 @@
-import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
+import type { KVNamespace } from "@cloudflare/workers-types";
 import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
 import { isValidUrl } from "../../common/utils/url";
@@ -47,8 +47,6 @@ export class EventParserService {
 			textClient,
 			visionClient,
 			env.HAPPENINGS as KVNamespace,
-			env.IMAGE_BUCKET as any,
-			env.PUBLIC_WORKER_URL,
 			env.MAX_AI_CONTENT_LENGTH,
 			env.TEXT_MODEL ||
 				(env.AI_PROVIDER === "cerebras"
@@ -68,8 +66,6 @@ export class EventParserService {
 		private textClient: AiClient,
 		private visionClient: AiClient,
 		private kv: KVNamespace,
-		private imageBucket: R2Bucket,
-		private publicWorkerUrl: string,
 		private maxContentLength: number,
 		private textModel: string,
 		private visionModel: string,
@@ -78,8 +74,6 @@ export class EventParserService {
 		private userId?: string,
 	) {
 		this.debugLogger = new DebugLogger(this.kv, this.userId);
-		// Remove trailing slash if present
-		this.publicWorkerUrl = this.publicWorkerUrl.replace(/\/+$/, "");
 	}
 
 	/**

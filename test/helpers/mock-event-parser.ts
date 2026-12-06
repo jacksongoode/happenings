@@ -34,8 +34,6 @@ export function createTestEventParserService(
 		mockAiClient as any, // textClient
 		mockAiClient as any, // visionClient
 		kv, // kv
-		mockR2Bucket as any, // imageBucket
-		"https://happenings.now", // publicWorkerUrl
 		50000, // maxContentLength
 		"gpt-4o", // textModel
 		"gpt-4o", // visionModel
