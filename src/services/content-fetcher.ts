@@ -8,6 +8,7 @@ import { NETWORK_CONSTANTS } from "../../common/constants";
 import { isValidUrl } from "../../common/utils/url";
 import { storeImage, tryDiscoverAndStoreFavicon } from "../utils/helpers";
 import { networkRequest, relayFetch } from "../utils/network";
+import { errorMessage, track } from "./metrics";
 import { ParserRegistry, type Parser } from "./parsers";
 import {
 	BOT_CHALLENGE_SENTINEL,
@@ -101,7 +102,10 @@ export class ContentFetcherService {
 			});
 
 			if (!response.ok) {
-				console.warn(`Failed to fetch Instagram image: ${response.status}`);
+				track("image.persist", {
+					ok: false,
+					detail: { url: imageUrl, status: response.status },
+				});
 				return null;
 			}
 
@@ -116,7 +120,10 @@ export class ContentFetcherService {
 				: this.publicWorkerUrl;
 			return `${domain}/images/${key}`;
 		} catch (error) {
-			console.error("Error persisting Instagram image:", error);
+			track("image.persist", {
+				ok: false,
+				detail: { url: imageUrl, error: errorMessage(error) },
+			});
 			return null;
 		}
 	}

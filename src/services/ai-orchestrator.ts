@@ -5,6 +5,7 @@ import { isValidUrl } from "../../common/utils/url";
 import { resolveTimezone } from "../utils/datetime-server";
 import { AiClientFactory, type AiClient, type AiProvider } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
+import { errorMessage, track } from "./metrics";
 import eventPromptTemplate from "./prompts/event.txt?raw";
 import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService, type FetchResult } from "./content-fetcher";
@@ -95,6 +96,7 @@ export class EventParserService {
 	): Promise<string> {
 		return retry(
 			async () => {
+				const start = Date.now();
 				try {
 					const c = await client.chat.completions.create({
 						model,
@@ -104,10 +106,15 @@ export class EventParserService {
 					});
 					const text = c.choices[0]?.message?.content;
 					if (!text) throw new RetriableError("No content in AI response");
+					track("ai", { ok: true, ms: Date.now() - start, detail: { model } });
 					return text;
 				} catch (err) {
+					track("ai", {
+						ok: false,
+						ms: Date.now() - start,
+						detail: { model, error: errorMessage(err) },
+					});
 					if (err instanceof RetriableError) throw err;
-					console.warn("AI API error, retrying...", err);
 					throw new RetriableError("AI API error");
 				}
 			},

@@ -1,8 +1,10 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
+import { matchedRoutes } from "hono/route";
 import { createApiRouter, type HonoEnv } from "./api/index";
 import { D1LinkService } from "./services/links";
+import { pruneEvents, track, withMetrics } from "./services/metrics";
 import { runSubscriptions } from "./services/subscriptions";
 import {
 	SESSION_MAX_AGE,
@@ -55,6 +57,41 @@ app.use("/api/*", async (c, next) => {
 	await next();
 });
 
+// Every write and calendar read is recorded with its route, status and time.
+app.use("/api/*", (c, next) =>
+	withMetrics(
+		{
+			db: c.env.DB,
+			defer: (p) => c.executionCtx.waitUntil(p),
+			userId: c.get("user")?.id,
+		},
+		async () => {
+			const start = Date.now();
+			await next();
+			// The matched endpoint, even when middleware answered (401, 429, 500).
+			const route =
+				matchedRoutes(c).findLast((r) => r.method !== "ALL")?.path ??
+				c.req.path;
+			if (c.req.method === "GET" && !route.includes("/calendar/")) return;
+			const body = c.res.ok
+				? null
+				: await c.res
+						.clone()
+						.json<any>()
+						.catch(() => null);
+			track(`${c.req.method} ${route}`, {
+				ok: c.res.ok,
+				ms: Date.now() - start,
+				detail: {
+					status: c.res.status,
+					error:
+						c.error?.message ?? body?.error?.details ?? body?.error?.message,
+				},
+			});
+		},
+	),
+);
+
 // Image serving from R2 (public, no auth needed)
 app.get("/images/*", async (c) => {
 	const key = c.req.path.substring("/images/".length);
@@ -90,5 +127,10 @@ app.route("/api", createApiRouter());
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default Object.assign(app, {
-	scheduled: (_event, env, ctx) => ctx.waitUntil(runSubscriptions(env, ctx)),
+	scheduled: (_event, env, ctx) =>
+		withMetrics({ db: env.DB, defer: (p) => ctx.waitUntil(p) }, () =>
+			ctx.waitUntil(
+				Promise.all([runSubscriptions(env, ctx), pruneEvents(env.DB)]),
+			),
+		),
 } satisfies ExportedHandler<Env>);

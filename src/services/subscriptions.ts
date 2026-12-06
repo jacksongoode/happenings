@@ -2,6 +2,7 @@ import type { EntryDetails, LinkEntry } from "../../common/types";
 import type { ServerUser } from "../utils/auth";
 import { EventParserService } from "./ai-orchestrator";
 import { D1LinkService } from "./links";
+import { errorMessage, track } from "./metrics";
 import { cacheDetails, getCachedDetails, isOver } from "./parse-cache";
 import { getSource } from "./sources";
 
@@ -44,6 +45,7 @@ const mayBeEvent = async (
 	image: string | undefined,
 	env: Env,
 ) => {
+	const start = Date.now();
 	const res = await fetch("https://openrouter.ai/api/alpha/decisions", {
 		method: "POST",
 		headers: {
@@ -61,8 +63,11 @@ const mayBeEvent = async (
 	const chance = res?.ok
 		? (await res.json<any>().catch(() => null))?.answers?.event?.noul
 		: undefined;
-	if (chance === undefined)
-		console.warn("Event gate unavailable:", res?.status);
+	track("ai.decider", {
+		ok: chance !== undefined,
+		ms: Date.now() - start,
+		detail: { status: res?.status, chance },
+	});
 	return (chance ?? 1) >= MIN_EVENT_CHANCE;
 };
 
@@ -76,6 +81,7 @@ export const runSubscription = async (
 	ctx?: ExecutionContext,
 ) => {
 	const { url, timezone, user_id } = subs[0];
+	const start = Date.now();
 	const source = await getSource(url)!.poll(url, env);
 	const { label, items } = source;
 	// A new subscriber starts from the backfill window.
@@ -170,6 +176,11 @@ export const runSubscription = async (
 			)
 			.run();
 	}
+	track("subscription.poll", {
+		ok: true,
+		ms: Date.now() - start,
+		detail: { url, posts: items.length, events: events.length },
+	});
 };
 
 export const runSubscriptions = async (env: Env, ctx: ExecutionContext) => {
@@ -181,11 +192,12 @@ export const runSubscriptions = async (env: Env, ctx: ExecutionContext) => {
 	for (const [url, subs] of pages) {
 		await runSubscription(env, subs, ctx).catch(async (err) => {
 			failed++;
-			console.error(`Subscription ${url} failed:`, err);
+			const error = errorMessage(err);
+			track("subscription.poll", { ok: false, detail: { url, error } });
 			await env.DB.prepare(
 				"UPDATE subscriptions SET last_run_at = CURRENT_TIMESTAMP, last_error = ? WHERE url = ?",
 			)
-				.bind(String(err?.message ?? err), url)
+				.bind(error, url)
 				.run();
 		});
 	}

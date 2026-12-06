@@ -54,7 +54,18 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
+-- User actions and outside calls (src/services/metrics.ts); pruned after 90 days
+CREATE TABLE IF NOT EXISTS events (
+    at INTEGER NOT NULL, -- ms timestamp
+    action TEXT NOT NULL, -- e.g. "POST /api/subscribe", "relay", "ai"
+    user_id TEXT,
+    ok INTEGER NOT NULL,
+    ms INTEGER,
+    detail TEXT -- JSON: url, status, error
+);
+
 -- Indexes for performance
+CREATE INDEX IF NOT EXISTS idx_events_at ON events(at);
 CREATE INDEX IF NOT EXISTS idx_happenings_user_date ON happenings(user_id, start_date);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 

@@ -1,4 +1,5 @@
 import { NETWORK_CONSTANTS } from "../../common/constants";
+import { track } from "../services/metrics";
 import { determineReferer } from "./url-server";
 import { getRandomUserAgent } from "./user-agents";
 
@@ -11,6 +12,7 @@ export const relayFetch = async (
 	if (!apiKey) return "";
 	// ScrapingAnt forwards `ant-` prefixed headers to the target.
 	const forwarded = Object.entries(headers).map(([k, v]) => [`ant-${k}`, v]);
+	const start = Date.now();
 	const res = await fetch(
 		`https://api.scrapingant.com/v2/general?browser=false&url=${encodeURIComponent(url)}`,
 		{
@@ -18,6 +20,11 @@ export const relayFetch = async (
 			signal: AbortSignal.timeout(20000),
 		},
 	).catch(() => null);
+	track("relay", {
+		ok: !!res?.ok,
+		ms: Date.now() - start,
+		detail: { url, status: res?.status },
+	});
 	return res?.ok ? res.text() : "";
 };
 

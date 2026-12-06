@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { subscriptionUrl } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
+import { errorMessage, track } from "../../services/metrics";
 import { runSubscription } from "../../services/subscriptions";
 import {
 	createSuccessResponse,
@@ -67,7 +68,10 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 		}
 		c.executionCtx.waitUntil(
 			runSubscription(c.env, [sub], c.executionCtx).catch((err) => {
-				console.error(`Subscribing to ${sub.url} failed:`, err);
+				track("subscription.poll", {
+					ok: false,
+					detail: { url: sub.url, error: errorMessage(err) },
+				});
 				return db
 					.prepare("DELETE FROM subscriptions WHERE id = ?")
 					.bind(sub.id)
