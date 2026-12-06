@@ -25,11 +25,11 @@ export const instagram: Source = {
 		const res = await networkRequest(page, { headers: PROFILE_HEADERS }).catch(
 			() => null,
 		);
-		const direct = res?.ok ? await res.text() : "";
-		// Workers egress is rate-limited by Instagram; relay through ScrapingAnt.
-		const html = direct.includes(TIMELINE)
-			? direct
-			: await relayFetch(page, env.SCRAPINGANT_API_KEY, PROFILE_HEADERS);
+		let html = res?.ok ? await res.text() : "";
+		// Workers egress is rate-limited by Instagram; relay through ScrapingAnt,
+		// once more if it returns the page without posts.
+		for (let i = 0; i < 2 && !html.includes(TIMELINE); i++)
+			html = await relayFetch(page, env.SCRAPINGANT_API_KEY, PROFILE_HEADERS);
 		for (const [, json] of html.matchAll(
 			/<script type="application\/json"[^>]*>(.*?)<\/script>/g,
 		)) {
