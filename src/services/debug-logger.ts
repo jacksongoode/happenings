@@ -26,13 +26,11 @@ export class DebugLogger {
 		private userId?: string,
 	) {}
 
-	async createDebugSession(
-		info: Omit<DebugInfo, "aiResponse" | "parsedResponse">,
-		baseUrl?: string,
-	): Promise<string> {
+	/** Stores the page for a day and returns its URL, or "" if it could not be stored. */
+	async save(info: DebugInfo, baseUrl?: string): Promise<string> {
 		try {
 			const filename = this.buildFilename(info.url);
-			const html = this.buildHtml({ ...info }, "processing");
+			const html = this.buildHtml(info);
 			await this.kv.put(this.kvKey(filename), html, { expirationTtl: 86400 });
 
 			const path = this.buildPath(filename);
@@ -40,20 +38,8 @@ export class DebugLogger {
 			DebugLogger.log(finalUrl);
 			return finalUrl;
 		} catch (err) {
-			console.warn("DebugLogger.createDebugSession failed:", err);
+			console.warn("DebugLogger.save failed:", err);
 			return "";
-		}
-	}
-
-	async updateDebugSession(debugUrl: string, info: DebugInfo): Promise<void> {
-		if (!debugUrl) return;
-		const filename = this.extractFilename(debugUrl);
-		if (!filename) return;
-		try {
-			const html = this.buildHtml(info, "complete");
-			await this.kv.put(this.kvKey(filename), html, { expirationTtl: 86400 });
-		} catch (err) {
-			console.warn("DebugLogger.updateDebugSession failed:", err);
 		}
 	}
 
@@ -78,15 +64,6 @@ export class DebugLogger {
 
 	private buildPath(filename: string) {
 		return `/api/debug/content/${filename}`;
-	}
-
-	private extractFilename(u: string): string | null {
-		try {
-			const part = u.split("/").pop();
-			return part ? part.split("?")[0] : null;
-		} catch {
-			return null;
-		}
 	}
 
 	private join(base: string, path: string): string {
@@ -132,7 +109,7 @@ export class DebugLogger {
 		</details>`;
 	}
 
-	private buildHtml(info: DebugInfo, state: "processing" | "complete"): string {
+	private buildHtml(info: DebugInfo): string {
 		const {
 			url,
 			parser,
@@ -147,8 +124,6 @@ export class DebugLogger {
 		} = info;
 
 		const values: Record<string, string> = {
-			STATE: state,
-			STATE_LABEL: state === "processing" ? "(processing)" : "",
 			URL: this.esc(url),
 			NOW: new Date().toISOString(),
 			PARSER: this.esc(parser || "—"),
@@ -161,10 +136,9 @@ export class DebugLogger {
 					? this.esc(originalContent)
 					: this.prettyJson(originalContent),
 			PROCESSED_CONTENT: this.esc(processedContent),
-			AI_SECTION:
-				state === "complete" && aiResponse
-					? this.buildAiSection(aiResponse, parsedResponse)
-					: `<pre>Waiting for AI response...</pre>`,
+			AI_SECTION: aiResponse
+				? this.buildAiSection(aiResponse, parsedResponse)
+				: "",
 		};
 
 		// Single pass so escaped values can never be re-interpreted as placeholders.

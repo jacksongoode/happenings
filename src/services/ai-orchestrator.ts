@@ -405,20 +405,15 @@ export class EventParserService {
 				initialContent,
 				contentForAI,
 			);
-			const debugUrl = await this.debugLogger.createDebugSession(
+			await this.debugLogger.save(
 				{
 					...baseDebugInfo,
-					performance: { ...timings },
+					aiResponse: text,
+					performance: timings,
+					parsedResponse: details,
 				},
 				baseUrl,
 			);
-
-			await this.debugLogger.updateDebugSession(debugUrl, {
-				...baseDebugInfo,
-				aiResponse: text,
-				performance: timings,
-				parsedResponse: details,
-			});
 		} catch (error) {
 			console.warn("Non-critical analysis persistence failed:", error);
 		}
