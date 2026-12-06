@@ -119,7 +119,7 @@ export const CardHeader = (
 							isLoading
 								? Placeholder("h-4 w-32")
 								: `${details.via ? `<span>${details.via}</span> • ` : ""}
-									${displayDate !== EVENT_CONSTANTS.DATE_TBD ? `<span>${displayDate}</span> • ` : ""}
+									${displayDate !== EVENT_CONSTANTS.DATE_TBD ? `<span class="event-date">${displayDate} • </span>` : ""}
 									${displayTime !== EVENT_CONSTANTS.TIME_TBD ? `<span>${displayTime}</span> • ` : ""}
 									<span>${displayLocation}</span>`
 						}

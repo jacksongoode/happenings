@@ -163,6 +163,11 @@
 		@apply line-clamp-2;
 	}
 
+	/* Rows under a day divider don't repeat its date. */
+	.day-section .event-date {
+		display: none;
+	}
+
 	.event-card[aria-expanded="true"] > .event-card-header .event-subtext {
 		opacity: 0;
 		max-height: 0;
