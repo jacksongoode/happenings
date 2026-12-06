@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { EventParserService } from "../services/ai-orchestrator";
 import type { LinkEntry } from "../../common/types";
 import type { ServerUser } from "../utils/auth";
 import { checkRateLimit } from "../utils/helpers";
@@ -18,9 +17,6 @@ export type HonoEnv = {
 	Variables: {
 		user?: ServerUser;
 		entries?: Promise<LinkEntry[]>;
-		services: {
-			eventParserService: EventParserService;
-		};
 	};
 };
 
@@ -106,16 +102,6 @@ export function createApiRouter(): Hono<HonoEnv> {
 			}
 		}
 
-		await next();
-	});
-
-	// Initialize services and register routes on the 'api' instance
-	api.use("*", async (c, next) => {
-		const eventParserService = EventParserService.create(
-			c.env,
-			c.get("user")?.id,
-		);
-		c.set("services", { eventParserService });
 		await next();
 	});
 

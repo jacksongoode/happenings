@@ -4,7 +4,7 @@ import { track, withMetrics } from "../src/services/metrics";
 import { createMockKV } from "./helpers/mock-kv";
 
 /** A db that keeps every events row it is given. */
-const eventsDb = () => {
+const eventsDb = (session: unknown = null) => {
 	const rows: unknown[][] = [];
 	const db = {
 		prepare: (sql: string) => ({
@@ -13,7 +13,7 @@ const eventsDb = () => {
 					sql.startsWith("INSERT INTO events") && rows.push(values),
 					{}
 				),
-				first: async () => null,
+				first: async () => session,
 				all: async () => ({ results: [] }),
 			}),
 		}),
@@ -22,8 +22,12 @@ const eventsDb = () => {
 };
 
 describe("metrics", () => {
-	const request = async (path: string, init: RequestInit = {}) => {
-		const { db, rows } = eventsDb();
+	const request = async (
+		path: string,
+		init: RequestInit = {},
+		session?: unknown,
+	) => {
+		const { db, rows } = eventsDb(session);
 		const pending: Promise<unknown>[] = [];
 		const ctx = { waitUntil: (p: Promise<unknown>) => pending.push(p) } as any;
 		const env = { DB: db, HAPPENINGS: createMockKV() } as any;
@@ -43,13 +47,34 @@ describe("metrics", () => {
 	});
 
 	it("records calendar feeds by pattern, never the secret token", async () => {
-		// No AI_PROVIDER, so a middleware throws: a 500 is still recorded.
 		const { res, rows } = await request("/api/calendar/secret-token.ics");
-		expect(res.status).toBe(500);
+		expect(res.status).toBe(404);
 		expect(rows).toHaveLength(1);
 		expect(rows[0][1]).toMatch(/^GET \/api\/calendar\/:token/);
-		expect(rows[0][5]).toContain("Unsupported AI provider");
 		expect(JSON.stringify(rows)).not.toContain("secret-token");
+	});
+
+	it("records thrown errors with the signed-in user", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const session = {
+			id: "s1",
+			user_id: "u1",
+			username: "u",
+			expires_at: "2999-01-01",
+		};
+		const { res, rows } = await request(
+			"/api/subscribe",
+			{
+				method: "POST",
+				headers: { Cookie: "happenings_session=s1" },
+				body: "not json",
+			},
+			session,
+		);
+		expect(res.status).toBe(500);
+		const [, action, userId, ok, , detail] = rows[0];
+		expect([action, userId, ok]).toEqual(["POST /api/subscribe", "u1", 0]);
+		expect(JSON.parse(detail as string).error).toMatch(/JSON/);
 	});
 
 	it("skips plain reads", async () => {

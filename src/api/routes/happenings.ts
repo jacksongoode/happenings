@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { LinkEntry } from "../../../common/types";
+import { EventParserService } from "../../services/ai-orchestrator";
 import { D1LinkService } from "../../services/links";
 import { storeImage } from "../../utils/helpers";
 import {
@@ -52,7 +53,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 
 	api.post("/happenings/analyze-photo", async (c) => {
 		const user = c.get("user");
-		const { eventParserService } = c.get("services");
+		const eventParserService = EventParserService.create(c.env, user.id);
 
 		try {
 			const body = (await c.req.json()) as UrlRequest;
@@ -89,7 +90,7 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 
 	api.post("/happenings/analyze", async (c) => {
 		const user = c.get("user");
-		const { eventParserService } = c.get("services");
+		const eventParserService = EventParserService.create(c.env, user.id);
 
 		try {
 			const body = (await c.req.json()) as UrlRequest;

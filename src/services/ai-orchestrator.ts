@@ -429,9 +429,4 @@ export class EventParserService {
 			console.warn("Non-critical analysis persistence failed:", error);
 		}
 	}
-
-	/** Retrieve the requesting user's debug content; other owners get null. */
-	async getDebugContent(filename: string): Promise<string | null> {
-		return this.debugLogger.getContent(filename);
-	}
 }
