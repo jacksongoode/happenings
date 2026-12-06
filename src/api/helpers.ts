@@ -35,9 +35,7 @@ export const createErrorResponse = (
 		error: {
 			message,
 			details:
-				error instanceof Error
-					? `${error.name}: ${error.message}`
-					: "Unknown error",
+				error instanceof Error ? `${error.name}: ${error.message}` : undefined,
 		},
 		status,
 	};

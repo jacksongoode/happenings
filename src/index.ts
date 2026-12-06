@@ -84,8 +84,8 @@ app.use("/api/*", (c, next) =>
 				ms: Date.now() - start,
 				detail: {
 					status: c.res.status,
-					error:
-						c.error?.message ?? body?.error?.details ?? body?.error?.message,
+					error: c.error?.message ?? body?.error?.message,
+					cause: body?.error?.details,
 				},
 			});
 		},
