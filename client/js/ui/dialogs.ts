@@ -52,8 +52,8 @@ const DIALOGS = `
 					id="username"
 					class="w-full h-[38px] p-2 border border-neutral-200 dark:border-neutral-700 rounded bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
 					placeholder="Username"
-					pattern="[a-z0-9\\-]{3,20}"
-					title="Username (3-20 lowercase letters, numbers, or hyphens)"
+					pattern="[a-z0-9_\\-]{3,20}"
+					title="Username (3-20 lowercase letters, numbers, hyphens, or underscores)"
 					aria-label="Username"
 					required
 				/>

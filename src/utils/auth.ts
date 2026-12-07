@@ -43,7 +43,7 @@ export const refreshSession = async (
 };
 
 export const isValidUsername = (username: string): boolean => {
-	return /^[a-z0-9-]{3,20}$/.test(username);
+	return /^[a-z0-9_-]{3,20}$/.test(username);
 };
 
 export const isValidEmojiPassword = (password: string): boolean => {

@@ -13,6 +13,7 @@ describe("unit/utils/auth-utils: isValidUsername", () => {
 		expect(isValidUsername("abc")).toBe(true);
 		expect(isValidUsername("john-doe")).toBe(true);
 		expect(isValidUsername("a1b2c3")).toBe(true);
+		expect(isValidUsername("john_doe")).toBe(true);
 	});
 
 	it("rejects too short / too long / invalid chars / uppercase", () => {
