@@ -1,4 +1,5 @@
 import { API } from "../api";
+import { mnemonicFor } from "../mnemonic";
 import { getRequiredElement } from "../utils";
 import {
 	$currentUser,
@@ -73,6 +74,7 @@ async function handleAuthSubmit(
 	passwordField: HTMLInputElement,
 	authDialog: HTMLDialogElement,
 	submitAuthBtn: HTMLButtonElement,
+	confirmRegistration: () => boolean,
 ) {
 	const username = usernameInput.value;
 	const password = passwordField.value;
@@ -84,6 +86,8 @@ async function handleAuthSubmit(
 		authForm.reportValidity();
 		return;
 	}
+
+	if (authForm.dataset.mode === "register" && !confirmRegistration()) return;
 
 	try {
 		submitAuthBtn.disabled = true;
@@ -127,6 +131,7 @@ function setupEmojiPicker(
 	emojiPickerContainer: HTMLElement,
 	passwordField: HTMLInputElement,
 	authDialog: HTMLDialogElement,
+	onPick: (word: string) => void,
 ) {
 	let picker: any;
 	let pickerVisible = false;
@@ -153,6 +158,7 @@ function setupEmojiPicker(
 			picker.addEventListener("emoji-click", (event: any) => {
 				passwordField.value = event.detail.unicode;
 				emojiPickerBtn.textContent = event.detail.unicode;
+				onPick(event.detail.emoji?.annotation || "");
 				emojiPickerContainer.classList.add("hidden");
 				pickerVisible = false;
 				const usernameInput = document.getElementById(
@@ -195,9 +201,37 @@ export function setupAuthDialog() {
 	const emojiPickerContainer = getRequiredElement("emojiPickerContainer");
 	const passwordField = getRequiredElement<HTMLInputElement>("password");
 	const usernameInput = getRequiredElement<HTMLInputElement>("username");
+	const passwordConfirm = getRequiredElement("passwordConfirm");
+	const passwordConfirmEmoji = getRequiredElement("passwordConfirmEmoji");
+	const passwordMnemonic = getRequiredElement("passwordMnemonic");
+
+	let passwordWord = "";
+
+	const hidePasswordConfirm = () => {
+		passwordConfirm.classList.add("hidden");
+		submitAuthBtn.textContent =
+			authForm.dataset.mode === "register" ? "Register" : "Login";
+	};
+
+	const confirmRegistration = () => {
+		if (!passwordConfirm.classList.contains("hidden")) {
+			hidePasswordConfirm();
+			return true;
+		}
+		passwordConfirmEmoji.textContent = passwordField.value;
+		passwordMnemonic.textContent = mnemonicFor(
+			passwordField.value,
+			passwordWord,
+		);
+		passwordConfirm.classList.remove("hidden");
+		submitAuthBtn.textContent = "Create account";
+		return false;
+	};
 
 	const resetAuthForm = () => {
 		authForm.reset();
+		hidePasswordConfirm();
+		passwordWord = "";
 		authForm.dataset.mode = "login";
 		if (authTitle) authTitle.textContent = "Sign In";
 		submitAuthBtn.textContent = "Login";
@@ -233,6 +267,7 @@ export function setupAuthDialog() {
 	authToggleBtn?.addEventListener("click", () => {
 		const isLogin = authForm.dataset.mode === "login";
 		authForm.dataset.mode = isLogin ? "register" : "login";
+		hidePasswordConfirm();
 		if (authTitle)
 			authTitle.textContent = isLogin ? "Create Account" : "Sign In";
 		submitAuthBtn.textContent = isLogin ? "Register" : "Login";
@@ -256,6 +291,7 @@ export function setupAuthDialog() {
 			passwordField,
 			authDialog,
 			submitAuthBtn,
+			confirmRegistration,
 		);
 	});
 
@@ -264,6 +300,10 @@ export function setupAuthDialog() {
 		emojiPickerContainer,
 		passwordField,
 		authDialog,
+		(word) => {
+			passwordWord = word;
+			hidePasswordConfirm();
+		},
 	);
 }
 

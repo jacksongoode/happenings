@@ -45,6 +45,7 @@
 		"metascraper-title": "^5.58.4",
 		"nanostores": "1.5.5",
 		"normalize-url": "^10.0.0",
+		"random-word-slugs": "0.1.7",
 		"timezone-soft": "^1.7.0",
 		"user-agents": "^2.1.225"
 	},

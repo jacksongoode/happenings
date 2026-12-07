@@ -76,6 +76,21 @@ const DIALOGS = `
 			</div>
 		</div>
 
+		<div
+			id="passwordConfirm"
+			class="hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
+		>
+			<p>
+				<strong class="text-amber-900 dark:text-amber-200">
+					Don't forget your password!
+				</strong>
+			</p>
+			<p class="mt-1">
+				To remember <span id="passwordConfirmEmoji" class="text-lg"></span>
+				think of a <span id="passwordMnemonic" class="font-medium"></span>.
+			</p>
+		</div>
+
 		<div class="flex flex-col gap-4">
 			<button
 				type="submit"
