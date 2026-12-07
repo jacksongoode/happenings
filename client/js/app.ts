@@ -385,6 +385,15 @@ if (typeof document !== "undefined") {
 
 		ThemeManager.init();
 		UI.updateFavicon();
+		// Day dates pin just below the sticky header, which grows with the input.
+		const header = document.querySelector<HTMLElement>(".sticky-header");
+		if (header)
+			new ResizeObserver(() =>
+				document.documentElement.style.setProperty(
+					"--header-h",
+					`${header.offsetHeight}px`,
+				),
+			).observe(header);
 		UI.initEventDelegation();
 
 		// Render cached entries immediately to avoid empty list on first paint

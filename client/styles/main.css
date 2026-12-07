@@ -480,7 +480,8 @@ html.authenticated:not(.has-cached-entries)
 }
 
 /* Scroll fade effects */
-.sticky-header::after {
+.sticky-header::after,
+.day-section > :first-child::after {
 	content: "";
 	position: absolute;
 	bottom: -1rem;
@@ -501,4 +502,21 @@ body::after {
 	background: linear-gradient(to top, var(--bg-color), transparent);
 	pointer-events: none;
 	z-index: 11;
+}
+
+/* The day you are in pins its date under the header, clear of its fade. */
+.day-section > :first-child {
+	position: sticky;
+	top: var(--header-h, 8.5rem);
+	z-index: 1;
+	margin-block: 0.5rem 1rem;
+	padding-block: 1rem 0.5rem;
+	background: var(--bg-color);
+	container-type: scroll-state;
+}
+
+@container scroll-state(stuck: top) {
+	.day-section > :first-child > span {
+		@apply font-medium text-neutral-700 dark:text-neutral-200;
+	}
 }
