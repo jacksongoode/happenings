@@ -26,6 +26,17 @@ const ago = (timestamp: string) => {
 	);
 };
 
+const TEXT_BTN =
+	"shrink-0 cursor-pointer disabled:cursor-default disabled:opacity-50 text-xs text-neutral-500 dark:text-neutral-400 py-1 px-2 rounded hover:bg-black/5 dark:hover:bg-white/5";
+
+/** An unsubscribed row, offering to delete the events it added. */
+const Leftover = (s: Subscription, count: number) => `
+		<li class="flex justify-between items-center gap-4">
+			<span class="min-w-0 grow text-sm text-neutral-600 dark:text-neutral-400">Unsubscribed from ${labelOf(s)}. Delete its ${count} ${count === 1 ? "event" : "events"}?</span>
+			<button class="drop-events-btn ${TEXT_BTN}" data-id="${s.id}">Delete</button>
+			<button class="keep-events-btn ${TEXT_BTN}" data-id="${s.id}">Keep</button>
+		</li>`;
+
 const Row = (s: Subscription) => {
 	const label = labelOf(s);
 	const hidden = $hiddenSources.get().includes(label);
@@ -42,7 +53,7 @@ const Row = (s: Subscription) => {
 				</div>
 			</div>
 			<button class="visibility-btn icon-button" data-id="${s.id}" aria-pressed="${!hidden}" aria-label="${hidden ? "Show" : "Hide"} events" title="${hidden ? "Show" : "Hide"} events">${Icon(hidden ? "eye-off" : "eye")}</button>
-			<button class="unsubscribe-btn shrink-0 cursor-pointer disabled:cursor-default disabled:opacity-50 text-xs text-neutral-500 dark:text-neutral-400 py-1 px-2 rounded hover:bg-black/5 dark:hover:bg-white/5" data-id="${s.id}">Unsubscribe</button>
+			<button class="unsubscribe-btn ${TEXT_BTN}" data-id="${s.id}">Unsubscribe</button>
 		</li>`;
 };
 
@@ -61,8 +72,17 @@ export function showSubscriptionsDialog(
 	const restoreBtn = getRequiredElement<HTMLButtonElement>(
 		"restoreSubscriptionEventsBtn",
 	);
+	// Unsubscribed ids, with their events' ids, until deleted or kept.
+	const leftovers = new Map<string, string[]>();
 	const render = () => {
-		list.innerHTML = subscriptions.map(Row).join("") || EMPTY;
+		list.innerHTML =
+			subscriptions
+				.map((s) =>
+					leftovers.has(s.id)
+						? Leftover(s, leftovers.get(s.id)!.length)
+						: Row(s),
+				)
+				.join("") || EMPTY;
 		restoreBtn.hidden = !subscriptions.length;
 	};
 
@@ -87,6 +107,31 @@ export function showSubscriptionsDialog(
 			toggle(label, !$hiddenSources.get().includes(label));
 			return render();
 		}
+		const choice = target.closest<HTMLButtonElement>(
+			".drop-events-btn, .keep-events-btn",
+		);
+		if (choice) {
+			const id = choice.dataset.id!;
+			const ids = new Set(leftovers.get(id));
+			if (choice.matches(".drop-events-btn")) {
+				choice.disabled = true;
+				try {
+					await API.delete([...ids]);
+				} catch {
+					choice.disabled = false;
+					return UI.emit("statusUpdate", {
+						message: "Failed to delete events",
+						isError: true,
+					});
+				}
+				setLocalEntries(
+					$localEntries.get().filter((entry) => !ids.has(entry.id)),
+				);
+			}
+			leftovers.delete(id);
+			subscriptions = subscriptions.filter((s) => s.id !== id);
+			return render();
+		}
 		const button = target.closest<HTMLButtonElement>(".unsubscribe-btn");
 		if (!button) return;
 		button.disabled = true;
@@ -95,8 +140,13 @@ export function showSubscriptionsDialog(
 			const sub = byId(button.dataset.id)!;
 			// Its events stay in the list, so they must not stay hidden without a toggle.
 			toggle(labelOf(sub), false);
-			subscriptions = subscriptions.filter((s) => s !== sub);
-			onChange(subscriptions);
+			const ids = $localEntries
+				.get()
+				.filter((entry) => entry.details?.via === labelOf(sub))
+				.map((entry) => entry.id);
+			if (ids.length) leftovers.set(sub.id, ids);
+			else subscriptions = subscriptions.filter((s) => s !== sub);
+			onChange(subscriptions.filter((s) => !leftovers.has(s.id)));
 			render();
 		} catch {
 			button.disabled = false;
