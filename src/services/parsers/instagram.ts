@@ -244,6 +244,13 @@ export class InstagramParser {
 			() => findValueByKey(data, "username"),
 		]);
 
+		const icon = firstString([
+			() => findValueByKey(mediaItem, "user")?.profile_pic_url,
+			() => findValueByKey(data, "user")?.profile_pic_url,
+			() => data.owner?.profile_pic_url,
+			() => extractString(html, /"profile_pic_url"\s*:\s*"([^"]+)"/i),
+		]);
+
 		const loc = findValueByKey(data, "location");
 		const locationTitle =
 			loc?.name ||
@@ -260,6 +267,7 @@ export class InstagramParser {
 			description: caption || accessibilityCaption || "",
 			accessibility_caption: accessibilityCaption,
 			image,
+			icon: icon || undefined,
 			hashtags: extractTextPatterns(caption, /#\w+/g),
 			mentions: extractTextPatterns(caption, /@\w+/g),
 			user: { username: username || "Instagram" },

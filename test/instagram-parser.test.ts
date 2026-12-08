@@ -86,6 +86,21 @@ describe("unit/services/instagram-parser: parseContent (JSON path)", () => {
 		expect(details.user?.username).toBe("primary_user");
 	});
 
+	it("uses the posting account's profile picture as the icon", () => {
+		const jsonData = {
+			xig_polaris_media: {
+				user: {
+					username: "artist",
+					profile_pic_url: "https://cdn.example.com/pfp.jpg",
+				},
+			},
+		};
+
+		expect(parser.parseContent(jsonData)?.icon).toBe(
+			"https://cdn.example.com/pfp.jpg",
+		);
+	});
+
 	it("extracts location and timestamp if available", () => {
 		const jsonData = {
 			taken_at_timestamp: 1736726400, // Jan 13, 2025
@@ -157,6 +172,14 @@ describe("unit/services/instagram-parser: parseContent (HTML path)", () => {
 		expect(details.accessibility_caption).toBe("");
 		expect(details.hashtags).toEqual([]);
 		expect(details.mentions).toEqual([]);
+	});
+
+	it("extracts the account's profile picture from escaped HTML JSON", () => {
+		const html = `<script type="application/json">{"user":{"profile_pic_url":"https:\\/\\/cdn.example.com\\/pfp.jpg"}}</script>`;
+
+		expect(parser.parseContent(html)?.icon).toBe(
+			"https://cdn.example.com/pfp.jpg",
+		);
 	});
 });
 

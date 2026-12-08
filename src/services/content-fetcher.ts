@@ -28,6 +28,7 @@ export interface FetchResult {
 	initialContent: string | Record<string, any>;
 	contentForAI: string;
 	imageUploadPromise: Promise<string | null>;
+	iconUploadPromise?: Promise<string | null>;
 	postDateHint?: string;
 	timezoneHint?: string;
 	image?: string;
@@ -37,6 +38,7 @@ interface ProcessResult {
 	contentForAI: string;
 	image?: string;
 	imageUploadPromise: Promise<string | null>;
+	iconUploadPromise?: Promise<string | null>;
 	postDateHint?: string;
 	timezoneHint?: string;
 }
@@ -181,6 +183,7 @@ export class ContentFetcherService {
 			parser,
 			baseUrl,
 		);
+		const icon = details?.icon;
 
 		return {
 			contentForAI: JSON.stringify(
@@ -193,6 +196,7 @@ export class ContentFetcherService {
 			),
 			image,
 			imageUploadPromise,
+			iconUploadPromise: icon ? this.persistImage(icon, baseUrl) : undefined,
 			postDateHint: details?.startDate,
 			timezoneHint: details?.timezone,
 		};

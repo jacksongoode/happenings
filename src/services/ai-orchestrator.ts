@@ -246,6 +246,7 @@ export class EventParserService {
 				initialContent,
 				contentForAI,
 				imageUploadPromise,
+				iconUploadPromise,
 				postDateHint,
 				timezoneHint,
 				image: initialImage,
@@ -282,6 +283,7 @@ export class EventParserService {
 
 			const r2Url = await imageUploadPromise;
 			if (r2Url) image = r2Url;
+			const iconUrl = await iconUploadPromise;
 
 			if (!text) return getFallback({ image });
 
@@ -294,6 +296,7 @@ export class EventParserService {
 			// The model may not see an explicit zone (e.g. a JSON-LD offset);
 			// fall back to the deterministic hint from the source.
 			if (!details.timezone && timezoneHint) details.timezone = timezoneHint;
+			if (iconUrl) details.icon = iconUrl;
 
 			const artifacts = {
 				details,
