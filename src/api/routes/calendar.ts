@@ -10,7 +10,7 @@ import ical, {
 	type ICalEventData,
 } from "ical-generator";
 import { EVENT_CONSTANTS } from "../../../common/constants";
-import { DATE_FORMAT, DATE_TIME_FORMATS } from "../../../common/utils/datetime";
+import { DATE_FORMAT, parseTime } from "../../../common/utils/datetime";
 import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { isTextSource } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
@@ -66,6 +66,12 @@ export const generateICS = (entries: LinkEntry[]): string => {
 				mapLink,
 			} = entry.details;
 			const isAllDay = !startTime;
+			const at = (date?: string, time?: string) =>
+				dayjs(
+					`${date} ${parseTime(time)?.format("HH:mm")}`,
+					`${DATE_FORMAT} HH:mm`,
+					true,
+				).tz(eventTimezone, true);
 
 			let parsedStartDayjs: dayjs.Dayjs;
 			let parsedEndDayjs: dayjs.Dayjs;
@@ -88,17 +94,13 @@ export const generateICS = (entries: LinkEntry[]): string => {
 				// Parse the naive wall time, then pin it into the target zone. (Plain
 				// dayjs.tz(str, fmt, zone) parses in the host's local zone instead,
 				// making output depend on the machine's TZ.)
-				parsedStartDayjs = dayjs(
-					`${startDate} ${startTime}`,
-					DATE_TIME_FORMATS,
-				).tz(eventTimezone, true);
+				parsedStartDayjs = at(startDate, startTime);
 				if (!parsedStartDayjs.isValid()) return;
 
 				if (endDate || endTime) {
-					const stringToParse = `${endDate || startDate} ${endTime || startTime}`;
-					const parsedEndAttempt = dayjs(stringToParse, DATE_TIME_FORMATS).tz(
-						eventTimezone,
-						true,
+					const parsedEndAttempt = at(
+						endDate || startDate,
+						endTime || startTime,
 					);
 					if (
 						parsedEndAttempt.isValid() &&

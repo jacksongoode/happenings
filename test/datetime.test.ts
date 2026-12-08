@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseDisplayDateTime, isDateInPast } from "../common/utils/datetime";
+import {
+	parseDisplayDateTime,
+	isDateInPast,
+	parseTime,
+} from "../common/utils/datetime";
 import { processDateInfo, processTimeInfo } from "../src/utils/datetime-server";
 
 describe("unit/utils/datetime-utils: processDateInfo", () => {
@@ -48,7 +52,46 @@ describe("unit/utils/datetime-utils: processDateInfo", () => {
 	});
 });
 
+describe("unit/utils/datetime-utils: parseTime", () => {
+	it("reads any spelling of a time", () => {
+		const cases: [string, string][] = [
+			["9 AM", "09:00"],
+			["9am", "09:00"],
+			["9:00AM", "09:00"],
+			["9:00 a.m.", "09:00"],
+			["9:00 AM PST", "09:00"],
+			["07:30 PM", "19:30"],
+			["7.30pm", "19:30"],
+			["12 PM", "12:00"],
+			["12:15 am", "00:15"],
+			["19:00", "19:00"],
+			["19:00:00", "19:00"],
+		];
+		const read = cases.map(([s]) => [s, parseTime(s)?.format("HH:mm")]);
+		expect(Object.fromEntries(read)).toEqual(Object.fromEntries(cases));
+	});
+
+	it("rejects what is not a time", () => {
+		const notTimes = [
+			"9",
+			"No specific time",
+			"25:00",
+			"13 PM",
+			"9 amazing",
+			"12/25",
+			"",
+		];
+		expect(notTimes.filter((s) => parseTime(s))).toEqual([]);
+	});
+});
+
 describe("unit/utils/datetime-utils: processTimeInfo", () => {
+	it("reads an hour-only time like a flyer's 9 AM", () => {
+		expect(processTimeInfo({ type: "single", start: "9 AM" }).startTime).toBe(
+			"09:00 AM",
+		);
+	});
+
 	it("handles single start time", () => {
 		const r = processTimeInfo({ type: "single", start: "7:30 PM" });
 		expect(r.startTime).toBe("07:30 PM");

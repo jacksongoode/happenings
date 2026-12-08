@@ -1,28 +1,16 @@
 import dayjs from "dayjs";
-import customParseFormat from "dayjs/plugin/customParseFormat";
 import tzSoft from "timezone-soft";
 import { EVENT_CONSTANTS } from "../../common/constants";
 import {
 	DATE_FORMAT,
 	DISPLAY_DATE_FORMAT,
 	DISPLAY_TIME_FORMAT,
-	TIME_FORMATS,
+	parseTime as parseClock,
 } from "../../common/utils/datetime";
 
-dayjs.extend(customParseFormat);
-
-// AI parser may emit times with timezone suffixes like "7:30 PM PDT".
-const TIME_PARSE_FORMATS = [
-	...TIME_FORMATS.map((f) => `${f} Z`),
-	...TIME_FORMATS,
-];
-
 const parseTime = (s: string) => {
-	if (!s || s.toLowerCase() === "no specific time") return null;
-	const p = dayjs(s, TIME_PARSE_FORMATS as unknown as string[], true);
-	return p.isValid()
-		? { formatted: p.format(DISPLAY_TIME_FORMAT), time: p }
-		: null;
+	const p = parseClock(s);
+	return p ? { formatted: p.format(DISPLAY_TIME_FORMAT), time: p } : null;
 };
 
 const IANA_TIMEZONES = new Set(Intl.supportedValuesOf("timeZone"));
@@ -148,5 +136,7 @@ export function processTimeInfo(t: any): TimeInfo {
 			if (f) return { startTime: f.formatted, displayTime: f.formatted };
 		}
 	} catch {}
+	// A time the model gave but we could not read; null means it found none.
+	console.warn("Unparsed time:", JSON.stringify(t));
 	return { displayTime: EVENT_CONSTANTS.TIME_TBD };
 }

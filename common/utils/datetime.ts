@@ -8,19 +8,18 @@ export const DATE_FORMAT = "YYYY-MM-DD";
 export const DISPLAY_DATE_FORMAT = "ddd, MMM D, YYYY";
 export const DISPLAY_TIME_FORMAT = "hh:mm A";
 
-// 12h with AM/PM (padded + unpadded) and 24h. Peatix/Eventbrite/RA emit
-// 24h via .slice(11, 16); the AI parser emits 12h.
-export const TIME_FORMATS = ["hh:mm A", "h:mm A", "H:mm", "HH:mm"] as const;
+// An hour, optional minutes and an optional am/pm in any spelling: "19:00",
+// "7pm", "7:30 p.m.", "9 AM PST". Whatever follows (e.g. a zone) is ignored.
+const TIME_RE =
+	/^(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?\s*(?:([ap])\.?\s*m\.?)?(?![a-z\d])/i;
 
-export const DATE_TIME_FORMATS = TIME_FORMATS.map(
-	(f) => `YYYY-MM-DD ${f}` as const,
-);
-
-/** Parse a time string in any supported format. Returns null on failure. */
+/** Today at the given time, or null if it is not one; a bare number is not. */
 export const parseTime = (s: string | undefined): dayjs.Dayjs | null => {
-	if (!s) return null;
-	const d = dayjs(s, TIME_FORMATS as unknown as string[]);
-	return d.isValid() ? d : null;
+	const [, h, m = "", ap] = s?.trim().match(TIME_RE) ?? [];
+	if (!h || !(m || ap) || +m > 59 || (ap ? +h < 1 || +h > 12 : +h > 23))
+		return null;
+	const hour = ap ? (+h % 12) + (/p/i.test(ap) ? 12 : 0) : +h;
+	return dayjs().startOf("day").hour(hour).minute(+m);
 };
 
 // Matches "YYYY-MM-DD" with an optional "T"/space-separated time and offset:
