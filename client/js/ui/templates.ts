@@ -21,6 +21,9 @@ export const Icon = (name: string, size = 16) => {
 	return svg ? svg.replace(/SIZE/g, size.toString()) : "";
 };
 
+// Favicons that failed render as 🌐 straight away, so re-renders don't flicker.
+const failedFavicons = ((window as any).failedFavicons = new Set<string>());
+
 const Favicon = (
 	url: string,
 	isLoading: boolean,
@@ -39,10 +42,10 @@ const Favicon = (
 	}
 	// Show the favicon as soon as we know the domain — even while the rest of
 	// the card is loading (the browser fetches /api/favicon right away).
-	if (faviconUrl) {
+	if (faviconUrl && !failedFavicons.has(faviconUrl)) {
 		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
 				<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon"
-				 onerror="this.replaceWith('🌐');">
+				 onerror="failedFavicons.add(this.getAttribute('src'));this.replaceWith('🌐');">
 			 </div>`;
 	}
 	if (isLoading) {
