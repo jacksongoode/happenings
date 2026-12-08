@@ -144,7 +144,7 @@ const API = {
 	getSubscriptions: async (): Promise<Subscription[]> =>
 		(await API.request("subscriptions")) || [],
 
-	/** Follows an Instagram profile; its posts are read in the background. */
+	/** Follows an Instagram profile or calendar feed; it is read in the background. */
 	subscribe: (url: string): Promise<{ id: string }> =>
 		API.request("subscribe", {
 			method: "POST",

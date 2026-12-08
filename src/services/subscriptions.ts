@@ -1,4 +1,5 @@
 import type { EntryDetails, LinkEntry } from "../../common/types";
+import { normalizeEventUrl } from "../../common/utils/url";
 import type { ServerUser } from "../utils/auth";
 import { EventParserService } from "./ai-orchestrator";
 import { D1LinkService } from "./links";
@@ -136,9 +137,14 @@ export const runSubscription = async (
 
 	for (const sub of subs) {
 		const links = D1LinkService.create(env, { id: sub.user_id } as ServerUser);
+		const recorded = new Set(
+			(JSON.parse(sub.events_json) as LinkEntry[]).map((e) => e.url),
+		);
 		const added: LinkEntry[] = await Promise.all(
 			events
-				.filter((e) => e.at > seen(sub))
+				.filter(
+					(e) => e.at > seen(sub) && !recorded.has(normalizeEventUrl(e.url)),
+				)
 				.map((e) =>
 					links.addLink(e.url, {
 						...e.details,

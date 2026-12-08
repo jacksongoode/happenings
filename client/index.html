@@ -290,11 +290,16 @@
 						placeholder="Link, photo, or text"
 						class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden resize-none field-sizing-content max-h-40 placeholder-neutral-500 dark:placeholder-neutral-400"
 					></textarea>
-					<input type="file" id="photoInput" accept="image/*" class="hidden" />
+					<input
+						type="file"
+						id="photoInput"
+						accept="image/*,.ics,text/calendar"
+						class="hidden"
+					/>
 					<button
 						type="button"
 						id="uploadPhotoButton"
-						title="Upload photo"
+						title="Upload photo or calendar"
 						class="form-adjacent-button svg-interactive-opacity hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
 					>
 						<svg
@@ -307,12 +312,11 @@
 							stroke-width="2"
 							stroke-linecap="round"
 							stroke-linejoin="round"
-							class="lucide lucide-camera"
+							class="lucide lucide-upload"
 						>
-							<path
-								d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
-							/>
-							<circle cx="12" cy="13" r="3" />
+							<path d="M12 3v12" />
+							<path d="m17 8-5-5-5 5" />
+							<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
 						</svg>
 					</button>
 					<button

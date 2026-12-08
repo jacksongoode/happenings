@@ -1,4 +1,5 @@
 import type { LinkEntry } from "../../common/types";
+import { icsEvents } from "../../common/utils/ics";
 import { subscriptionUrl } from "../../common/utils/url";
 import { API, type Subscription } from "./api";
 import { API_CONFIG } from "./constants";
@@ -115,7 +116,7 @@ async function handleSubmit(e: Event) {
 	if (!value) return;
 
 	const isUrl = isValidUrl(value);
-	if (isUrl && subscriptionUrl(value)) return handleSubscribe(value);
+	if (subscriptionUrl(value)) return handleSubscribe(value);
 	const normalizedUrl = isUrl ? normalizeEventUrl(value) : "";
 	if (isUrl && !normalizedUrl) {
 		return UI.emit("statusUpdate", {
@@ -311,11 +312,17 @@ function setupFormHandlers() {
 	if (uploadPhotoButton && photoInput) {
 		uploadPhotoButton.addEventListener("click", () => photoInput.click());
 
-		photoInput.addEventListener("change", (event) => {
+		photoInput.addEventListener("change", async (event) => {
 			const files = (event.target as HTMLInputElement).files;
 			if (files && files.length > 0) {
-				handlePhotoUpload(files[0]);
+				const file = files[0];
 				photoInput.value = "";
+				if (file.type.startsWith("image/")) return handlePhotoUpload(file);
+				// A calendar file: each of its events is added like pasted text.
+				for (const vevent of icsEvents(await file.text())) {
+					linkInput!.value = vevent;
+					linkForm?.requestSubmit();
+				}
 			}
 		});
 	}

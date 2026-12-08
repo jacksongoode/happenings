@@ -1,4 +1,5 @@
-import { isInstagramUrl } from "../../../common/utils/url";
+import { icsFeedUrl, isInstagramUrl } from "../../../common/utils/url";
+import { ics } from "./ics";
 import { instagram } from "./instagram";
 
 /** One thing a subscribed page lists, e.g. a post or a calendar event. */
@@ -30,6 +31,7 @@ export interface Source {
 
 const SOURCES: [(url: string) => boolean, Source][] = [
 	[isInstagramUrl, instagram],
+	[(url) => !!icsFeedUrl(url), ics],
 ];
 
 export const getSource = (url: string): Source | undefined =>

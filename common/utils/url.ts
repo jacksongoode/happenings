@@ -39,10 +39,22 @@ export const instagramProfile = (url: string): string | null => {
 		: null;
 };
 
+/** An iCalendar feed link (`webcal:`, `.ics` or an `/ics/` path) as https, or null. */
+export const icsFeedUrl = (url: string): string | null => {
+	try {
+		const u = new URL(url.replace(/^webcal:/i, "https:"));
+		return /^https?:$/.test(u.protocol) && /\.ics$|\/ics\//i.test(u.pathname)
+			? u.href
+			: null;
+	} catch {
+		return null;
+	}
+};
+
 /** Canonical URL of a page that can be subscribed to (see src/services/sources), or null. */
 export const subscriptionUrl = (url: string): string | null => {
 	const handle = instagramProfile(url);
-	return handle ? `https://instagram.com/${handle}/` : null;
+	return handle ? `https://instagram.com/${handle}/` : icsFeedUrl(url);
 };
 
 export const isRaUrl = (url: string): boolean => getDomain(url) === "ra.co";

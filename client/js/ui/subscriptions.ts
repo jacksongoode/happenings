@@ -1,3 +1,4 @@
+import { icsFeedUrl } from "../../../common/utils/url";
 import { API, type Subscription } from "../api";
 import { $hiddenSources, $localEntries, setLocalEntries } from "../state";
 import { getRequiredElement, syncTheme } from "../utils";
@@ -35,6 +36,7 @@ const Row = (s: Subscription) => {
 		<li class="flex justify-between items-center gap-4">
 			<div class="min-w-0 grow ${hidden ? "opacity-50" : ""}">
 				<a href="${s.url}" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-600 dark:text-blue-400 hover:underline">${label}</a>
+				${icsFeedUrl(s.url) ? `<span class="text-[10px] font-medium px-1 rounded bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300">ICS</span>` : ""}
 				<div class="text-xs text-neutral-500 dark:text-neutral-400">
 					<span class="whitespace-nowrap">${s.event_count} ${s.event_count === 1 ? "event" : "events"} •</span> <span class="whitespace-nowrap">${checked}</span>
 				</div>
@@ -46,7 +48,7 @@ const Row = (s: Subscription) => {
 
 const EMPTY = `
 	<li class="text-sm text-neutral-600 dark:text-neutral-400 space-y-2">
-		<p>Paste an Instagram profile link, like instagram.com/yourfavoritevenue, to subscribe.</p>
+		<p>Paste an Instagram profile link, like instagram.com/yourfavoritevenue, or a calendar feed (.ics or webcal://) to subscribe.</p>
 		<p>Its posts are checked daily, and any events are added to your list automatically.</p>
 	</li>`;
 
