@@ -12,6 +12,9 @@ const DIALOGS = `
 			Drop those links & photos in Happenings, get their details at a
 			glance and have them added automatically to your calendar.
 		</p>
+		<p>
+			<a href="https://github.com/jacksongoode/happenings" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline">Contributions welcome!</a>
+		</p>
 	</div>
 	<button
 		class="dialog-btn dialog-btn-primary w-full mt-6 text-center text-sm rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
