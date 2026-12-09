@@ -13,14 +13,13 @@ declare namespace Cloudflare {
 		ASSETS: Fetcher;
 		PUBLIC_WORKER_URL: "https://happenings.now";
 		MAX_AI_CONTENT_LENGTH: 15000;
-		AI_PROVIDER: "cerebras";
-		TEXT_MODEL: "gemma-4-31b";
-		VISION_MODEL: "gemma-4-31b";
-		VISION_PROVIDER?: "cerebras" | "groq" | "cloudflare" | "openrouter";
+		AI_PROVIDER: string;
+		TEXT_MODEL: string;
+		VISION_MODEL?: string;
+		VISION_PROVIDER?: string;
 		RETRY_COUNT: 3;
-		GROQ_API_KEY: string;
-		CEREBRAS_API_KEY: string;
 		OPENROUTER_API_KEY: string;
+		AI_API_KEY?: string;
 		SCRAPINGANT_API_KEY?: string;
 	}
 }

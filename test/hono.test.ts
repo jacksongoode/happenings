@@ -14,9 +14,8 @@ describe("Hono Routing & Middleware", () => {
 		ASSETS: {
 			fetch: vi.fn().mockResolvedValue(new Response("static asset")),
 		},
-		AI_PROVIDER: "groq",
-		GROQ_API_KEY: "mock-key",
-		CEREBRAS_API_KEY: "mock-key",
+		AI_PROVIDER: "openrouter",
+		OPENROUTER_API_KEY: "mock-key",
 		PUBLIC_WORKER_URL: "http://example.com",
 		MAX_AI_CONTENT_LENGTH: 1000,
 	};

@@ -1,8 +1,4 @@
-import { Cerebras } from "@cerebras/cerebras_cloud_sdk";
-import type { Ai } from "@cloudflare/ai";
-import Groq from "groq-sdk";
-
-// Define a unified interface for AI chat completion clients.
+// Unified interface for AI chat completion clients.
 export interface AiClient {
 	chat: {
 		completions: {
@@ -11,42 +7,22 @@ export interface AiClient {
 	};
 }
 
-export type AiProvider = "groq" | "cerebras" | "cloudflare" | "openrouter";
+const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 
-// Adapter for the Groq SDK to conform to the AiClient interface.
-class GroqClient implements AiClient {
-	private client: Groq;
+// Any OpenAI-compatible chat completions API (OpenRouter, Ollama, llama.cpp, vLLM, ...).
+class OpenAiCompatibleClient implements AiClient {
 	chat: AiClient["chat"];
-	constructor(apiKey: string) {
-		this.client = new Groq({ apiKey });
-		this.chat = this.client.chat;
-	}
-}
-
-// Adapter for the Cerebras SDK to conform to the AiClient interface.
-class CerebrasClient implements AiClient {
-	private client: Cerebras;
-	chat: AiClient["chat"];
-	constructor(apiKey: string) {
-		this.client = new Cerebras({ apiKey });
-		this.chat = this.client.chat;
-	}
-}
-
-// Adapter for OpenRouter (OpenAI-compatible chat completions API).
-class OpenRouterClient implements AiClient {
-	chat: AiClient["chat"];
-	constructor(apiKey: string) {
+	constructor(baseUrl: string, apiKey?: string) {
 		this.chat = {
 			completions: {
 				create: async (params: any) => {
 					const res = await fetch(
-						"https://openrouter.ai/api/v1/chat/completions",
+						`${baseUrl.replace(/\/$/, "")}/chat/completions`,
 						{
 							method: "POST",
 							headers: {
 								"Content-Type": "application/json",
-								Authorization: `Bearer ${apiKey}`,
+								...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
 							},
 							body: JSON.stringify(params),
 						},
@@ -54,7 +30,7 @@ class OpenRouterClient implements AiClient {
 					if (!res.ok) {
 						const errText = await res.text();
 						throw new Error(
-							`OpenRouter API error ${res.status}: ${errText.slice(0, 300)}`,
+							`AI API error ${res.status} from ${baseUrl}: ${errText.slice(0, 300)}`,
 						);
 					}
 					return res.json();
@@ -97,38 +73,24 @@ class CloudflareAiClient implements AiClient {
 	}
 }
 
-// Factory to create an AI client based on the specified provider.
-export const AiClientFactory = {
-	createClient: (
-		provider: AiProvider,
-		groqApiKey: string,
-		cerebrasApiKey: string,
-		cloudflareAi?: Ai,
-		openRouterApiKey?: string,
-	): AiClient => {
-		switch (provider) {
-			case "groq":
-				if (!groqApiKey) {
-					throw new Error("Groq API key is missing");
-				}
-				return new GroqClient(groqApiKey);
-			case "openrouter":
-				if (!openRouterApiKey) {
-					throw new Error("OpenRouter API key is missing");
-				}
-				return new OpenRouterClient(openRouterApiKey);
-			case "cerebras":
-				if (!cerebrasApiKey) {
-					throw new Error("Cerebras API key is missing");
-				}
-				return new CerebrasClient(cerebrasApiKey);
-			case "cloudflare":
-				if (!cloudflareAi) {
-					throw new Error("Cloudflare AI binding is missing");
-				}
-				return new CloudflareAiClient(cloudflareAi);
-			default:
-				throw new Error(`Unsupported AI provider: ${provider}`);
-		}
-	},
-};
+/**
+ * `provider` is "openrouter", "cloudflare" (Workers AI binding), or the base URL of
+ * any OpenAI-compatible API, e.g. "http://localhost:11434/v1", authed by AI_API_KEY.
+ */
+export function createAiClient(
+	provider: string,
+	env: Pick<Env, "AI" | "OPENROUTER_API_KEY" | "AI_API_KEY">,
+): AiClient {
+	if (provider === "cloudflare") {
+		if (!env.AI) throw new Error("Cloudflare AI binding is missing");
+		return new CloudflareAiClient(env.AI);
+	}
+	if (provider === "openrouter") {
+		if (!env.OPENROUTER_API_KEY)
+			throw new Error("OpenRouter API key is missing");
+		return new OpenAiCompatibleClient(OPENROUTER_URL, env.OPENROUTER_API_KEY);
+	}
+	if (/^https?:\/\//.test(provider))
+		return new OpenAiCompatibleClient(provider, env.AI_API_KEY);
+	throw new Error(`Unsupported AI provider: ${provider}`);
+}

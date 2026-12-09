@@ -30,12 +30,9 @@
 		"test:ui": "vitest run -c vitest.browser.config.mts"
 	},
 	"dependencies": {
-		"@cerebras/cerebras_cloud_sdk": "^1.91.0",
-		"@cloudflare/ai": "^1.2.2",
 		"dayjs": "^1.11.23",
 		"emoji-picker-element": "^1.29.1",
 		"entities": "^8.1.0",
-		"groq-sdk": "^1.6.0",
 		"hono": "^4.13.14",
 		"ical-generator": "^11.1.2",
 		"jsonrepair": "^3.15.0",
@@ -54,6 +51,7 @@
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/jest-dom": "^7.0.1",
 		"@testing-library/user-event": "^14.6.8",
+		"@types/node": "^26.6.11",
 		"@vitest/browser": "^5.0.5",
 		"@vitest/browser-playwright": "^5.0.5",
 		"oxlint": "^1.89.0",

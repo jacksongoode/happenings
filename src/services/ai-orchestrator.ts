@@ -3,7 +3,7 @@ import type { EntryDetails } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
 import { isValidUrl } from "../../common/utils/url";
 import { resolveTimezone } from "../utils/datetime-server";
-import { AiClientFactory, type AiClient, type AiProvider } from "./ai-client";
+import { createAiClient, type AiClient } from "./ai-client";
 import { DebugLogger } from "./debug-logger";
 import { errorMessage, track } from "./metrics";
 import eventPromptTemplate from "./prompts/event.txt?raw";
@@ -20,20 +20,13 @@ export class EventParserService {
 	private debugLogger: DebugLogger;
 
 	static create(env: Env, userId?: string): EventParserService {
-		const textProvider = env.AI_PROVIDER as AiProvider;
 		// Vision can use a different provider/model than text; default to the
 		// same provider when VISION_PROVIDER is unset.
-		const visionProvider: AiProvider = env.VISION_PROVIDER || textProvider;
-		const createClient = (provider: AiProvider) =>
-			AiClientFactory.createClient(
-				provider,
-				env.GROQ_API_KEY,
-				env.CEREBRAS_API_KEY,
-				env.AI as any,
-				env.OPENROUTER_API_KEY,
-			);
-		const textClient = createClient(textProvider);
-		const visionClient = createClient(visionProvider);
+		const textClient = createAiClient(env.AI_PROVIDER, env);
+		const visionClient = createAiClient(
+			env.VISION_PROVIDER || env.AI_PROVIDER,
+			env,
+		);
 
 		const fetcher = new ContentFetcherService(
 			env.HAPPENINGS as KVNamespace,
@@ -48,14 +41,8 @@ export class EventParserService {
 			visionClient,
 			env.HAPPENINGS as KVNamespace,
 			env.MAX_AI_CONTENT_LENGTH,
-			env.TEXT_MODEL ||
-				(env.AI_PROVIDER === "cerebras"
-					? "qwen-3-235b-a22b-instruct-2507"
-					: "openai/gpt-oss-20b"),
-			env.VISION_MODEL ||
-				(env.VISION_PROVIDER === "openrouter"
-					? "google/gemma-4-26b-a4b-it"
-					: "qwen/qwen3.6-27b"),
+			env.TEXT_MODEL,
+			env.VISION_MODEL || env.TEXT_MODEL,
 			env.RETRY_COUNT || 3,
 			fetcher,
 			userId,

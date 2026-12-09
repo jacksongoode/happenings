@@ -1,46 +1,48 @@
-import { describe, expect, it } from "vitest";
-import { AiClientFactory } from "../src/services/ai-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAiClient } from "../src/services/ai-client";
 
 describe("services/ai-client", () => {
-	describe("AiClientFactory.createClient", () => {
-		it("should create a Groq client when provider is groq", () => {
-			const client = AiClientFactory.createClient("groq", "mock-groq-key", "");
-			expect(client).toBeDefined();
-			expect(client.chat).toBeDefined();
-			expect(client.chat.completions).toBeDefined();
-			expect(typeof client.chat.completions.create).toBe("function");
-		});
+	afterEach(() => vi.unstubAllGlobals());
 
-		it("should create a Cerebras client when provider is cerebras", () => {
-			const client = AiClientFactory.createClient(
-				"cerebras",
-				"",
-				"mock-cerebras-key",
-			);
-			expect(client).toBeDefined();
-			expect(client.chat).toBeDefined();
-			expect(client.chat.completions).toBeDefined();
-			expect(typeof client.chat.completions.create).toBe("function");
-		});
+	const stubFetch = () => {
+		const fetch = vi.fn(async () => Response.json({ choices: [] }));
+		vi.stubGlobal("fetch", fetch);
+		return fetch;
+	};
 
-		it("should throw error when Groq API key is missing", () => {
-			expect(() =>
-				AiClientFactory.createClient("groq", "", "some-key"),
-			).toThrow("Groq API key is missing");
-		});
+	it("calls OpenRouter with its key", async () => {
+		const fetch = stubFetch();
+		await createAiClient("openrouter", {
+			OPENROUTER_API_KEY: "or-key",
+		} as any).chat.completions.create({ model: "m" });
+		const [url, init] = fetch.mock.calls[0] as any;
+		expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+		expect(init.headers.Authorization).toBe("Bearer or-key");
+	});
 
-		it("should throw error when Cerebras API key is missing", () => {
-			expect(() =>
-				AiClientFactory.createClient("cerebras", "some-key", ""),
-			).toThrow("Cerebras API key is missing");
+	it("calls any OpenAI-compatible base URL, keyless if AI_API_KEY is unset", async () => {
+		const fetch = stubFetch();
+		await createAiClient(
+			"http://localhost:11434/v1/",
+			{} as any,
+		).chat.completions.create({
+			model: "m",
 		});
+		const [url, init] = fetch.mock.calls[0] as any;
+		expect(url).toBe("http://localhost:11434/v1/chat/completions");
+		expect(init.headers.Authorization).toBeUndefined();
+	});
 
-		it("should throw error for unsupported provider", () => {
-			expect(() =>
-				// @ts-expect-error testing unsupported provider
-				AiClientFactory.createClient("unknown", "key", "key"),
-			).toThrow("Unsupported AI provider: unknown");
-		});
+	it("throws when the OpenRouter key is missing", () => {
+		expect(() => createAiClient("openrouter", {} as any)).toThrow(
+			"OpenRouter API key is missing",
+		);
+	});
+
+	it("throws for an unsupported provider", () => {
+		expect(() => createAiClient("unknown", {} as any)).toThrow(
+			"Unsupported AI provider: unknown",
+		);
 	});
 });
 
