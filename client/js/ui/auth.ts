@@ -10,15 +10,11 @@ import {
 } from "../state";
 import { initializeData } from "../app";
 import { UI } from "./index";
-import { Icon } from "./templates";
 
 function syncUserUi(user: any) {
 	const btn = document.getElementById("userButton");
 	if (!btn) return;
-	btn.classList.toggle("authenticated-user", user.isAuthenticated);
-	btn.innerHTML = user.isAuthenticated
-		? user.username[0].toUpperCase()
-		: Icon("log-in", 20);
+	btn.style.setProperty("--initial", `"${user.username[0].toUpperCase()}"`);
 	btn.title = user.isAuthenticated
 		? `Signed in as ${user.username}`
 		: "Sign In";

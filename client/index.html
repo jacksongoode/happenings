@@ -40,6 +40,10 @@
 					const user = JSON.parse(l.getItem("happenings_user") || "{}");
 					if (user.isAuthenticated) {
 						doc.classList.add("authenticated");
+						doc.style.setProperty(
+							"--initial",
+							`"${user.username[0].toUpperCase()}"`,
+						);
 						// Start the entries fetch during HTML parse; API.get() reuses it
 						document.head.insertAdjacentHTML(
 							"beforeend",
@@ -79,8 +83,12 @@
 			[data-theme="dark"] .theme-icon-sun {
 				display: block;
 			}
-			[data-theme] .theme-icon-auto {
+			[data-theme] .theme-icon-auto,
+			.authenticated #userButton svg {
 				display: none;
+			}
+			.authenticated #userButton::before {
+				content: var(--initial);
 			}
 		</style>
 		<link href="/styles.css" rel="stylesheet" />
@@ -288,7 +296,7 @@
 						id="linkInput"
 						rows="1"
 						placeholder="Link, photo, or text"
-						class="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden resize-none field-sizing-content max-h-40 placeholder-neutral-500 dark:placeholder-neutral-400"
+						class="peer flex-1 min-w-0 px-3 py-2 bg-transparent border-0 focus:ring-0 focus:outline-hidden resize-none field-sizing-content max-h-40 placeholder-neutral-500 dark:placeholder-neutral-400"
 					></textarea>
 					<input
 						type="file"
@@ -322,7 +330,7 @@
 					<button
 						type="submit"
 						title="Add event link"
-						class="form-adjacent-button svg-interactive-opacity disabled:opacity-50 disabled:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
+						class="form-adjacent-button svg-interactive-opacity peer-placeholder-shown:opacity-50 peer-placeholder-shown:cursor-not-allowed hover:bg-neutral-200 dark:hover:bg-neutral-800 focus:bg-neutral-200 dark:focus:bg-neutral-800"
 					>
 						<svg
 							xmlns="http://www.w3.org/2000/svg"

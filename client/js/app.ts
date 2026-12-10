@@ -88,24 +88,6 @@ export const initializeData = async () => {
 };
 
 /**
- * Performs an optimistic UI update, followed by an API call.
- * Handles success and error cases, reverting the UI on failure.
- */
-/**
- * Enables the submit button once there is something to analyze (URL or text).
- */
-function handleInputValidation() {
-	const input = document.getElementById(
-		"linkInput",
-	) as HTMLTextAreaElement | null;
-	const submitBtn = document.querySelector(
-		'form button[type="submit"]',
-	) as HTMLButtonElement | null;
-	if (!input || !submitBtn) return;
-
-	submitBtn.disabled = !input.value.trim();
-}
-/**
  * Handles submission of the input form: a URL is fetched, anything else is
  * analyzed as pasted text.
  */
@@ -135,7 +117,6 @@ async function handleSubmit(e: Event) {
 	}
 
 	UI.clearInput();
-	handleInputValidation();
 
 	const tempId = `temp-${Date.now()}`;
 	const loadingEntry: LinkEntry = {
@@ -181,7 +162,6 @@ async function handleSubmit(e: Event) {
 /** A pasted subscribable page subscribes to it; its recent events are added in the background. */
 async function handleSubscribe(url: string) {
 	UI.clearInput();
-	handleInputValidation();
 	UI.emit("statusUpdate", { message: "Subscribing..." });
 	try {
 		await API.subscribe(url);
@@ -245,7 +225,6 @@ function setupFormHandlers() {
 		"linkInput",
 	) as HTMLTextAreaElement | null;
 	if (linkInput) {
-		linkInput.addEventListener("input", handleInputValidation);
 		// Enter submits; Shift+Enter breaks a line in pasted/typed text.
 		linkInput.addEventListener("keydown", (e: KeyboardEvent) => {
 			if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -272,7 +251,6 @@ function setupFormHandlers() {
 			linkInput.value = text;
 			linkInput.form?.requestSubmit();
 		});
-		handleInputValidation();
 		linkInput.focus();
 	}
 
