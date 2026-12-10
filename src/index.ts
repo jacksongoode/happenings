@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { cache } from "hono/cache";
 import { getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { matchedRoutes } from "hono/route";
@@ -93,7 +94,11 @@ app.use("/api/*", (c, next) =>
 	),
 );
 
-// Image serving from R2 (public, no auth needed); favicons are fetched on first miss
+// Image serving from R2 behind the edge cache (public, no auth needed); favicons are fetched on first miss
+app.get(
+	"/images/*",
+	cache({ cacheName: "images", cacheableStatusCodes: [200, 404] }),
+);
 app.get("/images/*", async (c) => {
 	const key = c.req.path.substring("/images/".length);
 
