@@ -58,8 +58,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 			path.endsWith("/login") ||
 			path.endsWith("/register") ||
 			path.endsWith("/logout") ||
-			/\/calendar\/.+\.ics$/.test(path) ||
-			path.endsWith("/favicon");
+			/\/calendar\/.+\.ics$/.test(path);
 
 		if (!isPublicRoute && (!user || !user.isAuthenticated)) {
 			return c.json(

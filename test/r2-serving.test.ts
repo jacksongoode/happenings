@@ -5,6 +5,7 @@ describe("R2 Image Serving", () => {
 	const mockEnv = {
 		IMAGE_BUCKET: {
 			get: vi.fn(),
+			put: vi.fn(),
 		},
 		DB: {
 			prepare: vi.fn().mockReturnValue({
@@ -49,5 +50,39 @@ describe("R2 Image Serving", () => {
 
 		expect(res.status).toBe(200);
 		expect(mockEnv.IMAGE_BUCKET.get).toHaveBeenCalledWith("a/b/c/d.png");
+	});
+
+	it("stores a missing favicon in R2 with only its content type", async () => {
+		const stored = {
+			body: "icon",
+			writeHttpMetadata: vi.fn(),
+			httpEtag: "etag-icon",
+		};
+		(mockEnv.IMAGE_BUCKET.get as any)
+			.mockResolvedValueOnce(null)
+			.mockResolvedValueOnce(stored);
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			new Response("icon", {
+				headers: { "Content-Type": "image/png", "Set-Cookie": "a=b" },
+			}),
+		);
+
+		const res = await app.request(
+			"/images/favicons/example.com",
+			{},
+			mockEnv as any,
+		);
+
+		expect(res.status).toBe(200);
+		expect(res.headers.get("Set-Cookie")).toBeNull();
+		expect(String(fetchSpy.mock.calls[0][0])).toContain(
+			"google.com/s2/favicons?domain=example.com",
+		);
+		expect(mockEnv.IMAGE_BUCKET.put).toHaveBeenCalledWith(
+			"favicons/example.com",
+			expect.any(ArrayBuffer),
+			{ httpMetadata: { contentType: "image/png" } },
+		);
+		fetchSpy.mockRestore();
 	});
 });

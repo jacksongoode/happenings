@@ -92,7 +92,7 @@ export const NO_CACHE_HEADERS = {
 };
 
 /**
- * Resolves the request origin for building absolute URLs (images, favicon).
+ * Resolves the request origin for building absolute URLs (images).
  * Prefers explicit headers over the request URL, with a localhost fallback
  * for local development where wrangler spoofs the production origin.
  */

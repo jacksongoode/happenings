@@ -14,6 +14,7 @@ import {
 	refreshSession,
 	isSecure,
 } from "./utils/auth";
+import { storeFavicon } from "./utils/helpers";
 
 const app = new Hono<HonoEnv>();
 
@@ -92,15 +93,21 @@ app.use("/api/*", (c, next) =>
 	),
 );
 
-// Image serving from R2 (public, no auth needed)
+// Image serving from R2 (public, no auth needed); favicons are fetched on first miss
 app.get("/images/*", async (c) => {
 	const key = c.req.path.substring("/images/".length);
 
 	try {
-		const object = await c.env.IMAGE_BUCKET.get(key);
+		const object =
+			(await c.env.IMAGE_BUCKET.get(key)) ??
+			(key.startsWith("favicons/")
+				? await storeFavicon(c.env.IMAGE_BUCKET, key)
+				: null);
 
 		if (object === null) {
-			return c.text("Image not found", 404);
+			return c.text("Image not found", 404, {
+				"Cache-Control": "public, max-age=3600",
+			});
 		}
 
 		const headers = new Headers();

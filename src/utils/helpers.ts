@@ -1,5 +1,5 @@
 import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
-import { getDomain } from "../../common/utils/url";
+import { networkRequest } from "./network";
 import { getMimeTypeExtension } from "./url-server";
 
 export async function generateImageHash(buffer: ArrayBuffer): Promise<string> {
@@ -26,34 +26,24 @@ export async function storeImage(
 	return key;
 }
 
-export const getFaviconKvKey = (domain: string): string =>
-	`favicon_url:${domain.toLowerCase()}`;
+/** Copies a domain's icon into R2 at favicons/<domain>. */
+export const storeFavicon = async (bucket: R2Bucket, key: string) => {
+	const domain = key.slice("favicons/".length);
+	if (!/^[a-z0-9.-]+$/.test(domain)) return null;
 
-export const tryDiscoverAndStoreFavicon = async (
-	kv: KVNamespace,
-	url: string,
-	content: string | Record<string, any>,
-): Promise<void> => {
-	try {
-		const domain = getDomain(url);
-		if (!domain) return;
-
-		const html =
-			typeof content === "string" ? content : (content as any)?.raw_html;
-		if (!html) return;
-
-		const match = html.match(
-			/<link[^>]*rel=["'](?:apple-touch-icon|(?:shortcut )?icon)["'][^>]*href=["']([^"']+)["']/i,
-		);
-		if (match?.[1]) {
-			const faviconUrl = new URL(match[1], url).href;
-			await kv.put(getFaviconKvKey(domain), faviconUrl, {
-				expirationTtl: 2592000,
-			});
-		}
-	} catch (e) {
-		console.warn("Favicon discovery failed:", e);
+	for (const source of [
+		`https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
+		`https://icons.duckduckgo.com/ip3/${domain}.ico`,
+	]) {
+		const res = await networkRequest(source).catch(() => null);
+		if (!res?.ok) continue;
+		const contentType = res.headers.get("Content-Type") || "image/x-icon";
+		await bucket.put(key, await res.arrayBuffer(), {
+			httpMetadata: { contentType },
+		});
+		return bucket.get(key);
 	}
+	return null;
 };
 
 export interface RateLimitResult {

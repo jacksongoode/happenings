@@ -15,11 +15,8 @@ export const mockR2Bucket = {
 	get: async () => null,
 };
 
-export function createTestContentFetcherService(
-	kv = createMockKV(),
-): ContentFetcherService {
+export function createTestContentFetcherService(): ContentFetcherService {
 	return new ContentFetcherService(
-		kv,
 		mockR2Bucket as any,
 		"https://happenings.now",
 		50000,
@@ -29,7 +26,7 @@ export function createTestContentFetcherService(
 export function createTestEventParserService(
 	kv = createMockKV(),
 ): EventParserService {
-	const fetcher = createTestContentFetcherService(kv);
+	const fetcher = createTestContentFetcherService();
 	return new EventParserService(
 		mockAiClient as any, // textClient
 		mockAiClient as any, // visionClient

@@ -32,28 +32,23 @@ const Favicon = (
 ) => {
 	// Photos: permanent orb from their palette (hex-validated — user-editable input).
 	const [core, edge] = (palette || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
-	if (core && edge) {
-		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center">
-			<div class="w-6 h-6 rounded-full" style="background: radial-gradient(circle at 30% 30%, ${core}, ${edge});"></div>
-		</div>`;
-	}
-	if (url.includes("/images/")) {
-		return `<span class="w-6 h-6 flex items-center justify-center text-lg shrink-0" aria-hidden="true">🖼️</span>`;
-	}
-	// Show the favicon as soon as we know the domain — even while the rest of
-	// the card is loading (the browser fetches /api/favicon right away).
-	if (faviconUrl && !failedFavicons.has(faviconUrl)) {
-		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">
-				<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain event-favicon"
-				 onerror="failedFavicons.add(this.getAttribute('src'));this.replaceWith('🌐');">
-			 </div>`;
-	}
-	if (isLoading) {
-		return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center">
-			<div class="w-6 h-6 rounded-sm loading-placeholder"></div>
-		</div>`;
-	}
-	return `<div class="favicon-container w-6 h-6 shrink-0 flex items-center justify-center text-lg">🌐</div>`;
+	const wrap = (icon: string) =>
+		`<div class="w-6 h-6 shrink-0 flex items-center justify-center text-lg" aria-hidden="true">${icon}</div>`;
+	if (core && edge)
+		return wrap(
+			`<div class="w-6 h-6 rounded-full" style="background: radial-gradient(circle at 30% 30%, ${core}, ${edge});"></div>`,
+		);
+	if (url.includes("/images/")) return wrap("🖼️");
+	// Shown as soon as the domain is known, even while the card loads.
+	if (faviconUrl && !failedFavicons.has(faviconUrl))
+		return wrap(
+			`<img src="${faviconUrl}" alt="" class="w-full h-full rounded-sm object-contain" onerror="failedFavicons.add(this.getAttribute('src'));this.replaceWith('🌐');">`,
+		);
+	return wrap(
+		isLoading
+			? `<div class="w-6 h-6 rounded-sm loading-placeholder"></div>`
+			: "🌐",
+	);
 };
 
 export const Placeholder = (classes: string) =>

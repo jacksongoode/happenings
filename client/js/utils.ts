@@ -33,7 +33,7 @@ export const getImageProxyUrl = (imageUrl: string): string => {
 
 export const getFavicon = (url: string): string => {
 	const domain = getDomain(url);
-	return domain ? `/api/favicon?domain=${encodeURIComponent(domain)}` : "";
+	return domain ? `/images/favicons/${domain}` : "";
 };
 
 export function formatFileSize(bytes: number): string {

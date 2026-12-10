@@ -29,7 +29,6 @@ export class EventParserService {
 		);
 
 		const fetcher = new ContentFetcherService(
-			env.HAPPENINGS as KVNamespace,
 			env.IMAGE_BUCKET as any,
 			env.PUBLIC_WORKER_URL,
 			env.MAX_AI_CONTENT_LENGTH,

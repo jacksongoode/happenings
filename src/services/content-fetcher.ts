@@ -1,4 +1,4 @@
-import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
+import type { R2Bucket } from "@cloudflare/workers-types";
 import metascraper from "metascraper";
 import metascraperDescription from "metascraper-description";
 import metascraperImage from "metascraper-image";
@@ -6,7 +6,7 @@ import metascraperTitle from "metascraper-title";
 import type { EntryDetails } from "../../common/types";
 import { NETWORK_CONSTANTS } from "../../common/constants";
 import { isValidUrl } from "../../common/utils/url";
-import { storeImage, tryDiscoverAndStoreFavicon } from "../utils/helpers";
+import { storeImage } from "../utils/helpers";
 import { networkRequest, relayFetch } from "../utils/network";
 import { errorMessage, track } from "./metrics";
 import { ParserRegistry, type Parser } from "./parsers";
@@ -73,7 +73,6 @@ const buildStructuredContent = (d: EntryDetails): string =>
 
 export class ContentFetcherService {
 	constructor(
-		private kv: KVNamespace,
 		private imageBucket: R2Bucket,
 		private publicWorkerUrl: string,
 		private maxContentLength: number,
@@ -266,9 +265,6 @@ export class ContentFetcherService {
 		timings.fetch = performance.now() - fetchStart;
 
 		const processStart = performance.now();
-		tryDiscoverAndStoreFavicon(this.kv, decodedUrl, initialContent).catch(
-			() => {},
-		);
 
 		const result = parser
 			? this.processWithParser(parser, initialContent, decodedUrl, baseUrl)

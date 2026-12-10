@@ -1,7 +1,6 @@
 import type { EntryDetails, LinkEntry } from "../../common/types";
 import { RetriableError, retry } from "../../common/utils/retry";
 import {
-	getDomain,
 	isDirectImageUrl,
 	isValidUrl,
 	TEXT_SOURCE_PREFIX,
@@ -203,15 +202,6 @@ export const processSourceAndCreateEntry = async (
 
 	details.timezone ||= visitorTimezone;
 	details.url ||= entryPrimaryUrl;
-
-	const domain = getDomain(entryPrimaryUrl);
-	if (domain && ctx) {
-		ctx.waitUntil(
-			fetch(
-				`${requestOrigin}/api/favicon?domain=${encodeURIComponent(domain)}`,
-			).catch((err) => console.warn("Favicon pre-warm failed:", err)),
-		);
-	}
 
 	return links.addLink(entryPrimaryUrl, details, !isPageUrl);
 };
