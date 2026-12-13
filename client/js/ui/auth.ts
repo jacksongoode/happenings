@@ -150,6 +150,10 @@ function setupEmojiPicker(
 	emojiPickerBtn.addEventListener("click", () => {
 		if (!picker) {
 			picker = document.createElement("emoji-picker");
+			// Show every emoji on every device: by default the picker hides those a
+			// canvas probe guesses the OS can't draw, and a password must be pickable
+			// anywhere.
+			picker.emojiVersion = Infinity;
 			updatePickerTheme();
 			picker.addEventListener("emoji-click", (event: any) => {
 				passwordField.value = event.detail.unicode;
