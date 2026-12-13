@@ -437,6 +437,41 @@
 	}
 }
 
+/* Narrow: the header buttons drop down from the menu button, labelled by their titles. */
+@media (width < 40rem) {
+	#headerMenu {
+		inset: calc(env(safe-area-inset-top) + 4.25rem) 1rem auto auto;
+		transform: none;
+		width: auto;
+		color: inherit;
+		animation: none;
+		@apply p-1;
+
+		&:popover-open {
+			@apply flex flex-col;
+		}
+		&::backdrop {
+			background: none;
+			backdrop-filter: none;
+		}
+		& .header-icon-button {
+			@apply w-full justify-start gap-3 px-3 text-sm whitespace-nowrap;
+
+			&::before {
+				@apply w-4 text-center;
+			}
+			&::after {
+				content: attr(title);
+			}
+		}
+	}
+}
+@media (width >= 40rem) {
+	#headerMenu {
+		display: contents;
+	}
+}
+
 /* --- Calendar minimap --- */
 /* Entrances ease out and run longer; exits ease in and run shorter. */
 html {
