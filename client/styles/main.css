@@ -438,6 +438,300 @@
 	}
 }
 
+/* --- Calendar minimap --- */
+/* Entrances ease out and run longer; exits ease in and run shorter. */
+html {
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Shown when <html> says it is needed and not switched off (set before first paint). */
+.minimap,
+#minimapButton {
+	display: none;
+}
+html.authenticated.minimap-needed #minimapButton {
+	display: flex;
+}
+#minimapButton[aria-pressed="true"] {
+	@apply bg-black/[.05] dark:bg-neutral-800;
+}
+/* The side panel in the icon fills while the calendar is open. */
+#minimapButton .side-pane {
+	opacity: 0;
+	transition: opacity 200ms;
+}
+#minimapButton[aria-pressed="true"] .side-pane {
+	opacity: 0.5;
+}
+
+/* Above the list as a collapsible week strip; beside it once there is room. */
+.minimap {
+	@apply mb-3 select-none;
+	opacity: 0;
+	transition:
+		opacity 180ms ease-in,
+		display 180ms allow-discrete;
+}
+html.authenticated.minimap-needed:not(.minimap-off) .minimap {
+	display: block;
+	opacity: 1;
+	transition:
+		opacity 280ms ease-out,
+		left 340ms var(--ease-out),
+		display 280ms allow-discrete;
+	@starting-style {
+		opacity: 0;
+	}
+}
+/* Holds the week strip's height until the calendar chunk renders into it. */
+.minimap:empty {
+	visibility: hidden;
+	height: 6.875rem;
+}
+
+/* Narrow: the strip sticks under the header, and the list scrolls up beneath it. */
+@media (width < 75rem) {
+	html.authenticated.minimap-needed:not(.minimap-off) .minimap-rail {
+		position: sticky;
+		top: var(--header-h, 7.625rem);
+		z-index: 9;
+		/* Cancels the link box's bottom margin, so it sticks from the start. */
+		margin-top: -1rem;
+		padding: 1rem 0 0.75rem;
+		background: var(--bg-color);
+	}
+	.minimap {
+		margin-bottom: 0;
+	}
+	/* A hovered day lands below the strip, not under it. */
+	html.authenticated.minimap-needed:not(.minimap-off) #linkList > li {
+		scroll-margin-top: calc(
+			var(--header-h, 7.625rem) + var(--rail-h, 0px) + 1rem
+		);
+	}
+}
+
+/* Wide: the title row stays put; the input and list slide left to make room, so they and the calendar are centred together. */
+@media (min-width: 75rem) {
+	.sticky-header > :not(#header),
+	#linkList {
+		transition: translate 250ms cubic-bezier(0.4, 0, 0.2, 1);
+	}
+	html.authenticated.minimap-needed:not(.minimap-off) {
+		.sticky-header > :not(#header),
+		#linkList {
+			translate: -10rem 0;
+			transition: translate 340ms var(--ease-out);
+		}
+	}
+	/* The header bar spans the window, so the list and calendar scroll under it. */
+	html {
+		overflow-x: clip;
+	}
+	.sticky-header::before {
+		content: "";
+		position: absolute;
+		inset: 0 calc(50% - 50vw);
+		background: var(--bg-color);
+		z-index: -1;
+	}
+	html .sticky-header::after {
+		left: calc(50% - 50vw);
+		right: calc(50% - 50vw);
+	}
+	/* Sticky (not fixed), so it moves with the page when it overscrolls; no height, so the list is not pushed down. */
+	.minimap-rail {
+		position: sticky;
+		top: calc(var(--header-h, 7.625rem) + 1rem);
+		height: 0;
+		z-index: 10;
+	}
+	/* Hidden by visibility, not display, so it fades out in browsers that cannot transition display. */
+	.minimap {
+		display: block;
+		visibility: hidden;
+		transition:
+			opacity 180ms ease-in,
+			left 250ms cubic-bezier(0.4, 0, 0.2, 1),
+			visibility 180ms;
+		position: absolute;
+		/* Lifted from the rail to sit under the title row, level with the input. */
+		top: calc(5rem - var(--header-h, 7.625rem) - 1rem);
+		left: 35rem;
+		width: 18rem;
+		max-height: calc(100vh - 3rem);
+		overflow-y: auto;
+		scrollbar-width: none;
+		margin: 0;
+	}
+	html.authenticated.minimap-needed:not(.minimap-off) .minimap {
+		left: 25rem;
+		visibility: visible;
+	}
+	/* Travels in only when switched on in this visit, not on every page load. */
+	html.minimap-moved.authenticated.minimap-needed:not(.minimap-off) .minimap {
+		@starting-style {
+			left: 35rem;
+		}
+	}
+	.minimap-toggle {
+		display: none;
+	}
+}
+
+.minimap-card,
+.minimap-image {
+	@apply rounded-md border border-neutral-300/60 dark:border-neutral-700/60 bg-neutral-200/40 dark:bg-neutral-800/40;
+}
+
+.minimap-header {
+	@apply flex justify-between items-center h-10 pl-4 pr-1;
+}
+
+/* Wide only: the expanded event's image, a card of its own under the calendar. */
+.minimap-image {
+	display: none;
+	opacity: 0;
+	transform: translateY(0.25rem);
+	transition:
+		opacity 160ms ease-in,
+		transform 160ms ease-in,
+		display 160ms allow-discrete;
+	@apply mt-4 overflow-hidden;
+
+	& img {
+		@apply block w-full h-auto max-h-[50vh] object-contain;
+		transition: opacity 240ms var(--ease-out);
+
+		&.loading {
+			opacity: 0;
+			transition: none;
+		}
+	}
+	& figcaption {
+		@apply truncate px-3 py-2 text-sm text-neutral-700 dark:text-neutral-300 bg-neutral-100/60 dark:bg-neutral-800/60;
+	}
+	@media (min-width: 75rem) {
+		&:not([hidden]) {
+			display: block;
+			opacity: 1;
+			transform: none;
+			transition:
+				opacity 240ms var(--ease-out),
+				transform 240ms var(--ease-out),
+				display 240ms allow-discrete;
+			@starting-style {
+				opacity: 0;
+				transform: translateY(0.25rem);
+			}
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.minimap,
+	.minimap-image,
+	#linkList,
+	.sticky-header > :not(#header) {
+		transition-duration: 1ms !important;
+	}
+}
+
+.minimap-title {
+	@apply text-sm text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors cursor-pointer focus:outline-none focus-visible:underline;
+}
+
+.minimap-count {
+	@apply text-xs text-neutral-400 dark:text-neutral-500;
+}
+
+.minimap-nav {
+	@apply p-1.5 rounded text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400;
+
+	svg {
+		transition: transform 300ms;
+	}
+	&[data-action="prev"] svg {
+		transform: rotate(90deg);
+	}
+	&[data-action="next"] svg {
+		transform: rotate(-90deg);
+	}
+}
+
+.minimap.expanded .minimap-toggle svg {
+	transform: rotate(180deg);
+}
+
+.minimap-grid {
+	@apply grid grid-cols-7 gap-y-1 px-2 pb-2;
+}
+
+.minimap-weekday {
+	@apply h-5 text-center text-xs leading-5 text-neutral-400 dark:text-neutral-500;
+}
+
+.minimap-day {
+	@apply flex flex-col items-center h-9 pt-1 rounded-md text-xs text-neutral-700 dark:text-neutral-300 transition-colors cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400;
+
+	&.past,
+	&.outside {
+		@apply text-neutral-400 dark:text-neutral-500;
+	}
+	&.in-view {
+		@apply bg-neutral-300/35 dark:bg-neutral-700/35 rounded-none;
+	}
+	&.in-view:hover {
+		@apply bg-neutral-300/70 dark:bg-neutral-700/70;
+	}
+	&.band-start {
+		@apply rounded-l-md;
+	}
+	&.band-end {
+		@apply rounded-r-md;
+	}
+	&.pinned {
+		@apply rounded-md bg-neutral-900/10 dark:bg-white/15 ring-1 ring-neutral-400/70 dark:ring-neutral-500/70;
+	}
+	&.today .minimap-num {
+		@apply bg-neutral-900 text-neutral-50 dark:bg-neutral-100 dark:text-neutral-900 font-medium;
+	}
+}
+
+.minimap-num {
+	@apply size-5 rounded-full text-center leading-5 tabular-nums;
+}
+
+.minimap-dots {
+	@apply flex items-center gap-0.5 h-1.5 mt-0.5;
+}
+
+.minimap-dot {
+	@apply size-1 rounded-full bg-neutral-700 dark:bg-neutral-300;
+
+	.past > .minimap-dots > & {
+		@apply bg-neutral-400 dark:bg-neutral-500;
+	}
+	&.repeating {
+		@apply bg-transparent border border-neutral-400 dark:border-neutral-500;
+	}
+}
+
+.minimap-more {
+	@apply text-[9px] leading-none text-neutral-500;
+}
+
+/* Cards on the hovered calendar day. */
+.event-card.minimap-hit {
+	@apply border-neutral-500/60 dark:border-neutral-400/60;
+}
+#linkList > li {
+	scroll-margin-top: calc(var(--header-h, 7.625rem) + 1rem);
+}
+
+.day-filter-clear {
+	@apply mx-4 inline-flex items-center gap-1.5 h-8 pl-3.5 pr-2.5 rounded-full text-xs text-neutral-700 dark:text-neutral-200 bg-neutral-900/10 dark:bg-white/15 hover:bg-neutral-900/15 dark:hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400;
+}
+
 #statusBar {
 	@apply fixed bottom-16 left-1/2 z-50 backdrop-blur-sm bg-black/90 text-white dark:bg-white/90 dark:text-black px-4 py-2 rounded-full text-sm font-medium max-w-[90%];
 
@@ -507,7 +801,7 @@ body::after {
 /* The day you are in pins its date under the header, clear of its fade. */
 .day-section > :first-child {
 	position: sticky;
-	top: var(--header-h, 8.5rem);
+	top: calc(var(--header-h, 8.5rem) + var(--rail-h, 0px));
 	z-index: 1;
 	margin-block: 0.5rem 1rem;
 	padding-block: 1rem 0.5rem;

@@ -5,6 +5,7 @@ import type { EntryDetails, LinkEntry } from "../../../common/types";
 import { DATE_FORMAT } from "../../../common/utils/datetime";
 import { API } from "../api";
 import {
+	$dayFilter,
 	$expandedEventId,
 	$hiddenSources,
 	$localEntries,
@@ -204,6 +205,7 @@ const createSection = (
 	label: string,
 	entries: LinkEntry[],
 	dateObj: dayjs.Dayjs | null,
+	clearable = false,
 ): HTMLElement => {
 	const section = document.createElement("li");
 	section.className = "day-section";
@@ -218,7 +220,7 @@ const createSection = (
 		: label;
 
 	section.innerHTML = `
-		${SectionDivider(dateLabel)}
+		${SectionDivider(dateLabel, clearable)}
 		<ul class="events-container space-y-3"></ul>
 	`;
 
@@ -440,6 +442,20 @@ export const renderList = (entries: LinkEntry[]): void => {
 		});
 	});
 
+	// A calendar day filter shows only that day, repeating and past entries included.
+	const filter = $dayFilter.get();
+	if (filter) {
+		const byId = new Map(entries.map((e) => [e.id, e]));
+		// Its own id, so its divider is built with the clear button.
+		sections.splice(0, sections.length, {
+			id: `filter-${filter.day}`,
+			type: "pinned",
+			data: filter.ids.flatMap((id) => byId.get(id) ?? []),
+			label: "",
+			date: dayjs(filter.day),
+		});
+	}
+
 	const existing = new Map<string, HTMLElement>();
 	list.querySelectorAll("[data-section-id]").forEach((el) => {
 		existing.set((el as HTMLElement).dataset.sectionId!, el as HTMLElement);
@@ -464,7 +480,13 @@ export const renderList = (entries: LinkEntry[]): void => {
 			updateSectionChildren(el, s);
 			existing.delete(s.id);
 		} else {
-			el = createSection(s.id, s.label, s.data, s.date || null);
+			el = createSection(
+				s.id,
+				s.label,
+				s.data,
+				s.date || null,
+				s.type === "pinned",
+			);
 		}
 		return el;
 	});
@@ -485,7 +507,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 	// bundle mounts) in sync with the current list. Action animations are stripped
 	// so a cached class can't replay the fade on the next page load.
 	try {
-		if (typeof localStorage !== "undefined") {
+		if (typeof localStorage !== "undefined" && !filter) {
 			localStorage.setItem(
 				"happenings_list_html",
 				list.innerHTML.replace(/ ?animate-fade-(?:in|out)/g, ""),
@@ -671,6 +693,7 @@ export const updateFavicon = (): void => {
 // --- Store Connection ---
 onSet($localEntries, ({ newValue }) => renderList(newValue));
 $hiddenSources.listen(() => renderList($localEntries.get()));
+$dayFilter.listen(() => renderList($localEntries.get()));
 
 // When the expanded event changes, update all card DOM elements to match.
 onSet($expandedEventId, ({ newValue: expandedId }) => {

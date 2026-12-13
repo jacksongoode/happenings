@@ -7,6 +7,13 @@ import {
 	normalizeEventUrl,
 } from "../../common/utils/url";
 
+/** Keeps a CSS variable on <html> equal to an element's height, for positioning against it. */
+export const trackHeight = (el: HTMLElement | null, prop: string) =>
+	el &&
+	new ResizeObserver(() =>
+		document.documentElement.style.setProperty(prop, `${el.offsetHeight}px`),
+	).observe(el);
+
 // Re-export shared functions needed directly by other client modules
 export { normalizeEventUrl, isValidUrl, compareUrls, getDomain };
 // Re-export shared types

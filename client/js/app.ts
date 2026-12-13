@@ -22,6 +22,7 @@ import {
 	isValidUrl,
 	normalizeEventUrl,
 	getRequiredElement,
+	trackHeight,
 } from "./utils";
 import { handlePhotoUpload } from "./ui/upload";
 import { injectDialogs } from "./ui/dialogs";
@@ -364,18 +365,12 @@ if (typeof document !== "undefined") {
 		ThemeManager.init();
 		UI.updateFavicon();
 		// Day dates pin just below the sticky header, which grows with the input.
-		const header = document.querySelector<HTMLElement>(".sticky-header");
-		if (header)
-			new ResizeObserver(() =>
-				document.documentElement.style.setProperty(
-					"--header-h",
-					`${header.offsetHeight}px`,
-				),
-			).observe(header);
+		trackHeight(document.querySelector(".sticky-header"), "--header-h");
 		UI.initEventDelegation();
 
 		// Render cached entries immediately to avoid empty list on first paint
 		UI.renderList($localEntries.get());
+		import("./ui/minimap").then(({ initMinimap }) => initMinimap());
 		// Fetch fresh data without waiting on the lazy auth chunk
 		if ($currentUser.get().isAuthenticated) initializeData();
 		// App-shell cache (deployed only, so dev never serves a stale build); check

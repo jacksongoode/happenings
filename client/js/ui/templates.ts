@@ -11,6 +11,7 @@ const ICONS: Record<string, string> = {
 	"minimize-2": `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minimize-2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/></svg>`,
 	eye: `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`,
 	"eye-off": `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye-off"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`,
+	x: `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
 	"chevron-down": `<svg xmlns="http://www.w3.org/2000/svg" width="SIZE" height="SIZE" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down"><path d="m6 9 6 6 6-6"/></svg>`,
 };
 
@@ -193,10 +194,14 @@ export const CardExpanded = (
 		</div>`;
 };
 
-export const SectionDivider = (label: string) => `
+export const SectionDivider = (label: string, clearable = false) => `
 	<div class="flex items-center my-6">
 		<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
-		<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400 select-none">${label}</span>
+		${
+			clearable
+				? `<button type="button" class="day-filter-clear" data-action="clear-day" aria-label="Show all days">${label}${Icon("x", 14)}</button>`
+				: `<span class="mx-4 text-xs text-neutral-500 dark:text-neutral-400 select-none">${label}</span>`
+		}
 		<div class="grow border-t border-neutral-200/50 dark:border-neutral-700/50"></div>
 	</div>`;
 

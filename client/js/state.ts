@@ -36,6 +36,9 @@ export const $localEntries = atom<LinkEntry[]>(getUserEntriesFromStorage());
  */
 export const $expandedEventId = atom<string | null>(null);
 
+/** The calendar day the list is narrowed to, with that day's entry ids in order. */
+export const $dayFilter = atom<{ day: string; ids: string[] } | null>(null);
+
 /**
  * Updates the entire list of local entries.
  * Ensures entries are unique and sorted.
