@@ -285,9 +285,8 @@
 		background-color: var(--neutral-backdrop-dark);
 	}
 
-	/* Lock background scroll when any dialog is open */
-	html:has(dialog[open]),
-	body:has(dialog[open]) {
+	/* Lock background scroll when any dialog is open; on <html> only, so the sticky header stays put. */
+	html:has(dialog[open]) {
 		overflow: hidden;
 		touch-action: none;
 	}
@@ -598,13 +597,23 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 		display 160ms allow-discrete;
 	@apply mt-4 overflow-hidden;
 
-	& img {
-		@apply block w-full h-auto max-h-[50vh] object-contain;
-		transition: opacity 240ms var(--ease-out);
+	/* Sized by the image's ratio (--ratio, set in minimap.ts) once loaded. */
+	& .frame {
+		@apply relative w-full max-h-[50vh] bg-neutral-300/40 dark:bg-neutral-700/40;
+		aspect-ratio: var(--ratio, 4 / 3);
 
+		& img {
+			@apply absolute inset-0 size-full object-contain cursor-zoom-in;
+		}
 		&.loading {
-			opacity: 0;
-			transition: none;
+			@apply animate-pulse;
+		}
+		&.failed img {
+			@apply hidden;
+		}
+		&.failed::after {
+			content: "Missing image";
+			@apply absolute inset-0 grid place-items-center text-xs text-neutral-500 dark:text-neutral-400;
 		}
 	}
 	& figcaption {

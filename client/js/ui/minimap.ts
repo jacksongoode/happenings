@@ -263,7 +263,7 @@ const render = () => {
 			${days.join("")}
 		</div>
 		</div>
-		<figure class="minimap-image" hidden><img alt="" /><figcaption></figcaption></figure>`;
+		<figure class="minimap-image" hidden><div class="frame"><img alt="" /></div><figcaption></figcaption></figure>`;
 	// Moving to another week or month slides the new days in from that side.
 	if (
 		shown?.week === weekView() &&
@@ -294,14 +294,26 @@ const showImage = () => {
 	if (!fig) return;
 	const card = cardOf($expandedEventId.get());
 	const src = card?.dataset.imageUrl && getImageProxyUrl(card.dataset.imageUrl);
+	const frame = fig.querySelector<HTMLElement>(".frame")!;
+	const img = frame.querySelector("img")!;
+	if (fig.hidden) {
+		// Reopening starts fresh rather than showing the previous image.
+		img.removeAttribute("src");
+		frame.style.removeProperty("--ratio");
+	}
 	fig.hidden = !src;
 	if (!src) return; // keeps the last image while it fades out
-	const img = fig.querySelector("img")!;
 	if (img.getAttribute("src") !== src) {
-		// Fades in once loaded, also when swapping from another event's image.
-		img.classList.add("loading");
-		void img.offsetWidth;
-		img.onload = img.onerror = () => img.classList.remove("loading");
+		// The frame keeps its size while loading, then eases to the image's own ratio.
+		frame.className = "frame loading";
+		img.onload = () => {
+			frame.style.setProperty(
+				"--ratio",
+				`${img.naturalWidth / img.naturalHeight || 4 / 3}`,
+			);
+			frame.className = "frame";
+		};
+		img.onerror = () => (frame.className = "frame failed");
 		img.src = src;
 	}
 	fig.querySelector("figcaption")!.textContent =
@@ -383,6 +395,11 @@ export const initMinimap = () => {
 		const target = e.target as HTMLElement;
 		const day = target.closest<HTMLElement>("[data-day]")?.dataset.day;
 		const action = target.closest<HTMLElement>("[data-action]")?.dataset.action;
+		// The thumbnail opens the card's own full-size preview.
+		if (target.closest(".frame img"))
+			return cardOf($expandedEventId.get())
+				?.querySelector<HTMLElement>(".preview-btn")
+				?.click();
 		clearTimeout(hoverTimer);
 		if (day) {
 			// Clicking the pinned day, or a day with nothing on, shows everything again.

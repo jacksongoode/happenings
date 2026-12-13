@@ -181,9 +181,11 @@
 					</div>
 					<div class="flex gap-1">
 						<button
-							id="userButton"
-							title="User Account"
-							class="header-icon-button"
+							id="minimapButton"
+							title="Hide calendar"
+							class="header-icon-button auth-required"
+							aria-label="Calendar"
+							aria-pressed="true"
 						>
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
@@ -195,11 +197,18 @@
 								stroke-width="2"
 								stroke-linecap="round"
 								stroke-linejoin="round"
-								class="lucide lucide-log-in"
+								class="lucide lucide-calendar"
 							>
-								<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-								<polyline points="10 17 15 12 10 7" />
-								<line x1="15" x2="3" y1="12" y2="12" />
+								<path d="M8 2v4" />
+								<path d="M16 2v4" />
+								<rect width="18" height="18" x="3" y="4" rx="2" />
+								<path d="M15 4v18" />
+								<path
+									class="side-pane"
+									d="M15 4h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4z"
+									fill="currentColor"
+									stroke="none"
+								/>
 							</svg>
 						</button>
 						<button
@@ -265,11 +274,9 @@
 							</svg>
 						</button>
 						<button
-							id="minimapButton"
-							title="Hide calendar"
-							class="header-icon-button auth-required"
-							aria-label="Calendar"
-							aria-pressed="true"
+							id="userButton"
+							title="User Account"
+							class="header-icon-button"
 						>
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
@@ -281,18 +288,11 @@
 								stroke-width="2"
 								stroke-linecap="round"
 								stroke-linejoin="round"
-								class="lucide lucide-calendar"
+								class="lucide lucide-log-in"
 							>
-								<path d="M8 2v4" />
-								<path d="M16 2v4" />
-								<rect width="18" height="18" x="3" y="4" rx="2" />
-								<path d="M15 4v18" />
-								<path
-									class="side-pane"
-									d="M15 4h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4z"
-									fill="currentColor"
-									stroke="none"
-								/>
+								<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+								<polyline points="10 17 15 12 10 7" />
+								<line x1="15" x2="3" y1="12" y2="12" />
 							</svg>
 						</button>
 					</div>
