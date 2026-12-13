@@ -438,12 +438,14 @@
 }
 
 /* Narrow: the header buttons drop down from the menu button, labelled by their titles. */
+#headerMenu {
+	color: inherit;
+}
 @media (width < 40rem) {
 	#headerMenu {
 		inset: calc(env(safe-area-inset-top) + 4.25rem) 1rem auto auto;
 		transform: none;
 		width: auto;
-		color: inherit;
 		animation: none;
 		@apply p-1;
 
