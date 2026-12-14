@@ -131,6 +131,17 @@ export class EventParserService {
 			processedPrompt += `\n\nContext: The content being analyzed was posted on ${postDate}. Use this to resolve relative dates like "this Saturday" or "tomorrow".`;
 		}
 
+		// Name the coming week so the model looks "Tuesday" up rather than counting.
+		const from =
+			postDate ??
+			new Intl.DateTimeFormat("en-CA", { timeZone: currentTimezone }).format();
+		const week = Array.from({ length: 7 }, (_, i) => {
+			const d = new Date(`${from}T00:00Z`);
+			d.setUTCDate(d.getUTCDate() + i + 1);
+			return `${d.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })} ${d.toISOString().slice(0, 10)}`;
+		});
+		processedPrompt += `\n\nThe 7 days after ${from}: ${week.join(", ")}.`;
+
 		return processedPrompt;
 	}
 
