@@ -58,6 +58,9 @@ const ThemeManager = {
 
 	applyTheme(theme: string) {
 		document.documentElement.classList.toggle("dark", theme === "dark");
+		// The installed app's title bar follows the chosen theme, not just the OS one.
+		for (const meta of document.querySelectorAll('meta[name="theme-color"]'))
+			meta.setAttribute("content", theme === "dark" ? "#171717" : "#fafafa");
 	},
 };
 
