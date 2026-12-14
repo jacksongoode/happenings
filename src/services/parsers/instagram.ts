@@ -1,5 +1,5 @@
 import type { LinkEntry } from "../../../common/types";
-import { networkRequest } from "../../utils/network";
+import { networkRequest, relayFetch } from "../../utils/network";
 import { decodeAllEscapes } from "../../utils/text";
 import {
 	extractImageUrl,
@@ -28,7 +28,10 @@ export class InstagramParser {
 	/**
 	 * Fetches content from the given Instagram URL and extracts all data in a single pass.
 	 */
-	async fetchContent(url: string): Promise<{
+	async fetchContent(
+		url: string,
+		relayApiKey?: string,
+	): Promise<{
 		content: string | Record<string, any>;
 		og_data: Record<string, string>;
 	}> {
@@ -50,7 +53,10 @@ export class InstagramParser {
 				);
 			}
 
-			const htmlText = await response.text();
+			let htmlText = await response.text();
+			// Workers egress is sometimes served a logged-out shell without the post; relay it.
+			if (!getOgData(htmlText).description)
+				htmlText = (await relayFetch(url, relayApiKey)) || htmlText;
 			const ogData = getOgData(htmlText);
 
 			const matches = htmlText.matchAll(

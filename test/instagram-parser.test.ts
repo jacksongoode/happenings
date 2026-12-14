@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstagramParser } from "../src/services/parsers/instagram";
 
 /**
@@ -212,5 +212,29 @@ describe("unit/services/instagram-parser: edge patterns", () => {
 		expect(details.description).toBe("");
 		expect(details.hashtags).toEqual([]);
 		expect(details.mentions).toEqual([]);
+	});
+});
+
+describe("unit/services/instagram-parser: fetchContent", () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("relays the logged-out shell Workers egress is sometimes served", async () => {
+		const post = '<meta property="og:description" content="Show on Friday" />';
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(
+				async (url: string) =>
+					new Response(
+						String(url).includes("scrapingant") ? post : "<html>login</html>",
+					),
+			),
+		);
+		const { content } = await new InstagramParser().fetchContent(
+			"https://instagram.com/reel/ABC",
+			"key",
+		);
+		expect(new InstagramParser().parseContent(content).description).toBe(
+			"Show on Friday",
+		);
 	});
 });

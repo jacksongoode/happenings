@@ -18,6 +18,7 @@ export interface Parser {
 	 */
 	fetchContent?(
 		url: string,
+		relayApiKey?: string,
 	): Promise<{ content: string | Record<string, any> }>;
 
 	/**

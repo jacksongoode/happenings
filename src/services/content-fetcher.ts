@@ -154,7 +154,7 @@ export class ContentFetcherService {
 	): Promise<{ content: string | Record<string, any> }> {
 		if (parser?.fetchContent) {
 			try {
-				return await parser.fetchContent(decodedUrl);
+				return await parser.fetchContent(decodedUrl, this.relayApiKey);
 			} catch (error) {
 				console.warn("Parser fetch failed:", error);
 			}
