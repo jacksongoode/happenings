@@ -1,11 +1,7 @@
 import dayjs from "dayjs";
-import { EVENT_CONSTANTS } from "../../../common/constants";
 import type { LinkEntry } from "../../../common/types";
-import {
-	DATE_FORMAT,
-	parseDisplayDateTime,
-	parseTime,
-} from "../../../common/utils/datetime";
+import { DATE_FORMAT } from "../../../common/utils/datetime";
+import { eventsByDay, startOf } from "../../../common/utils/event";
 import {
 	$dayFilter,
 	$expandedEventId,
@@ -26,8 +22,6 @@ const WIDE = matchMedia("(min-width: 75rem)");
 const EXPANDED_KEY = "happenings_minimap_expanded";
 const NEEDED_KEY = "happenings_minimap_needed";
 const OFF_KEY = "happenings_minimap_off";
-const WEEKDAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-const MAX_SPAN_DAYS = 31;
 const MIN_UPCOMING_DAYS = 3;
 // A pointer must rest this long on a day before the list scrolls to it.
 const HOVER_INTENT_MS = 120;
@@ -54,74 +48,12 @@ const visibleRange = () =>
 				anchor.endOf("month").endOf("week"),
 			];
 
-const startOf = (e: LinkEntry) =>
-	e.details?.startDate || parseDisplayDateTime(e.details?.date).startDate;
-
-const minutes = (e: LinkEntry) => {
-	const t = parseTime(e.details?.startTime || e.details?.time?.split(" - ")[0]);
-	return t ? t.hour() * 60 + t.minute() : 24 * 60;
-};
-
-/** Dates in [from, to] a repeating entry falls on. */
-const occurrences = (e: LinkEntry, from: dayjs.Dayjs, to: dayjs.Dayjs) => {
-	const start = dayjs(startOf(e));
-	const rec = e.details?.recurrence;
-	if (!start.isValid() || !rec) return [];
-	const until = rec.until ? dayjs(rec.until) : null;
-	const interval = rec.interval || 1;
-	const days: string[] = [];
-	for (let d = from; !d.isAfter(to, "day"); d = d.add(1, "day")) {
-		if (d.isBefore(start, "day") || (until && d.isAfter(until, "day")))
-			continue;
-		const hit =
-			rec.frequency === "daily"
-				? d.diff(start, "day") % interval === 0
-				: rec.frequency === "weekly"
-					? (rec.days?.length
-							? rec.days.includes(WEEKDAY_CODES[d.day()])
-							: d.day() === start.day()) &&
-						Math.floor(d.startOf("week").diff(start.startOf("week"), "week")) %
-							interval ===
-							0
-					: rec.frequency === "monthly"
-						? d.date() === start.date()
-						: d.date() === start.date() && d.month() === start.month();
-		if (hit) days.push(d.format(DATE_FORMAT));
-	}
-	return days;
-};
-
-/** Entries by day for [from, to], each day sorted by start time. */
 const index = (from: dayjs.Dayjs, to: dayjs.Dayjs) => {
 	const hidden = $hiddenSources.get();
-	const days = new Map<string, LinkEntry[]>();
-	const add = (day: string, e: LinkEntry) =>
-		days.set(day, [...(days.get(day) ?? []), e]);
-
-	for (const e of $localEntries.get()) {
-		const d = e.details;
-		if (!d || hidden.includes(d.via ?? "")) continue;
-		if (d.title === EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE) continue;
-		if (d.isRepeating) {
-			for (const day of occurrences(e, from, to)) add(day, e);
-			continue;
-		}
-		const start = dayjs(startOf(e));
-		if (!start.isValid()) continue;
-		const end = dayjs(d.endDate || start);
-		const last = end.isAfter(start.add(MAX_SPAN_DAYS, "day"))
-			? start.add(MAX_SPAN_DAYS, "day")
-			: end;
-		for (
-			let day = start.isBefore(from) ? from : start;
-			!day.isAfter(last, "day") && !day.isAfter(to, "day");
-			day = day.add(1, "day")
-		)
-			add(day.format(DATE_FORMAT), e);
-	}
-	for (const list of days.values())
-		list.sort((a, b) => minutes(a) - minutes(b));
-	return days;
+	const visible = $localEntries
+		.get()
+		.filter((e) => !hidden.includes(e.details?.via ?? ""));
+	return eventsByDay(visible, from, to);
 };
 
 const dateSections = () =>
