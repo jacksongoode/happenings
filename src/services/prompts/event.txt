@@ -20,7 +20,7 @@ Return ALL text fields in {{BROWSER_LANGUAGE}}, clearly formatted, in this exact
   "location": string, // Full address ready for Google Maps
   "is_physical_location": boolean,
   "description": string, // Brief, well formatted event description
-  "price": string, // Including any fees
+  "price": string | null, // Including any fees; "Free" if it costs nothing, null if not stated
   "organizer": string, // Event host/organization
   "timezone": string | null, // Explicit timezone given (e.g., "PST", "America/Los_Angeles"), else null
   "is_repeating": boolean,
