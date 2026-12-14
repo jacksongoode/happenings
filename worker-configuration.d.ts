@@ -21,6 +21,7 @@ declare namespace Cloudflare {
 		OPENROUTER_API_KEY: string;
 		AI_API_KEY?: string;
 		SCRAPINGANT_API_KEY?: string;
+		VAPID_PRIVATE_JWK: string;
 	}
 }
 interface Env extends Cloudflare.Env {}

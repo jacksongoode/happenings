@@ -9,6 +9,7 @@ import {
 	$localEntries,
 } from "../state";
 import { initializeData } from "../app";
+import { unsubscribePush } from "../push";
 import { UI } from "./index";
 
 function syncUserUi(user: any) {
@@ -378,6 +379,7 @@ function showUserDialog() {
 
 function handleLogout() {
 	UI.emit("statusUpdate", { message: "Logging out..." });
+	unsubscribePush();
 
 	clearClientSessionState();
 	API.clearUserCache();

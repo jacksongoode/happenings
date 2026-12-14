@@ -31,9 +31,9 @@ bucket_name = "happenings-images" # Name of the R2 bucket in production
 preview_bucket_name = "happenings-images-preview" # Use this bucket for local dev/preview
 remote = true
 
-# Instagram subscriptions
+# Subscriptions daily at 14:00 UTC; morning summaries hourly (src/index.ts)
 [triggers]
-crons = ["0 14 * * *"] # daily, 14:00 UTC
+crons = ["0 14 * * *", "0 * * * *"]
 
 [observability]
 enabled = true

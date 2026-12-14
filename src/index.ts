@@ -6,6 +6,7 @@ import { matchedRoutes } from "hono/route";
 import { createApiRouter, type HonoEnv } from "./api/index";
 import { D1LinkService } from "./services/links";
 import { pruneEvents, track, withMetrics } from "./services/metrics";
+import { sendMorningSummaries } from "./services/push";
 import { runSubscriptions } from "./services/subscriptions";
 import {
 	SESSION_MAX_AGE,
@@ -139,10 +140,12 @@ app.route("/api", createApiRouter());
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default Object.assign(app, {
-	scheduled: (_event, env, ctx) =>
+	scheduled: (event, env, ctx) =>
 		withMetrics({ db: env.DB, defer: (p) => ctx.waitUntil(p) }, () =>
 			ctx.waitUntil(
-				Promise.all([runSubscriptions(env, ctx), pruneEvents(env.DB)]),
+				event.cron === "0 * * * *"
+					? sendMorningSummaries(env, event.scheduledTime)
+					: Promise.all([runSubscriptions(env, ctx), pruneEvents(env.DB)]),
 			),
 		),
 } satisfies ExportedHandler<Env>);

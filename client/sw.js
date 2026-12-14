@@ -44,3 +44,27 @@ self.addEventListener("fetch", (e) => {
 		: caches.match(pathname);
 	e.respondWith(hit.then((r) => r || fetch(e.request)));
 });
+
+// Morning summary (src/services/push.ts) in the Declarative Web Push shape, which
+// Safari and Firefox show themselves; other browsers show it from here.
+self.addEventListener("push", (e) => {
+	const { title, app_badge, ...options } = e.data.json().notification;
+	e.waitUntil(
+		Promise.all([
+			self.registration.showNotification(title, {
+				...options,
+				icon: "/icons/icon-192.png",
+			}),
+			navigator.setAppBadge?.(Number(app_badge)),
+		]),
+	);
+});
+
+self.addEventListener("notificationclick", (e) => {
+	e.notification.close();
+	e.waitUntil(
+		clients
+			.matchAll({ type: "window" })
+			.then(([c]) => (c ? c.focus() : clients.openWindow("/"))),
+	);
+});

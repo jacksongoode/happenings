@@ -7,6 +7,7 @@ import { registerCalendarRoutes } from "./routes/calendar";
 import { registerDebugRoutes } from "./routes/debug";
 import { registerHappeningsRoutes } from "./routes/happenings";
 import { registerProxyRoutes } from "./routes/proxy";
+import { registerPushRoutes } from "./routes/push";
 import { registerSubscriptionRoutes } from "./routes/subscriptions";
 
 /**
@@ -113,6 +114,7 @@ export function createApiRouter(): Hono<HonoEnv> {
 	registerCalendarRoutes(api);
 	registerProxyRoutes(api);
 	registerSubscriptionRoutes(authApi);
+	registerPushRoutes(authApi);
 	registerDebugRoutes(authApi);
 
 	return api;

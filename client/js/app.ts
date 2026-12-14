@@ -16,6 +16,7 @@ import {
 import ThemeManager from "./theme";
 import { UI } from "./ui/index";
 import { performOptimisticListUpdate } from "./optimistic";
+import { askPush, clearToday, initPush } from "./push";
 import {
 	compareUrls,
 	getImageProxyUrl,
@@ -72,6 +73,7 @@ const refreshSubscriptions = async () => {
 
 export const initializeData = async () => {
 	refreshSubscriptions().catch(console.error);
+	initPush().catch(console.error);
 	try {
 		const entries: LinkEntry[] = await API.get();
 		mergeInitialEntries(entries);
@@ -97,6 +99,7 @@ async function handleSubmit(e: Event) {
 	const input = getRequiredElement<HTMLTextAreaElement>("linkInput");
 	const value = input.value.trim();
 	if (!value) return;
+	askPush();
 
 	const isUrl = isValidUrl(value);
 	if (subscriptionUrl(value)) return handleSubscribe(value);
@@ -364,6 +367,8 @@ if (typeof document !== "undefined") {
 
 		ThemeManager.init();
 		UI.updateFavicon();
+		clearToday();
+		document.addEventListener("visibilitychange", clearToday);
 		// Day dates pin just below the sticky header, which grows with the input.
 		trackHeight(document.querySelector(".sticky-header"), "--header-h");
 		UI.initEventDelegation();

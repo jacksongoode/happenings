@@ -30,6 +30,7 @@
 		"test:ui": "vitest run -c vitest.browser.config.mts"
 	},
 	"dependencies": {
+		"@block65/webcrypto-web-push": "^2.0.0",
 		"dayjs": "^1.11.23",
 		"emoji-picker-element": "^1.29.1",
 		"entities": "^8.1.0",

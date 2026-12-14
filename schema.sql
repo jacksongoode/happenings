@@ -54,6 +54,15 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
+-- Browsers sent the morning summary of the day's events (src/services/push.ts)
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    keys_json TEXT NOT NULL, -- { p256dh, auth }
+    timezone TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
 -- User actions and outside calls (src/services/metrics.ts); pruned after 90 days
 CREATE TABLE IF NOT EXISTS events (
     at INTEGER NOT NULL, -- ms timestamp
