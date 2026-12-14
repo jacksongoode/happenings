@@ -487,7 +487,7 @@ html {
 html.authenticated.minimap-needed #minimapButton {
 	display: flex;
 }
-#minimapButton[aria-pressed="true"] {
+html:not(.minimap-off) #minimapButton {
 	@apply bg-black/[.05] dark:bg-neutral-800;
 }
 /* The side panel in the icon fills while the calendar is open. */
@@ -495,7 +495,7 @@ html.authenticated.minimap-needed #minimapButton {
 	opacity: 0;
 	transition: opacity 200ms;
 }
-#minimapButton[aria-pressed="true"] .side-pane {
+html:not(.minimap-off) #minimapButton .side-pane {
 	opacity: 0.5;
 }
 
