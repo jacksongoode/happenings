@@ -5,6 +5,7 @@ import {
 	getDomain,
 	isValidUrl,
 	normalizeEventUrl,
+	safeJsonParse,
 } from "../../common/utils/url";
 
 /** Keeps a CSS variable on <html> equal to an element's height, for positioning against it. */
@@ -41,6 +42,48 @@ export const getImageProxyUrl = (imageUrl: string): string => {
 export const getFavicon = (url: string): string => {
 	const domain = getDomain(url);
 	return domain ? `/images/favicons/${domain}` : "";
+};
+
+const FAVICONS_KEY = "happenings_favicons";
+const cachedFavicons: Record<string, string> =
+	(typeof localStorage !== "undefined" &&
+		safeJsonParse<Record<string, string>>(
+			localStorage.getItem(FAVICONS_KEY),
+		)) ||
+	{};
+
+/** The favicon inlined as a data URL, its URL until fetched, or "" once known missing. */
+export const faviconSrc = (src: string): string => cachedFavicons[src] ?? src;
+
+/** Inlines the list's favicons as data URLs (or marks them missing), resolving true if any were new. */
+export const cacheFavicons = async (root: ParentNode): Promise<boolean> => {
+	const imgs = root.querySelectorAll<HTMLImageElement>(
+		'img:not([src^="data:"])',
+	);
+	const added = await Promise.all(
+		[...imgs].map(async (img) => {
+			const src = img.getAttribute("src")!;
+			const res = await fetch(src).catch(() => null);
+			// Offline or a server error: try again on a later render.
+			if (!res || (!res.ok && res.status !== 404)) return false;
+			const blob = res.ok ? await res.blob() : null;
+			cachedFavicons[src] = blob?.type.startsWith("image/")
+				? await new Promise<string>((resolve) => {
+						const reader = new FileReader();
+						reader.onload = () => resolve(String(reader.result));
+						reader.readAsDataURL(blob);
+					})
+				: "";
+			if (cachedFavicons[src]) img.src = cachedFavicons[src];
+			else img.replaceWith("🌐");
+			return true;
+		}),
+	);
+	if (!added.includes(true)) return false;
+	try {
+		localStorage.setItem(FAVICONS_KEY, JSON.stringify(cachedFavicons));
+	} catch {}
+	return true;
 };
 
 export function formatFileSize(bytes: number): string {

@@ -11,7 +11,7 @@ import {
 	$localEntries,
 	setLocalEntries,
 } from "../state";
-import { syncTheme } from "../utils";
+import { cacheFavicons, syncTheme } from "../utils";
 import { handleEditMode, restoreFields, showImagePreview } from "./actions";
 import { groupEntriesByDate, isPastEvent } from "../controllers";
 import { sortEntries } from "../utils";
@@ -503,11 +503,17 @@ export const renderList = (entries: LinkEntry[]): void => {
 		document.documentElement.classList.remove("has-cached-entries");
 	}
 
-	// Keep the first-paint HTML cache (injected by an inline script before the
-	// bundle mounts) in sync with the current list. Action animations are stripped
-	// so a cached class can't replay the fade on the next page load.
+	saveListHtml(list);
+	// Saved again once new favicons are inlined, so first paint never waits on them.
+	cacheFavicons(list).then((added) => added && saveListHtml(list));
+};
+
+// Keep the first-paint HTML cache (injected by an inline script before the
+// bundle mounts) in sync with the current list. Action animations are stripped
+// so a cached class can't replay the fade on the next page load.
+const saveListHtml = (list: HTMLElement) => {
 	try {
-		if (typeof localStorage !== "undefined" && !filter) {
+		if (typeof localStorage !== "undefined" && !$dayFilter.get()) {
 			localStorage.setItem(
 				"happenings_list_html",
 				list.innerHTML.replace(/ ?animate-fade-(?:in|out)/g, ""),

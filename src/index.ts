@@ -137,7 +137,14 @@ app.route("/api", createApiRouter());
  * Static Assets Fallback
  * For any route not matched by Hono, serve from Cloudflare Assets.
  */
-app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+app.all("*", async (c) => {
+	const res = await c.env.ASSETS.fetch(c.req.raw);
+	if (res.status !== 404) return res;
+	// A miss (a chunk from a build this edge doesn't have yet, mid-deploy) must not stick.
+	const miss = new Response(res.body, res);
+	miss.headers.set("Cache-Control", "no-store");
+	return miss;
+});
 
 export default Object.assign(app, {
 	scheduled: (event, env, ctx) =>
