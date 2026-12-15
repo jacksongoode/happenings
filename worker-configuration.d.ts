@@ -9,6 +9,7 @@ declare namespace Cloudflare {
 		HAPPENINGS: KVNamespace;
 		IMAGE_BUCKET: R2Bucket;
 		DB: D1Database;
+		SUBSCRIPTIONS: Queue<string>;
 		AI: Ai;
 		ASSETS: Fetcher;
 		PUBLIC_WORKER_URL: "https://happenings.now";

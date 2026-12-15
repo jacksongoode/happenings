@@ -35,6 +35,18 @@ remote = true
 [triggers]
 crons = ["0 14 * * *", "0 * * * *"]
 
+# One subscribed page per message: each poll gets its own subrequest budget
+[[queues.producers]]
+binding = "SUBSCRIPTIONS"
+queue = "happenings-subscriptions"
+
+[[queues.consumers]]
+queue = "happenings-subscriptions"
+max_batch_size = 1
+max_concurrency = 2
+max_retries = 3
+retry_delay = 900
+
 [observability]
 enabled = true
 

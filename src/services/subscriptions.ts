@@ -189,24 +189,43 @@ export const runSubscription = async (
 	});
 };
 
-export const runSubscriptions = async (env: Env, ctx: ExecutionContext) => {
+/** Queues each subscribed page, so every poll gets its own invocation's subrequest budget. */
+export const runSubscriptions = async (env: Env) => {
 	const { results } = await env.DB.prepare(
-		"SELECT id, user_id, url, timezone, cursor, events_json FROM subscriptions",
-	).all<Subscription>();
-	const pages = Map.groupBy(results, (sub) => sub.url);
-	let failed = 0;
-	for (const [url, subs] of pages) {
-		await runSubscription(env, subs, ctx).catch(async (err) => {
-			failed++;
+		"SELECT DISTINCT url FROM subscriptions",
+	).all<{ url: string }>();
+	for (let i = 0; i < results.length; i += 100)
+		await env.SUBSCRIPTIONS.sendBatch(
+			results.slice(i, i + 100).map(({ url }) => ({ body: url })),
+		);
+};
+
+/** Polls a queued page; a failure is recorded and retried later. */
+export const pollQueued = async (
+	batch: MessageBatch<string>,
+	env: Env,
+	ctx: ExecutionContext,
+) => {
+	for (const msg of batch.messages) {
+		const url = msg.body;
+		const { results } = await env.DB.prepare(
+			"SELECT id, user_id, url, timezone, cursor, events_json FROM subscriptions WHERE url = ?",
+		)
+			.bind(url)
+			.all<Subscription>();
+		if (!results.length) continue;
+		await runSubscription(env, results, ctx).catch(async (err) => {
 			const error = errorMessage(err);
-			track("subscription.poll", { ok: false, detail: { url, error } });
+			track("subscription.poll", {
+				ok: false,
+				detail: { url, error, attempt: msg.attempts },
+			});
 			await env.DB.prepare(
 				"UPDATE subscriptions SET last_run_at = CURRENT_TIMESTAMP, last_error = ? WHERE url = ?",
 			)
 				.bind(error, url)
 				.run();
+			msg.retry();
 		});
 	}
-	if (failed && failed === pages.size)
-		console.error("No subscribed page could be read; did a source change?");
 };

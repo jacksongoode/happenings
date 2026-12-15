@@ -7,7 +7,7 @@ import { createApiRouter, type HonoEnv } from "./api/index";
 import { D1LinkService } from "./services/links";
 import { pruneEvents, track, withMetrics } from "./services/metrics";
 import { sendMorningSummaries } from "./services/push";
-import { runSubscriptions } from "./services/subscriptions";
+import { pollQueued, runSubscriptions } from "./services/subscriptions";
 import {
 	SESSION_MAX_AGE,
 	type ServerUser,
@@ -145,7 +145,11 @@ export default Object.assign(app, {
 			ctx.waitUntil(
 				event.cron === "0 * * * *"
 					? sendMorningSummaries(env, event.scheduledTime)
-					: Promise.all([runSubscriptions(env, ctx), pruneEvents(env.DB)]),
+					: Promise.all([runSubscriptions(env), pruneEvents(env.DB)]),
 			),
 		),
-} satisfies ExportedHandler<Env>);
+	queue: (batch, env, ctx) =>
+		withMetrics({ db: env.DB, defer: (p) => ctx.waitUntil(p) }, () =>
+			pollQueued(batch, env, ctx),
+		),
+} satisfies ExportedHandler<Env, string>);
