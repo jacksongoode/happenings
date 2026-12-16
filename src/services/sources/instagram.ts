@@ -19,6 +19,11 @@ const IG_EPOCH = 1314220021721n;
  * The profile picture (`og:image`, 150px) is its events' icon.
  */
 export const instagram: Source = {
+	resolve(url) {
+		const handle = instagramProfile(url);
+		return handle && `https://instagram.com/${handle}/`;
+	},
+
 	async poll(url, env) {
 		const handle = instagramProfile(url)!;
 		const page = `https://www.instagram.com/${handle}/`;

@@ -1,7 +1,6 @@
 import {
-	icsFeedUrl,
-	isInstagramUrl,
-	isLumaUrl,
+	type SubscriptionKind,
+	subscriptionKind,
 } from "../../../common/utils/url";
 import { ics } from "./ics";
 import { instagram } from "./instagram";
@@ -20,10 +19,12 @@ export interface SourceItem {
 }
 
 /**
- * A kind of page that can be subscribed to. Each kind is one module here,
- * plus its URL rule in `subscriptionUrl` (or, for Luma, in `/subscribe`).
+ * A kind of page that can be subscribed to: one module here, plus its URL
+ * rule in `SUBSCRIPTION_KINDS`.
  */
 export interface Source {
+	/** The URL to keep for a pasted link that is such a page, or null. */
+	resolve(url: string, env: Env): string | null | Promise<string | null>;
 	/**
 	 * Reads the page: its display label, an optional remote icon for its events
 	 * (otherwise the site favicon is used) and recent items that may be events.
@@ -42,11 +43,9 @@ export interface Source {
 	}>;
 }
 
-const SOURCES: [(url: string) => boolean, Source][] = [
-	[isInstagramUrl, instagram],
-	[(url) => !!icsFeedUrl(url), ics],
-	[isLumaUrl, luma],
-];
+const SOURCES: Record<SubscriptionKind, Source> = { instagram, ics, luma };
 
-export const getSource = (url: string): Source | undefined =>
-	SOURCES.find(([matches]) => matches(url))?.[1];
+export const getSource = (url: string): Source | undefined => {
+	const kind = subscriptionKind(url);
+	return kind && SOURCES[kind];
+};

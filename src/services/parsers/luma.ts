@@ -12,9 +12,7 @@ import timezonePlugin from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
 import type { EntryDetails } from "../../../common/types";
 import { parseIsoDateTime } from "../../../common/utils/datetime";
-import { isLumaUrl } from "../../../common/utils/url";
 import { networkRequest, relayFetch } from "../../utils/network";
-import { PARSE_CACHE_TTL } from "../parse-cache";
 import { findValueByKey, hydrationBlobs } from "./utils";
 
 dayjs.extend(utc);
@@ -39,32 +37,10 @@ const money = (cents: number, currency: string) =>
 	}).format(cents / 100);
 
 /** A page's payload, from the API or the page's own hydration data. */
-const payload = (content: string | Record<string, any>) =>
+export const lumaPayload = (content: string | Record<string, any>) =>
 	typeof content === "string"
 		? findValueByKey(hydrationBlobs(content), "initialData")
 		: content;
-
-/**
- * The calendar behind a Luma calendar page, or null for events and other pages.
- * Calendars are cached, so daily refreshes don't fetch (and relay) the page.
- */
-export const lumaCalendar = async (url: string, env: Env) => {
-	if (!isLumaUrl(url)) return null;
-	const key = `luma-calendar:${new URL(url).pathname.toLowerCase()}`;
-	const cached = await env.HAPPENINGS.get<any>(key, "json").catch(() => null);
-	if (cached) return cached;
-	const fetched = await new LumaParser()
-		.fetchContent(url, env.SCRAPINGANT_API_KEY)
-		.catch(() => null);
-	const root = fetched && payload(fetched.content);
-	if (root?.kind !== "calendar") return null;
-	const { api_id, slug, name, avatar_url } = root.data.calendar;
-	const cal = { api_id, slug, name, avatar_url };
-	await env.HAPPENINGS.put(key, JSON.stringify(cal), {
-		expirationTtl: PARSE_CACHE_TTL,
-	});
-	return cal;
-};
 
 export class LumaParser {
 	async fetchContent(url: string, relayApiKey?: string) {
@@ -82,7 +58,7 @@ export class LumaParser {
 	}
 
 	parseContent(content: string | Record<string, any>): EntryDetails | null {
-		const root = payload(content);
+		const root = lumaPayload(content);
 		const d = root?.kind === "event" ? root.data : null;
 		const e = d?.event;
 		if (!e?.name) return null;

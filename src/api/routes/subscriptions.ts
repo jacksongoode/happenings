@@ -1,8 +1,7 @@
 import type { Hono } from "hono";
-import { subscriptionUrl } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
-import { lumaCalendar } from "../../services/parsers/luma";
 import { errorMessage, track } from "../../services/metrics";
+import { getSource } from "../../services/sources";
 import { runSubscription } from "../../services/subscriptions";
 import {
 	createSuccessResponse,
@@ -32,12 +31,7 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 	/** Subscribes and reads the page in the background; the first check sets last_run_at. */
 	api.post("/subscribe", async (c) => {
 		const body = await c.req.json();
-		const url =
-			subscriptionUrl(body.url ?? "") ??
-			(await lumaCalendar(body.url ?? "", c.env).then(
-				(cal) =>
-					cal && `https://luma.com/${cal.slug ?? `calendar/${cal.api_id}`}`,
-			));
+		const url = await getSource(body.url ?? "")?.resolve(body.url, c.env);
 		if (!url) return respondError(c, "This link can't be subscribed to", 400);
 
 		const sub = {

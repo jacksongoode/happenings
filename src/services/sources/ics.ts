@@ -1,4 +1,5 @@
 import { icsEvents, icsProp } from "../../../common/utils/ics";
+import { icsFeedUrl } from "../../../common/utils/url";
 import { networkRequest } from "../../utils/network";
 import type { Source } from "./index";
 
@@ -10,6 +11,8 @@ const MAX_EVENTS = 20;
  * item is new as of this poll; events already recorded are skipped.
  */
 export const ics: Source = {
+	resolve: icsFeedUrl,
+
 	async poll(url, _env, timezone) {
 		const res = await networkRequest(url);
 		const text = res.ok ? (await res.text()).trimStart() : "";

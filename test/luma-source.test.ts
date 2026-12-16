@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lumaCalendar } from "../src/services/parsers/luma";
-import { luma } from "../src/services/sources/luma";
+import { luma, lumaCalendar } from "../src/services/sources/luma";
 
 const CAL = {
 	api_id: "cal-1",
@@ -52,7 +51,14 @@ describe("luma source", () => {
 		const e = env();
 		expect(await lumaCalendar("https://luma.com/tiat", e)).toEqual(CAL);
 		expect(await lumaCalendar("https://luma.com/tiat-w8pi", e)).toBeNull();
-		expect(await lumaCalendar("https://example.com/tiat", e)).toBeNull();
+	});
+
+	it("follows calendar pages, not events", async () => {
+		mockFetch();
+		expect(await luma.resolve("https://lu.ma/tiat", env())).toBe(
+			"https://luma.com/tiat",
+		);
+		expect(await luma.resolve("https://luma.com/tiat-w8pi", env())).toBeNull();
 	});
 
 	it("caches calendars, so later checks fetch nothing", async () => {

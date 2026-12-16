@@ -38,6 +38,14 @@ const poll = () =>
 describe("instagram source", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
+	it("follows profiles, not posts", () => {
+		const resolve = (url: string) => instagram.resolve(url, {} as Env);
+		expect(resolve("https://www.instagram.com/Someone/?hl=en")).toBe(
+			"https://instagram.com/someone/",
+		);
+		expect(resolve("https://instagram.com/p/ABC/")).toBeNull();
+	});
+
 	it("relays once more when the first relay has no posts", async () => {
 		const relay = mockFetch(NO_POSTS, POSTS);
 		const { items } = await poll();

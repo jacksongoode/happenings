@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { icsEvents } from "../common/utils/ics";
-import { subscriptionUrl } from "../common/utils/url";
 import { ics } from "../src/services/sources/ics";
 
 const FEED = "https://api.lu.ma/ics/get?entity=calendar&id=cal-1";
@@ -11,11 +10,11 @@ describe("ics source", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("recognizes calendar feed links", () => {
-		expect(subscriptionUrl("webcal://example.com/cal.ics")).toBe(
+		expect(ics.resolve("webcal://example.com/cal.ics", {} as Env)).toBe(
 			"https://example.com/cal.ics",
 		);
-		expect(subscriptionUrl(FEED)).toBe(FEED);
-		expect(subscriptionUrl("https://example.com/events")).toBeNull();
+		expect(ics.resolve(FEED, {} as Env)).toBe(FEED);
+		expect(ics.resolve("https://example.com/events", {} as Env)).toBeNull();
 	});
 
 	it("reads the soonest upcoming events, labelled by the calendar name", async () => {

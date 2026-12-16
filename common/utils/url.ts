@@ -51,12 +51,6 @@ export const icsFeedUrl = (url: string): string | null => {
 	}
 };
 
-/** Canonical URL of a page that can be subscribed to (see src/services/sources), or null. */
-export const subscriptionUrl = (url: string): string | null => {
-	const handle = instagramProfile(url);
-	return handle ? `https://instagram.com/${handle}/` : icsFeedUrl(url);
-};
-
 export const isRaUrl = (url: string): boolean => getDomain(url) === "ra.co";
 
 export const isEventbriteUrl = (url: string): boolean =>
@@ -64,6 +58,22 @@ export const isEventbriteUrl = (url: string): boolean =>
 
 export const isLumaUrl = (url: string): boolean =>
 	["lu.ma", "luma.com"].includes(getDomain(url));
+
+/**
+ * Links that may be pages to subscribe to, by kind; each kind's module in
+ * src/services/sources decides which are and what URL to keep.
+ */
+export const SUBSCRIPTION_KINDS = {
+	instagram: isInstagramUrl,
+	ics: (url: string) => !!icsFeedUrl(url),
+	luma: isLumaUrl,
+};
+export type SubscriptionKind = keyof typeof SUBSCRIPTION_KINDS;
+
+export const subscriptionKind = (url: string) =>
+	(Object.keys(SUBSCRIPTION_KINDS) as SubscriptionKind[]).find((kind) =>
+		SUBSCRIPTION_KINDS[kind](url),
+	);
 
 export const isPeatixUrl = (url: string): boolean => {
 	const domain = getDomain(url);
