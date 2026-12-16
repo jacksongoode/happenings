@@ -48,6 +48,7 @@ export const askPush = () => {
 	if (Notification.permission === "default") {
 		UI.emit("statusUpdate", {
 			message: "Allow notifications for a morning list of the day's events",
+			info: true,
 		});
 	}
 	ready.reg.pushManager

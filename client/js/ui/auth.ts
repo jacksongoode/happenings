@@ -378,7 +378,7 @@ function showUserDialog() {
 }
 
 function handleLogout() {
-	UI.emit("statusUpdate", { message: "Logging out..." });
+	UI.emit("statusUpdate", { message: "Logging out", pending: true });
 	unsubscribePush();
 
 	clearClientSessionState();
@@ -399,7 +399,7 @@ function handleLogout() {
 
 async function handleDeleteAccount() {
 	try {
-		UI.emit("statusUpdate", { message: "Deleting account..." });
+		UI.emit("statusUpdate", { message: "Deleting account", pending: true });
 		await API.deleteAccount();
 		UI.emit("statusUpdate", { message: "Account deleted successfully" });
 		clearClientSessionState();

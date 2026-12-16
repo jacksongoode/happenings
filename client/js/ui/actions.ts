@@ -112,6 +112,7 @@ export const handleEditMode = (listItem: HTMLElement, url: string, UI: any) => {
 		editBtn.disabled = false;
 		if (cancelButton) cancelButton.disabled = false;
 
+		UI.emit("statusUpdate", { message: "Saving changes", pending: true });
 		API.update(entryId, updates as Partial<EntryDetails>)
 			.then(() => {
 				UI.emit("statusUpdate", { message: "Changes saved" });

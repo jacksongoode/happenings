@@ -782,7 +782,7 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 	@apply fixed bottom-16 left-1/2 z-50 backdrop-blur-sm bg-black/90 text-white dark:bg-white/90 dark:text-black px-4 py-2 rounded-full text-sm font-medium max-w-[90%];
 
 	@apply opacity-0 pointer-events-none;
-	transform: translateX(-50%) translateY(2rem);
+	transform: translateX(-50%) translateY(0.75rem);
 }
 
 #statusBar.visible {
@@ -790,9 +790,21 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 	transform: translateX(-50%) translateY(0);
 	visibility: visible;
 	transition:
-		opacity var(--transition-standard),
-		transform var(--transition-standard),
+		opacity 100ms ease-out,
+		transform 100ms ease-out,
 		visibility 0ms;
+}
+
+#statusBar .status-icon {
+	@apply flex shrink-0;
+	animation: statusPop 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes statusPop {
+	from {
+		opacity: 0;
+		transform: scale(0.4);
+	}
 }
 
 #statusBar.error {

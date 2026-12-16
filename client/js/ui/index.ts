@@ -25,6 +25,12 @@ import {
 } from "./templates";
 
 // --- Module State ---
+type Status = {
+	message: string;
+	isError?: boolean;
+	pending?: boolean;
+	info?: boolean;
+};
 let statusTimeout: ReturnType<typeof setTimeout> | undefined;
 const eventListeners = new Map<string, ((data: any) => void)[]>();
 let delegationInitialized = false;
@@ -259,6 +265,10 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 	btn.disabled = true;
 	const originalText = btn.textContent;
 	btn.textContent = "Clearing...";
+	emit("statusUpdate", {
+		message: `Deleting ${pastIds.length} past event(s)`,
+		pending: true,
+	});
 	try {
 		await API.delete(pastIds);
 		emit("statusUpdate", {
@@ -544,6 +554,7 @@ export const initEventDelegation = (): void => {
 		} else {
 			setLocalEntries($localEntries.get().filter((e) => e.id !== id));
 		}
+		emit("statusUpdate", { message: "Deleting event", pending: true });
 		API.delete([id])
 			.then(() => emit("statusUpdate", { message: "Event deleted" }))
 			.catch(() => {
@@ -563,13 +574,18 @@ export const initEventDelegation = (): void => {
 		);
 	});
 
-	on("statusUpdate", (data: { message: string; isError?: boolean }) => {
+	/** A pending status spins until the next status resolves it to a check or x. */
+	on("statusUpdate", (data: Status) => {
 		const statusBar = document.getElementById("statusBar");
 		if (!statusBar) return;
 		clearTimeout(statusTimeout);
 		statusBar.innerHTML = `
 			<div class="flex items-center gap-3">
-				${Icon("info")}
+				${
+					data.pending
+						? `<span class="block size-4 shrink-0 rounded-full border-2 border-current border-t-transparent animate-spin"></span>`
+						: `<span class="status-icon">${Icon(data.isError ? "x" : data.info ? "info" : "check")}</span>`
+				}
 				<span class="truncate min-w-0">${data.message}</span>
 			</div>
 		`.trim();
@@ -577,7 +593,7 @@ export const initEventDelegation = (): void => {
 		statusBar.classList.add("visible");
 		statusTimeout = setTimeout(
 			() => statusBar.classList.remove("visible"),
-			3000,
+			data.pending ? 60000 : 3000,
 		);
 	});
 

@@ -42,7 +42,7 @@ export async function handlePhotoUpload(file: File) {
 			return loadingEntry;
 		},
 		async () => {
-			UI.emit("statusUpdate", { message: "Compressing photo..." });
+			UI.emit("statusUpdate", { message: "Compressing photo", pending: true });
 			const { blob, originalSize, compressedSize } = await compressImage(file, {
 				maxWidth: IMAGE_CONFIG.COMPRESSION.MAX_WIDTH,
 				maxHeight: IMAGE_CONFIG.COMPRESSION.MAX_HEIGHT,
@@ -52,13 +52,14 @@ export async function handlePhotoUpload(file: File) {
 			if (compressedSize < originalSize) {
 				UI.emit("statusUpdate", {
 					message: `Compressed ${formatFileSize(originalSize)} → ${formatFileSize(compressedSize)} (${((1 - compressedSize / originalSize) * 100).toFixed(0)}% smaller)`,
+					pending: true,
 				});
 			}
 
-			UI.emit("statusUpdate", { message: "Uploading photo..." });
+			UI.emit("statusUpdate", { message: "Uploading photo", pending: true });
 			const r2Key = (await API.uploadPhoto(blob, file.name)).key;
 
-			UI.emit("statusUpdate", { message: "Analyzing photo..." });
+			UI.emit("statusUpdate", { message: "Analyzing photo", pending: true });
 			const finalEntry = await Promise.race([
 				API.analyzePhotoByKey(r2Key, file.name, palette),
 				new Promise<never>((_, reject) =>

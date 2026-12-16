@@ -158,6 +158,7 @@ export function showSubscriptionsDialog(
 	};
 	restoreBtn.onclick = async () => {
 		restoreBtn.disabled = true;
+		UI.emit("statusUpdate", { message: "Restoring events", pending: true });
 		try {
 			const local = new Set($localEntries.get().map((e) => e.id));
 			const entries = await API.restoreSubscriptionEvents();

@@ -115,7 +115,10 @@ async function handleSubmit(e: Event) {
 		isUrl &&
 		$localEntries.get().some((entry) => compareUrls(entry.url, normalizedUrl));
 	if (exists) {
-		UI.emit("statusUpdate", { message: "Link already exists in your list" });
+		UI.emit("statusUpdate", {
+			message: "Link already exists in your list",
+			info: true,
+		});
 		input.focus();
 		return;
 	}
@@ -133,7 +136,7 @@ async function handleSubmit(e: Event) {
 		() => {
 			setLocalEntries([loadingEntry, ...$localEntries.get()]);
 			UI.emit("entryAdded", tempId); // Announce the new entry
-			UI.emit("statusUpdate", { message: "Analyzing event..." });
+			UI.emit("statusUpdate", { message: "Analyzing event", pending: true });
 			return loadingEntry;
 		},
 		async () => {
@@ -166,7 +169,7 @@ async function handleSubmit(e: Event) {
 /** A pasted subscribable page subscribes to it; its recent events are added in the background. */
 async function handleSubscribe(url: string) {
 	UI.clearInput();
-	UI.emit("statusUpdate", { message: "Subscribing..." });
+	UI.emit("statusUpdate", { message: "Subscribing", pending: true });
 	try {
 		await API.subscribe(url);
 		polls = 0;
@@ -416,7 +419,10 @@ if (typeof document !== "undefined") {
 						() => {
 							const originalEntries = [...$localEntries.get()];
 							setLocalEntries([]);
-							UI.emit("statusUpdate", { message: "Clearing all events..." });
+							UI.emit("statusUpdate", {
+								message: "Clearing all events",
+								pending: true,
+							});
 							return originalEntries;
 						},
 						() => API.clearAll(),
