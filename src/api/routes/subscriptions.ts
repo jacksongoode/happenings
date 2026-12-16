@@ -34,7 +34,7 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 		const body = await c.req.json();
 		const url =
 			subscriptionUrl(body.url ?? "") ??
-			(await lumaCalendar(body.url ?? "", c.env.SCRAPINGANT_API_KEY).then(
+			(await lumaCalendar(body.url ?? "", c.env).then(
 				(cal) =>
 					cal && `https://luma.com/${cal.slug ?? `calendar/${cal.api_id}`}`,
 			));

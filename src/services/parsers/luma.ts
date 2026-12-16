@@ -14,6 +14,7 @@ import type { EntryDetails } from "../../../common/types";
 import { parseIsoDateTime } from "../../../common/utils/datetime";
 import { isLumaUrl } from "../../../common/utils/url";
 import { networkRequest, relayFetch } from "../../utils/network";
+import { PARSE_CACHE_TTL } from "../parse-cache";
 import { findValueByKey, hydrationBlobs } from "./utils";
 
 dayjs.extend(utc);
@@ -43,13 +44,26 @@ const payload = (content: string | Record<string, any>) =>
 		? findValueByKey(hydrationBlobs(content), "initialData")
 		: content;
 
-/** The calendar behind a Luma calendar page, or null for events and other pages. */
-export const lumaCalendar = async (url: string, relayApiKey?: string) => {
-	const fetched = isLumaUrl(url)
-		? await new LumaParser().fetchContent(url, relayApiKey).catch(() => null)
-		: null;
+/**
+ * The calendar behind a Luma calendar page, or null for events and other pages.
+ * Calendars are cached, so daily refreshes don't fetch (and relay) the page.
+ */
+export const lumaCalendar = async (url: string, env: Env) => {
+	if (!isLumaUrl(url)) return null;
+	const key = `luma-calendar:${new URL(url).pathname.toLowerCase()}`;
+	const cached = await env.HAPPENINGS.get<any>(key, "json").catch(() => null);
+	if (cached) return cached;
+	const fetched = await new LumaParser()
+		.fetchContent(url, env.SCRAPINGANT_API_KEY)
+		.catch(() => null);
 	const root = fetched && payload(fetched.content);
-	return root?.kind === "calendar" ? root.data.calendar : null;
+	if (root?.kind !== "calendar") return null;
+	const { api_id, slug, name, avatar_url } = root.data.calendar;
+	const cal = { api_id, slug, name, avatar_url };
+	await env.HAPPENINGS.put(key, JSON.stringify(cal), {
+		expirationTtl: PARSE_CACHE_TTL,
+	});
+	return cal;
 };
 
 export class LumaParser {

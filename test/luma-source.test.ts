@@ -13,6 +13,17 @@ const page = (data: object) =>
 const FEED =
 	"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:evt-1@events.lu.ma\r\nDTSTART:29990101T030000Z\r\nDESCRIPTION:Get up-to-date information at: https://luma.com/tiat-w8pi\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
+/** A KV store backed by a Map. */
+const kv = () => {
+	const m = new Map<string, string>();
+	return {
+		get: async (k: string) => (m.has(k) ? JSON.parse(m.get(k)!) : null),
+		put: async (k: string, v: string) => void m.set(k, v),
+	};
+};
+const env = () =>
+	({ SCRAPINGANT_API_KEY: "key", HAPPENINGS: kv() }) as unknown as Env;
+
 /** Luma's API is rate-limited, as from Workers; the relay and the feed answer. */
 const mockFetch = () =>
 	vi.stubGlobal(
@@ -38,16 +49,26 @@ describe("luma source", () => {
 
 	it("tells calendar pages from events, relaying when rate-limited", async () => {
 		mockFetch();
-		expect(await lumaCalendar("https://luma.com/tiat", "key")).toEqual(CAL);
-		expect(await lumaCalendar("https://luma.com/tiat-w8pi", "key")).toBeNull();
-		expect(await lumaCalendar("https://example.com/tiat", "key")).toBeNull();
+		const e = env();
+		expect(await lumaCalendar("https://luma.com/tiat", e)).toEqual(CAL);
+		expect(await lumaCalendar("https://luma.com/tiat-w8pi", e)).toBeNull();
+		expect(await lumaCalendar("https://example.com/tiat", e)).toBeNull();
+	});
+
+	it("caches calendars, so later checks fetch nothing", async () => {
+		mockFetch();
+		const e = env();
+		await lumaCalendar("https://luma.com/tiat", e);
+		const calls = vi.mocked(fetch).mock.calls.length;
+		expect(await lumaCalendar("https://lu.ma/tiat", e)).toEqual(CAL);
+		expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
 	});
 
 	it("reads the calendar's feed, labelled with its name and avatar", async () => {
 		mockFetch();
 		const { label, icon, events, items } = await luma.poll(
 			"https://luma.com/tiat",
-			{ SCRAPINGANT_API_KEY: "key" } as Env,
+			env(),
 			"America/Los_Angeles",
 		);
 		expect({ label, icon, events }).toEqual({
