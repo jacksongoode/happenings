@@ -48,7 +48,7 @@
 @layer components {
 	/* --- Animation Utilities --- */
 	.animate-fade-in {
-		animation: fadeScale 300ms ease-out forwards;
+		animation: fadeScale 150ms ease-out forwards;
 	}
 	.animate-fade-out {
 		animation: fadeScale 150ms ease-out reverse forwards;

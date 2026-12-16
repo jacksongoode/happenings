@@ -159,6 +159,7 @@ async function handleSubmit(e: Event) {
 					$localEntries.get().filter((entry) => entry.id !== finalEntry.id),
 				);
 				replaceEntry(optimisticEntry.id, finalEntry);
+				UI.emit("entryAdded", finalEntry.id);
 			}
 		},
 		"Event added successfully",
