@@ -83,7 +83,7 @@ export const runSubscription = async (
 ) => {
 	const { url, timezone, user_id } = subs[0];
 	const start = Date.now();
-	const source = await getSource(url)!.poll(url, env);
+	const source = await getSource(url)!.poll(url, env, timezone ?? undefined);
 	const { label, items } = source;
 	// A new subscriber starts from the backfill window.
 	const seen = (sub: Subscription) =>

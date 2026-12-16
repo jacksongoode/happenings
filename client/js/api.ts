@@ -56,7 +56,7 @@ async function handleApiResponse(response: Response): Promise<any> {
 		} catch {
 			errorMessage = `HTTP error ${response.status}`;
 		}
-		throw new Error(errorMessage);
+		throw Object.assign(new Error(errorMessage), { status: response.status });
 	}
 
 	const contentType = response.headers.get("content-type");

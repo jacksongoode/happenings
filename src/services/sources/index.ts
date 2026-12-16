@@ -22,10 +22,12 @@ export interface Source {
 	/**
 	 * Reads the page: its display label, an optional remote icon for its events
 	 * (otherwise the site favicon is used) and recent items that may be events.
+	 * `timezone` is the one their times are parsed in.
 	 */
 	poll(
 		url: string,
 		env: Env,
+		timezone?: string,
 	): Promise<{ label: string; icon?: string; items: SourceItem[] }>;
 }
 

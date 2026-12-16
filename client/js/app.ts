@@ -1,6 +1,6 @@
 import type { LinkEntry } from "../../common/types";
 import { icsEvents } from "../../common/utils/ics";
-import { subscriptionUrl } from "../../common/utils/url";
+import { isLumaUrl, subscriptionUrl } from "../../common/utils/url";
 import { API, type Subscription } from "./api";
 import { API_CONFIG } from "./constants";
 /**
@@ -103,6 +103,8 @@ async function handleSubmit(e: Event) {
 
 	const isUrl = isValidUrl(value);
 	if (subscriptionUrl(value)) return handleSubscribe(value);
+	// Luma calendar and event links look alike; only calendars subscribe.
+	if (isLumaUrl(value) && (await handleSubscribe(value, true))) return;
 	const normalizedUrl = isUrl ? normalizeEventUrl(value) : "";
 	if (isUrl && !normalizedUrl) {
 		return UI.emit("statusUpdate", {
@@ -165,17 +167,23 @@ async function handleSubmit(e: Event) {
 	);
 }
 
-/** A pasted subscribable page subscribes to it; its recent events are added in the background. */
-async function handleSubscribe(url: string) {
-	UI.clearInput();
-	UI.emit("statusUpdate", { message: "Subscribing", pending: true });
+/**
+ * A pasted subscribable page subscribes to it; its recent events are added in the background.
+ * A `quiet` attempt at a page that can't be subscribed to returns false, without a word.
+ */
+async function handleSubscribe(url: string, quiet = false) {
+	if (!quiet)
+		UI.emit("statusUpdate", { message: "Subscribing", pending: true });
 	try {
 		await API.subscribe(url);
+		UI.clearInput();
 		polls = 0;
 		await refreshSubscriptions();
 	} catch (error: any) {
+		if (quiet && error.status === 400) return false;
 		UI.emit("statusUpdate", { message: error.message, isError: true });
 	}
+	return true;
 }
 
 function setupDialog(dialogId: string, triggerButtonId: string) {

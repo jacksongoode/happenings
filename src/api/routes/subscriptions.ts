@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { subscriptionUrl } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
+import { lumaCalendarFeed } from "../../services/parsers/luma";
 import { errorMessage, track } from "../../services/metrics";
 import { runSubscription } from "../../services/subscriptions";
 import {
@@ -31,7 +32,9 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 	/** Subscribes and reads the page in the background; the first check sets last_run_at. */
 	api.post("/subscribe", async (c) => {
 		const body = await c.req.json();
-		const url = subscriptionUrl(body.url ?? "");
+		const url =
+			subscriptionUrl(body.url ?? "") ??
+			(await lumaCalendarFeed(body.url ?? ""));
 		if (!url) return respondError(c, "This link can't be subscribed to", 400);
 
 		const sub = {

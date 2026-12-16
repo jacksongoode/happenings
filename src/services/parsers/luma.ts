@@ -12,6 +12,7 @@ import timezonePlugin from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
 import type { EntryDetails } from "../../../common/types";
 import { parseIsoDateTime } from "../../../common/utils/datetime";
+import { isLumaUrl } from "../../../common/utils/url";
 import { networkRequest } from "../../utils/network";
 import { findValueByKey, hydrationBlobs } from "./utils";
 
@@ -35,6 +36,16 @@ const money = (cents: number, currency: string) =>
 		currency,
 		minimumFractionDigits: 0,
 	}).format(cents / 100);
+
+/** The iCalendar feed of a Luma calendar page, or null for events and other pages. */
+export const lumaCalendarFeed = async (url: string) => {
+	const root = isLumaUrl(url)
+		? (await new LumaParser().fetchContent(url).catch(() => null))?.content
+		: null;
+	return root?.kind === "calendar"
+		? `https://api.lu.ma/ics/get?entity=calendar&id=${root.data.calendar.api_id}`
+		: null;
+};
 
 export class LumaParser {
 	async fetchContent(url: string) {

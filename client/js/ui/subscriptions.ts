@@ -59,7 +59,7 @@ const Row = (s: Subscription) => {
 
 const EMPTY = `
 	<li class="text-sm text-neutral-600 dark:text-neutral-400 space-y-2">
-		<p>Paste an Instagram profile link, like instagram.com/yourfavoritevenue, or a calendar feed (.ics or webcal://) to subscribe.</p>
+		<p>Paste an Instagram profile link, like instagram.com/yourfavoritevenue, a Luma calendar, or a calendar feed (.ics or webcal://) to subscribe.</p>
 		<p>Its posts are checked daily, and any events are added to your list automatically.</p>
 	</li>`;
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { subscriptionUrl } from "../common/utils/url";
+import { lumaCalendarFeed } from "../src/services/parsers/luma";
 import { ics } from "../src/services/sources/ics";
 
 const FEED = "https://api.lu.ma/ics/get?entity=calendar&id=cal-1";
@@ -30,6 +31,35 @@ describe("ics source", () => {
 			"https://example.com/b",
 		]);
 		expect(items[0].text).toContain("SUMMARY:Long event name");
+	});
+
+	it("resolves Luma calendar pages to their feed, not events", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (url: string) =>
+				Response.json(
+					String(url).endsWith("=tiat")
+						? { kind: "calendar", data: { calendar: { api_id: "cal-1" } } }
+						: { kind: "event", data: {} },
+				),
+			),
+		);
+		expect(await lumaCalendarFeed("https://luma.com/tiat")).toBe(FEED);
+		expect(await lumaCalendarFeed("https://luma.com/tiat-w8pi")).toBeNull();
+		expect(await lumaCalendarFeed("https://example.com/tiat")).toBeNull();
+	});
+
+	it("links Luma events from their description, in local time, skipping cancelled ones", async () => {
+		const body = `BEGIN:VCALENDAR\r\n${event("evt-1@events.lu.ma", "29990101T200000", "DESCRIPTION:Get up-to-date information at: https://luma.com/tiat-w8\r\n pi\\n\\nHosted by ash\r\nDTEND:29990102T030000Z\r\n")}${event("evt-2@events.lu.ma", "29990102T200000", "STATUS:CANCELLED\r\n")}END:VCALENDAR\r\n`;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(body)),
+		);
+		const { items } = await ics.poll(FEED, {} as Env, "America/Los_Angeles");
+		expect(items.map((i) => i.url)).toEqual(["https://luma.com/tiat-w8pi"]);
+		expect(items[0].text).toContain(
+			"DTEND;TZID=America/Los_Angeles:29990101T190000",
+		);
 	});
 
 	it("fails on a page that is not a calendar", async () => {
