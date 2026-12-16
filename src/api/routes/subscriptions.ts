@@ -34,7 +34,7 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 		const body = await c.req.json();
 		const url =
 			subscriptionUrl(body.url ?? "") ??
-			(await lumaCalendarFeed(body.url ?? ""));
+			(await lumaCalendarFeed(body.url ?? "", c.env.SCRAPINGANT_API_KEY));
 		if (!url) return respondError(c, "This link can't be subscribed to", 400);
 
 		const sub = {

@@ -34,20 +34,28 @@ describe("ics source", () => {
 		expect(items[0].text).toContain("SUMMARY:Long event name");
 	});
 
-	it("resolves Luma calendar pages to their feed, not events", async () => {
+	it("resolves Luma calendar pages to their feed, relaying when rate-limited", async () => {
+		const page = (data: object) =>
+			`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { initialData: data } } })}</script>`;
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(async (url: string) =>
-				Response.json(
-					String(url).endsWith("=tiat")
-						? { kind: "calendar", data: { calendar: { api_id: "cal-1" } } }
-						: { kind: "event", data: {} },
-				),
-			),
+			vi.fn(async (url: string) => {
+				const u = decodeURIComponent(String(url));
+				if (!u.includes("scrapingant"))
+					return new Response("", { status: 429 });
+				return new Response(
+					page(
+						u.endsWith("/tiat")
+							? { kind: "calendar", data: { calendar: { api_id: "cal-1" } } }
+							: { kind: "event", data: {} },
+					),
+				);
+			}),
 		);
-		expect(await lumaCalendarFeed("https://luma.com/tiat")).toBe(FEED);
-		expect(await lumaCalendarFeed("https://luma.com/tiat-w8pi")).toBeNull();
-		expect(await lumaCalendarFeed("https://example.com/tiat")).toBeNull();
+		const feed = (url: string) => lumaCalendarFeed(url, "key");
+		expect(await feed("https://luma.com/tiat")).toBe(FEED);
+		expect(await feed("https://luma.com/tiat-w8pi")).toBeNull();
+		expect(await feed("https://example.com/tiat")).toBeNull();
 	});
 
 	it("links Luma events from their description, in local time, skipping cancelled ones", async () => {

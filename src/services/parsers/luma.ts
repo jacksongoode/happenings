@@ -13,7 +13,7 @@ import utc from "dayjs/plugin/utc";
 import type { EntryDetails } from "../../../common/types";
 import { parseIsoDateTime } from "../../../common/utils/datetime";
 import { isLumaUrl } from "../../../common/utils/url";
-import { networkRequest } from "../../utils/network";
+import { networkRequest, relayFetch } from "../../utils/network";
 import { findValueByKey, hydrationBlobs } from "./utils";
 
 dayjs.extend(utc);
@@ -37,33 +37,40 @@ const money = (cents: number, currency: string) =>
 		minimumFractionDigits: 0,
 	}).format(cents / 100);
 
+/** A page's payload, from the API or the page's own hydration data. */
+const payload = (content: string | Record<string, any>) =>
+	typeof content === "string"
+		? findValueByKey(hydrationBlobs(content), "initialData")
+		: content;
+
 /** The iCalendar feed of a Luma calendar page, or null for events and other pages. */
-export const lumaCalendarFeed = async (url: string) => {
-	const root = isLumaUrl(url)
-		? (await new LumaParser().fetchContent(url).catch(() => null))?.content
+export const lumaCalendarFeed = async (url: string, relayApiKey?: string) => {
+	const fetched = isLumaUrl(url)
+		? await new LumaParser().fetchContent(url, relayApiKey).catch(() => null)
 		: null;
+	const root = fetched && payload(fetched.content);
 	return root?.kind === "calendar"
 		? `https://api.lu.ma/ics/get?entity=calendar&id=${root.data.calendar.api_id}`
 		: null;
 };
 
 export class LumaParser {
-	async fetchContent(url: string) {
+	async fetchContent(url: string, relayApiKey?: string) {
 		const slug = new URL(url).pathname.split("/").filter(Boolean).pop();
 		if (!slug) throw new Error("Invalid Luma URL");
 		const res = await networkRequest(
 			`https://api.lu.ma/url?url=${encodeURIComponent(slug)}`,
 			{ headers: { Accept: "application/json" } },
-		);
-		if (!res.ok) throw new Error(`Luma API: ${res.status}`);
-		return { content: (await res.json()) as any };
+		).catch(() => null);
+		if (res?.ok) return { content: (await res.json()) as any };
+		// Luma rate-limits Workers egress; the relayed page embeds the same payload.
+		const html = await relayFetch(url, relayApiKey);
+		if (!html) throw new Error(`Luma API: ${res?.status}`);
+		return { content: html };
 	}
 
 	parseContent(content: string | Record<string, any>): EntryDetails | null {
-		const root =
-			typeof content === "string"
-				? findValueByKey(hydrationBlobs(content), "initialData")
-				: content;
+		const root = payload(content);
 		const d = root?.kind === "event" ? root.data : null;
 		const e = d?.event;
 		if (!e?.name) return null;
