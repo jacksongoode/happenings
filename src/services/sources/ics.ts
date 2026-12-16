@@ -5,18 +5,6 @@ import type { Source } from "./index";
 // Feeds can list their whole history; only the soonest upcoming are parsed.
 const MAX_EVENTS = 20;
 
-/** UTC times as local ones with a TZID, since the parser reads bare times as local. */
-const zoned = (ics: string, timeZone = "UTC") =>
-	ics.replace(
-		/^(DTSTART|DTEND):(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/gm,
-		(_, prop, y, mo, d, h, mi, s) => {
-			const local = new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`)
-				.toLocaleString("sv-SE", { timeZone }) // "2026-12-18 19:00:00"
-				.replace(/\D/g, "");
-			return `${prop};TZID=${timeZone}:${local.slice(0, 8)}T${local.slice(8)}`;
-		},
-	);
-
 /**
  * An iCalendar feed's upcoming events. It lists what is current, so every
  * item is new as of this poll; events already recorded are skipped.
@@ -24,14 +12,15 @@ const zoned = (ics: string, timeZone = "UTC") =>
 export const ics: Source = {
 	async poll(url, _env, timezone) {
 		const res = await networkRequest(url);
-		const text = res.ok ? zoned((await res.text()).trimStart(), timezone) : "";
+		const text = res.ok ? (await res.text()).trimStart() : "";
 		if (!text.startsWith("BEGIN:VCALENDAR"))
 			throw new Error(`Could not read a calendar from ${url}`);
 		const today = new Date().toISOString().slice(0, 10).replaceAll("-", "");
 		const now = Date.now();
 		return {
 			label: icsProp(text, "X-WR-CALNAME") ?? new URL(url).hostname,
-			items: icsEvents(text)
+			events: true,
+			items: icsEvents(text, timezone)
 				.map((block) => ({
 					block,
 					day: icsProp(block, "DTSTART")?.slice(0, 8),

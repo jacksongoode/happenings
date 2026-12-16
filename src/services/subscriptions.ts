@@ -99,7 +99,11 @@ export const runSubscription = async (
 				let details = await getCachedDetails(env.HAPPENINGS, item.url);
 				if (!details) {
 					const image = await dataUrl(item.image);
-					if (!(await mayBeEvent(item.text ?? "", image, env))) return null;
+					if (
+						!source.events &&
+						!(await mayBeEvent(item.text ?? "", image, env))
+					)
+						return null;
 					details = await parser.parseEventDetails(
 						item.url,
 						timezone ?? undefined,

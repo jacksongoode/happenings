@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { icsEvents } from "../common/utils/ics";
 import { subscriptionUrl } from "../common/utils/url";
 import { lumaCalendarFeed } from "../src/services/parsers/luma";
 import { ics } from "../src/services/sources/ics";
@@ -59,6 +60,15 @@ describe("ics source", () => {
 		expect(items.map((i) => i.url)).toEqual(["https://luma.com/tiat-w8pi"]);
 		expect(items[0].text).toContain(
 			"DTEND;TZID=America/Los_Angeles:29990101T190000",
+		);
+	});
+
+	it("writes UTC times in the given zone, else this runtime's (as for uploads)", () => {
+		const utc = "BEGIN:VEVENT\r\nDTSTART:29990101T000000Z\r\nEND:VEVENT\r\n";
+		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		expect(icsEvents(utc)[0]).toContain(`DTSTART;TZID=${zone}:`);
+		expect(icsEvents(utc, "Asia/Tokyo")[0]).toContain(
+			"DTSTART;TZID=Asia/Tokyo:29990101T090000",
 		);
 	});
 

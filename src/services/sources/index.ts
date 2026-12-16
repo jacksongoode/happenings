@@ -28,7 +28,13 @@ export interface Source {
 		url: string,
 		env: Env,
 		timezone?: string,
-	): Promise<{ label: string; icon?: string; items: SourceItem[] }>;
+	): Promise<{
+		label: string;
+		icon?: string;
+		/** Every item is an event, so none is screened first. */
+		events?: boolean;
+		items: SourceItem[];
+	}>;
 }
 
 const SOURCES: [(url: string) => boolean, Source][] = [
