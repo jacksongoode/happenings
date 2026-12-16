@@ -1,6 +1,11 @@
-import { icsFeedUrl, isInstagramUrl } from "../../../common/utils/url";
+import {
+	icsFeedUrl,
+	isInstagramUrl,
+	isLumaUrl,
+} from "../../../common/utils/url";
 import { ics } from "./ics";
 import { instagram } from "./instagram";
+import { luma } from "./luma";
 
 /** One thing a subscribed page lists, e.g. a post or a calendar event. */
 export interface SourceItem {
@@ -16,7 +21,7 @@ export interface SourceItem {
 
 /**
  * A kind of page that can be subscribed to. Each kind is one module here,
- * plus its URL rule in `subscriptionUrl`.
+ * plus its URL rule in `subscriptionUrl` (or, for Luma, in `/subscribe`).
  */
 export interface Source {
 	/**
@@ -40,6 +45,7 @@ export interface Source {
 const SOURCES: [(url: string) => boolean, Source][] = [
 	[isInstagramUrl, instagram],
 	[(url) => !!icsFeedUrl(url), ics],
+	[isLumaUrl, luma],
 ];
 
 export const getSource = (url: string): Source | undefined =>

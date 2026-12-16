@@ -43,15 +43,13 @@ const payload = (content: string | Record<string, any>) =>
 		? findValueByKey(hydrationBlobs(content), "initialData")
 		: content;
 
-/** The iCalendar feed of a Luma calendar page, or null for events and other pages. */
-export const lumaCalendarFeed = async (url: string, relayApiKey?: string) => {
+/** The calendar behind a Luma calendar page, or null for events and other pages. */
+export const lumaCalendar = async (url: string, relayApiKey?: string) => {
 	const fetched = isLumaUrl(url)
 		? await new LumaParser().fetchContent(url, relayApiKey).catch(() => null)
 		: null;
 	const root = fetched && payload(fetched.content);
-	return root?.kind === "calendar"
-		? `https://api.lu.ma/ics/get?entity=calendar&id=${root.data.calendar.api_id}`
-		: null;
+	return root?.kind === "calendar" ? root.data.calendar : null;
 };
 
 export class LumaParser {

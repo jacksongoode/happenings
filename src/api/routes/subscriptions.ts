@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import { subscriptionUrl } from "../../../common/utils/url";
 import { D1LinkService } from "../../services/links";
-import { lumaCalendarFeed } from "../../services/parsers/luma";
+import { lumaCalendar } from "../../services/parsers/luma";
 import { errorMessage, track } from "../../services/metrics";
 import { runSubscription } from "../../services/subscriptions";
 import {
@@ -34,7 +34,10 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 		const body = await c.req.json();
 		const url =
 			subscriptionUrl(body.url ?? "") ??
-			(await lumaCalendarFeed(body.url ?? "", c.env.SCRAPINGANT_API_KEY));
+			(await lumaCalendar(body.url ?? "", c.env.SCRAPINGANT_API_KEY).then(
+				(cal) =>
+					cal && `https://luma.com/${cal.slug ?? `calendar/${cal.api_id}`}`,
+			));
 		if (!url) return respondError(c, "This link can't be subscribed to", 400);
 
 		const sub = {
