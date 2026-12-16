@@ -34,7 +34,8 @@ type Status = {
 let statusTimeout: ReturnType<typeof setTimeout> | undefined;
 const eventListeners = new Map<string, ((data: any) => void)[]>();
 let delegationInitialized = false;
-let listRendered = false;
+let animateList = false;
+const leaving = new WeakSet<Element>();
 
 // --- Event Bus ---
 export const on = (event: string, callback: (data: any) => void) => {
@@ -162,14 +163,39 @@ const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	return updateEventCard(li, entry);
 };
 
-/** Cards and sections the list gains after its first render fade in. */
-const fadeIn = (el: HTMLElement) => {
-	if (!listRendered) return el;
-	el.classList.add("animate-fade-in");
-	// Dropped after, so its transform doesn't linger or replay when the element moves.
-	el.onanimationend = (e) =>
-		e.target === el && el.classList.remove("animate-fade-in");
-	return el;
+/** Expands a list item from zero height; reversed, collapses it. */
+const expand = (el: Element, direction: PlaybackDirection = "normal") =>
+	el.animate(
+		[
+			{ height: 0, marginBottom: 0, opacity: 0, overflow: "clip" },
+			{ height: `${(el as HTMLElement).offsetHeight}px`, overflow: "clip" },
+		],
+		{ duration: 150, easing: "ease-out", direction },
+	);
+
+/** Collapses an item out; it keeps its place until gone. */
+const removeItem = (el: Element) => {
+	if (!animateList) return el.remove();
+	leaving.add(el);
+	expand(el, "reverse").finished.then(() => {
+		el.remove();
+		saveListHtml(document.getElementById("linkList")!);
+	});
+};
+
+/** Orders a container's items, expanding in the ones not yet on the page. */
+const placeItems = (container: Element, els: Element[]) => {
+	let ref = container.firstElementChild;
+	for (const el of els) {
+		while (ref && leaving.has(ref)) ref = ref.nextElementSibling;
+		if (el === ref) {
+			ref = ref.nextElementSibling;
+			continue;
+		}
+		const isNew = !el.isConnected;
+		container.insertBefore(el, ref);
+		if (isNew && animateList) expand(el);
+	}
 };
 
 const updateSectionChildren = (
@@ -184,7 +210,7 @@ const updateSectionChildren = (
 	const existingCardsMap = new Map<string, HTMLElement>();
 	container.querySelectorAll("li.event-card[data-id]").forEach((card) => {
 		const htmlCard = card as HTMLElement;
-		if (htmlCard.dataset.id)
+		if (htmlCard.dataset.id && !leaving.has(card))
 			existingCardsMap.set(htmlCard.dataset.id, htmlCard);
 	});
 
@@ -194,19 +220,13 @@ const updateSectionChildren = (
 			existingCardsMap.delete(entry.id);
 			updateEventCard(cardEl, entry);
 		} else {
-			cardEl = fadeIn(renderEventCard(entry));
+			cardEl = renderEventCard(entry);
 		}
 		return cardEl;
 	});
 
-	existingCardsMap.forEach((card) => {
-		card.remove();
-	});
-
-	newCardElements.forEach((cardEl, index) => {
-		if (cardEl && container.children[index] !== cardEl)
-			container.insertBefore(cardEl, container.children[index] || null);
-	});
+	existingCardsMap.forEach(removeItem);
+	placeItems(container, newCardElements);
 
 	if (isCollapsibleSection(sectionEl.getAttribute("data-role") || undefined)) {
 		const countEl = sectionEl.querySelector("h3");
@@ -370,10 +390,15 @@ const SECTION_HEADERS = {
 	[SECTION_ROLES.past]: PastEventsHeader,
 } as const;
 
-export const renderList = (entries: LinkEntry[]): void => {
+export const renderList = (entries: LinkEntry[], animate = false): void => {
 	const list = document.getElementById("linkList");
 	if (!list) return;
 	const hidden = $hiddenSources.get();
+	// Changes to a shown list animate; a list loading into an empty page just appears.
+	animateList =
+		animate &&
+		(list.classList.contains("list-visible") ||
+			entries.some((e) => e.id.startsWith("temp-")));
 	entries = entries.filter((e) => !hidden.includes(e.details?.via ?? ""));
 
 	const repeating: LinkEntry[] = [];
@@ -479,7 +504,8 @@ export const renderList = (entries: LinkEntry[]): void => {
 
 	const existing = new Map<string, HTMLElement>();
 	list.querySelectorAll("[data-section-id]").forEach((el) => {
-		existing.set((el as HTMLElement).dataset.sectionId!, el as HTMLElement);
+		if (!leaving.has(el))
+			existing.set((el as HTMLElement).dataset.sectionId!, el as HTMLElement);
 	});
 
 	const newEls = sections.map((s) => {
@@ -493,9 +519,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 				return el;
 			}
 			const headerFn = SECTION_HEADERS[role];
-			return fadeIn(
-				createCollapsibleEventsSection(s.data, role, s.id, headerFn),
-			);
+			return createCollapsibleEventsSection(s.data, role, s.id, headerFn);
 		}
 
 		let el = existing.get(s.id);
@@ -510,19 +534,13 @@ export const renderList = (entries: LinkEntry[]): void => {
 				s.date || null,
 				s.type === "pinned",
 			);
-			fadeIn(el);
 		}
 		return el;
 	});
 
-	existing.forEach((el) => el.remove());
-	newEls.forEach((el, i) => {
-		if (el && list.children[i] !== el) {
-			list.insertBefore(el, list.children[i] || null);
-		}
-	});
+	existing.forEach(removeItem);
+	placeItems(list, newEls);
 
-	listRendered = true;
 	list.classList.toggle("list-visible", entries.length > 0);
 	if (entries.length === 0) {
 		document.documentElement.classList.remove("has-cached-entries");
@@ -534,15 +552,11 @@ export const renderList = (entries: LinkEntry[]): void => {
 };
 
 // Keep the first-paint HTML cache (injected by an inline script before the
-// bundle mounts) in sync with the current list. Action animations are stripped
-// so a cached class can't replay the fade on the next page load.
+// bundle mounts) in sync with the current list.
 const saveListHtml = (list: HTMLElement) => {
 	try {
 		if (typeof localStorage !== "undefined" && !$dayFilter.get()) {
-			localStorage.setItem(
-				"happenings_list_html",
-				list.innerHTML.replace(/ ?animate-fade-(?:in|out)/g, ""),
-			);
+			localStorage.setItem("happenings_list_html", list.innerHTML);
 		}
 	} catch (e) {
 		console.warn("Could not cache list HTML", e);
@@ -557,18 +571,7 @@ export const initEventDelegation = (): void => {
 		// If the expanded card is being deleted, collapse it
 		if ($expandedEventId.get() === id) $expandedEventId.set(null);
 
-		const element = document.querySelector(
-			`li.event-card[data-id="${id}"]`,
-		) as HTMLElement | null;
-		if (element) {
-			element.classList.add("animate-fade-out");
-			setTimeout(
-				() => setLocalEntries($localEntries.get().filter((e) => e.id !== id)),
-				150,
-			);
-		} else {
-			setLocalEntries($localEntries.get().filter((e) => e.id !== id));
-		}
+		setLocalEntries($localEntries.get().filter((e) => e.id !== id));
 		emit("statusUpdate", { message: "Deleting event", pending: true });
 		API.delete([id])
 			.then(() => emit("statusUpdate", { message: "Event deleted" }))
@@ -720,7 +723,7 @@ export const updateFavicon = (): void => {
 };
 
 // --- Store Connection ---
-onSet($localEntries, ({ newValue }) => renderList(newValue));
+onSet($localEntries, ({ newValue }) => renderList(newValue, true));
 $hiddenSources.listen(() => renderList($localEntries.get()));
 $dayFilter.listen(() => renderList($localEntries.get()));
 
