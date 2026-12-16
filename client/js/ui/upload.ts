@@ -39,7 +39,6 @@ export async function handlePhotoUpload(file: File) {
 				tempPalette: palette,
 			};
 			setLocalEntries([loadingEntry, ...$localEntries.get()]);
-			UI.emit("entryAdded", loadingEntry.id);
 			return loadingEntry;
 		},
 		async () => {
@@ -77,9 +76,7 @@ export async function handlePhotoUpload(file: File) {
 			return finalEntry;
 		},
 		(response, optimisticData) => {
-			if (!response?.id) return;
-			replaceEntry(optimisticData.id, response);
-			UI.emit("entryAdded", response.id);
+			if (response?.id) replaceEntry(optimisticData.id, response);
 		},
 		"Photo added successfully",
 		"Failed to add photo",

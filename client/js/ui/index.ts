@@ -34,6 +34,7 @@ type Status = {
 let statusTimeout: ReturnType<typeof setTimeout> | undefined;
 const eventListeners = new Map<string, ((data: any) => void)[]>();
 let delegationInitialized = false;
+let listRendered = false;
 
 // --- Event Bus ---
 export const on = (event: string, callback: (data: any) => void) => {
@@ -161,6 +162,16 @@ const renderEventCard = (entry: LinkEntry): HTMLElement => {
 	return updateEventCard(li, entry);
 };
 
+/** Cards and sections the list gains after its first render fade in. */
+const fadeIn = (el: HTMLElement) => {
+	if (!listRendered) return el;
+	el.classList.add("animate-fade-in");
+	// Dropped after, so its transform doesn't linger or replay when the element moves.
+	el.onanimationend = (e) =>
+		e.target === el && el.classList.remove("animate-fade-in");
+	return el;
+};
+
 const updateSectionChildren = (
 	sectionEl: HTMLElement,
 	sectionData: { data: LinkEntry[]; label?: string; type?: string },
@@ -183,7 +194,7 @@ const updateSectionChildren = (
 			existingCardsMap.delete(entry.id);
 			updateEventCard(cardEl, entry);
 		} else {
-			cardEl = renderEventCard(entry);
+			cardEl = fadeIn(renderEventCard(entry));
 		}
 		return cardEl;
 	});
@@ -482,7 +493,9 @@ export const renderList = (entries: LinkEntry[]): void => {
 				return el;
 			}
 			const headerFn = SECTION_HEADERS[role];
-			return createCollapsibleEventsSection(s.data, role, s.id, headerFn);
+			return fadeIn(
+				createCollapsibleEventsSection(s.data, role, s.id, headerFn),
+			);
 		}
 
 		let el = existing.get(s.id);
@@ -497,6 +510,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 				s.date || null,
 				s.type === "pinned",
 			);
+			fadeIn(el);
 		}
 		return el;
 	});
@@ -508,6 +522,7 @@ export const renderList = (entries: LinkEntry[]): void => {
 		}
 	});
 
+	listRendered = true;
 	list.classList.toggle("list-visible", entries.length > 0);
 	if (entries.length === 0) {
 		document.documentElement.classList.remove("has-cached-entries");
@@ -564,14 +579,6 @@ export const initEventDelegation = (): void => {
 				});
 				refreshList();
 			});
-	});
-
-	on("entryAdded", (id: string) => {
-		requestAnimationFrame(() =>
-			document
-				.querySelector(`li.event-card[data-id="${id}"]`)
-				?.classList.add("animate-fade-in"),
-		);
 	});
 
 	/** A pending status spins until the next status resolves it to a check or x. */

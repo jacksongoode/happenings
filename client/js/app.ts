@@ -135,7 +135,6 @@ async function handleSubmit(e: Event) {
 	await performOptimisticListUpdate(
 		() => {
 			setLocalEntries([loadingEntry, ...$localEntries.get()]);
-			UI.emit("entryAdded", tempId); // Announce the new entry
 			UI.emit("statusUpdate", { message: "Analyzing event", pending: true });
 			return loadingEntry;
 		},
@@ -159,7 +158,6 @@ async function handleSubmit(e: Event) {
 					$localEntries.get().filter((entry) => entry.id !== finalEntry.id),
 				);
 				replaceEntry(optimisticEntry.id, finalEntry);
-				UI.emit("entryAdded", finalEntry.id);
 			}
 		},
 		"Event added successfully",
