@@ -25,13 +25,6 @@ const getUserContext = () => ({
 	language: navigator.language.split("-")[0],
 });
 
-const DEFAULT_OPTIONS: RequestInit = {
-	headers: {
-		"Content-Type": "application/json",
-	},
-	credentials: "include",
-};
-
 let userCache: UserCacheData | null = null;
 
 async function handleApiResponse(response: Response): Promise<any> {
@@ -74,6 +67,13 @@ async function handleApiResponse(response: Response): Promise<any> {
 	}
 }
 
+/** A request with an optional JSON body. */
+const send = (endpoint: string, method: string, body?: object) =>
+	API.request(endpoint, {
+		method,
+		...(body && { body: JSON.stringify(body) }),
+	});
+
 /**
  * API client for interacting with the backend
  */
@@ -82,81 +82,48 @@ const API = {
 	 * Makes a single request to the API
 	 */
 	async request(endpoint: string, options: RequestInit = {}) {
-		// If the body is binary (Blob or ArrayBuffer), we skip the default JSON content-type
-		// so the browser can correctly set the boundary or the specific MIME type.
+		// A binary body (Blob or ArrayBuffer) is sent with its own content type.
 		const isRawBody =
 			options.body instanceof Blob || options.body instanceof ArrayBuffer;
-
-		const headers: Record<string, string> = {
-			...(!isRawBody && (DEFAULT_OPTIONS.headers as Record<string, string>)),
-			...(options.headers as Record<string, string>),
-		};
-
-		const mergedOptions = {
-			...DEFAULT_OPTIONS,
+		const res = await fetch(`${API_CONFIG.BASE_URL}/${endpoint}`, {
+			credentials: "include",
 			...options,
-			headers,
-		};
-
-		const makeRequest = async () => {
-			try {
-				const res = await fetch(
-					`${API_CONFIG.BASE_URL}/${endpoint}`,
-					mergedOptions,
-				);
-
-				return handleApiResponse(res);
-			} catch (error: any) {
-				// Don't wrap if it's already an API error message
-				if (error.message && !error.message.startsWith("API request to")) {
-					error.message = `API request to ${endpoint} failed: ${error.message}`;
-				}
-				throw error;
-			}
-		};
-
-		return makeRequest();
+			headers: {
+				...(!isRawBody && { "Content-Type": "application/json" }),
+				...(options.headers as Record<string, string>),
+			},
+		}).catch((error) => {
+			error.message = `API request to ${endpoint} failed: ${error.message}`;
+			throw error;
+		});
+		return handleApiResponse(res);
 	},
 
-	get: async (): Promise<LinkEntry[]> => {
-		const data = await API.request("happenings");
-		return data || [];
-	},
+	get: async (): Promise<LinkEntry[]> =>
+		(await API.request("happenings")) || [],
 
 	/**
 	 * Deletes one or more happenings by their IDs.
 	 */
-	delete: async (ids: string[]): Promise<null> => {
-		if (ids.length === 0) return null;
-		return API.request("happenings", {
-			method: "DELETE",
-			body: JSON.stringify({ ids }),
-		});
-	},
+	delete: async (ids: string[]): Promise<null> =>
+		ids.length ? send("happenings", "DELETE", { ids }) : null,
 
-	addLink: (source: { url: string } | { text: string }): Promise<LinkEntry> => {
-		return API.request("happenings/analyze", {
-			method: "POST",
-			body: JSON.stringify({ ...source, ...getUserContext() }),
-		});
-	},
+	addLink: (source: { url: string } | { text: string }): Promise<LinkEntry> =>
+		send("happenings/analyze", "POST", { ...source, ...getUserContext() }),
 
 	getSubscriptions: async (): Promise<Subscription[]> =>
 		(await API.request("subscriptions")) || [],
 
 	/** Follows an Instagram profile or calendar feed; it is read in the background. */
 	subscribe: (url: string): Promise<{ id: string }> =>
-		API.request("subscribe", {
-			method: "POST",
-			body: JSON.stringify({ url, ...getUserContext() }),
-		}),
+		send("subscribe", "POST", { url, ...getUserContext() }),
 
 	/** Re-adds upcoming subscribed events that were deleted. */
 	restoreSubscriptionEvents: (): Promise<LinkEntry[]> =>
-		API.request("subscriptions/restore", { method: "POST" }),
+		send("subscriptions/restore", "POST"),
 
 	unsubscribe: (id: string): Promise<null> =>
-		API.request(`subscriptions/${id}`, { method: "DELETE" }),
+		send(`subscriptions/${id}`, "DELETE"),
 
 	/**
 	 * Uploads a compressed photo blob to the server for storage in R2.
@@ -187,95 +154,52 @@ const API = {
 		key: string,
 		filename: string,
 		palette?: string[],
-	): Promise<LinkEntry> => {
-		return API.request("happenings/analyze-photo", {
-			method: "POST",
-			body: JSON.stringify({ key, filename, palette, ...getUserContext() }),
-		});
-	},
+	): Promise<LinkEntry> =>
+		send("happenings/analyze-photo", "POST", {
+			key,
+			filename,
+			palette,
+			...getUserContext(),
+		}),
 
 	/**
 	 * Clears all happenings for the user.
 	 */
-	clearAll: async (): Promise<null> => {
-		return API.request("happenings/clear", {
-			method: "POST",
-		});
-	},
+	clearAll: (): Promise<null> => send("happenings/clear", "POST"),
 
 	/**
 	 * Updates a happening's details by ID.
 	 */
-	update: async (
-		id: string,
-		updates: Partial<EntryDetails>,
-	): Promise<LinkEntry> => {
-		try {
-			return await API.request(`happenings/${id}`, {
-				method: "PATCH",
-				body: JSON.stringify({ updates }),
-			});
-		} catch (error: any) {
-			console.error(`Error updating event with ID ${id}:`, error);
-			throw error; // Re-throw for UI handling
-		}
-	},
+	update: (id: string, updates: Partial<EntryDetails>): Promise<LinkEntry> =>
+		send(`happenings/${id}`, "PATCH", { updates }),
 
 	/**
 	 * Gets current user info, cached in-memory to avoid redundant requests.
 	 */
 	getUser: async (forceRefresh = false): Promise<UserCacheData | null> => {
-		if (userCache && !forceRefresh) {
-			return userCache;
-		}
-
-		try {
-			const userData = (await API.request("me")) as UserCacheData | null;
-
-			if (userData?.username && userData?.id) {
-				userCache = {
-					id: userData.id,
-					username: userData.username,
-					isAuthenticated: true,
-				};
-				return userCache;
-			}
-		} catch {
-			// Fail silently and return null state
-		}
-
-		userCache = null;
-		return null;
+		if (userCache && !forceRefresh) return userCache;
+		const user: UserCacheData | null = await API.request("me").catch(
+			() => null,
+		);
+		userCache =
+			user?.username && user?.id
+				? { id: user.id, username: user.username, isAuthenticated: true }
+				: null;
+		return userCache;
 	},
 
-	login: (username: string, password: string): Promise<UserCacheData> => {
-		return API.request("login", {
-			method: "POST",
-			body: JSON.stringify({ username, password }),
-		});
-	},
+	login: (username: string, password: string): Promise<UserCacheData> =>
+		send("login", "POST", { username, password }),
 
-	logout: (): Promise<any> => {
-		return API.request("logout", {
-			method: "POST",
-		});
-	},
+	logout: (): Promise<any> => send("logout", "POST"),
 
-	register: (username: string, password: string): Promise<UserCacheData> => {
-		return API.request("register", {
-			method: "POST",
-			body: JSON.stringify({ username, password }),
-		});
-	},
+	register: (username: string, password: string): Promise<UserCacheData> =>
+		send("register", "POST", { username, password }),
 
 	/**
 	 * Deletes the current user account.
 	 */
-	deleteAccount: (): Promise<any> => {
-		return API.request("account", {
-			method: "DELETE",
-		});
-	},
+	deleteAccount: (): Promise<any> => send("account", "DELETE"),
 
 	/**
 	 * Explicitly clear the user cache.
@@ -287,22 +211,14 @@ const API = {
 	/**
 	 * Gets the unique calendar subscription URL for the current user.
 	 */
-	getCalendarUrl: async (): Promise<string> => {
-		const responseData = (await API.request("me/calendar-url")) as {
-			calendarUrl: string;
-		};
-		return responseData.calendarUrl;
-	},
+	getCalendarUrl: async (): Promise<string> =>
+		(await API.request("me/calendar-url")).calendarUrl,
 
 	/**
 	 * Regenerates the calendar subscription token and returns the new URL.
 	 */
-	regenerateCalendarToken: async (): Promise<string> => {
-		const responseData = (await API.request("me/regenerate-calendar-token", {
-			method: "POST",
-		})) as { calendarUrl: string };
-		return responseData.calendarUrl;
-	},
+	regenerateCalendarToken: async (): Promise<string> =>
+		(await send("me/regenerate-calendar-token", "POST")).calendarUrl,
 };
 
 export { API };
