@@ -15,6 +15,14 @@ import { forgetCachedDetails, isOver } from "./parse-cache";
 const ENTRY_COLUMNS =
 	"id, url, details_json, title, start_date, location_title, updated_at";
 
+/** An entry's sortable columns (title, start_date, location_title) and its details_json. */
+const columnsOf = (d: EntryDetails) => [
+	d.title || "",
+	d.startDate || EVENT_CONSTANTS.SQL_FALLBACK_DATE,
+	d.location_title || d.location?.split(",")[0] || "",
+	JSON.stringify(d),
+];
+
 // D1 caps bound parameters at 100 per query; both passes below chunk well under that.
 const DELETE_CHUNK_SIZE = 40;
 
@@ -67,8 +75,7 @@ export class D1LinkService {
 			.bind(this.user.id, id)
 			.first<any>();
 
-		if (!row) return null;
-		return this.mapRowToEntry(row);
+		return row ? this.mapRowToEntry(row) : null;
 	}
 
 	private mapRowToEntry(row: any): LinkEntry {
@@ -108,46 +115,22 @@ export class D1LinkService {
 			.bind(this.user.id, normalized)
 			.first<any>();
 
-		if (existing) {
-			const parsedDetails =
-				safeJsonParse<EntryDetails>(existing.details_json) ?? {};
+		if (existing)
 			return {
 				id: existing.id,
 				url: existing.url,
-				details: parsedDetails,
+				details: safeJsonParse<EntryDetails>(existing.details_json) ?? {},
 			};
-		}
 
-		const mapLink = getMapLink(details.location);
-		const completeDetails: EntryDetails = {
-			...details,
-			mapLink,
-		};
-
-		const newId = crypto.randomUUID();
-		const locationTitle =
-			details.location_title || details.location?.split(",")[0] || "";
-
+		const id = crypto.randomUUID();
+		const saved = { ...details, mapLink: getMapLink(details.location) };
 		await this.db
 			.prepare(
 				"INSERT INTO happenings (id, user_id, url, title, start_date, location_title, details_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
 			)
-			.bind(
-				newId,
-				this.user.id,
-				normalized,
-				details.title || "",
-				details.startDate || EVENT_CONSTANTS.SQL_FALLBACK_DATE,
-				locationTitle,
-				JSON.stringify(completeDetails),
-			)
+			.bind(id, this.user.id, normalized, ...columnsOf(saved))
 			.run();
-
-		return {
-			id: newId,
-			url: normalized,
-			details: completeDetails,
-		};
+		return { id, url: normalized, details: saved };
 	}
 
 	async updateLinkDetails(
@@ -165,72 +148,29 @@ export class D1LinkService {
 			throw new Error(`Link with ID ${id} not found for update`);
 		}
 
-		const currentDetails =
-			safeJsonParse<EntryDetails>(existing.details_json) ?? {};
-
-		// Regenerate mapLink if location is updated
-		const mapLinkToUpdate =
-			"location" in details
-				? getMapLink(details.location)
-				: currentDetails.mapLink;
-
-		// Recalculate structured date/time fields if needed
-		let dateTimeUpdates: Partial<EntryDetails> = {};
-		if ("date" in details || "time" in details) {
-			const { startDate, endDate, startTime, endTime, sortDateTime } =
-				parseDisplayDateTime(
-					details.date ?? currentDetails.date,
-					details.time ?? currentDetails.time,
-				);
-
-			dateTimeUpdates = {
-				startDate,
-				endDate,
-				startTime,
-				endTime,
-				sortDateTime,
-			};
-		}
-
-		const updatedDetails: EntryDetails = {
-			...currentDetails,
+		const current = safeJsonParse<EntryDetails>(existing.details_json) ?? {};
+		const updated: EntryDetails = {
+			...current,
 			...details,
-			...dateTimeUpdates,
-			mapLink: mapLinkToUpdate,
+			// Structured date/time fields follow edits to the displayed ones.
+			...("date" in details || "time" in details
+				? parseDisplayDateTime(
+						details.date ?? current.date,
+						details.time ?? current.time,
+					)
+				: {}),
+			mapLink:
+				"location" in details ? getMapLink(details.location) : current.mapLink,
 		};
-
-		const locationTitle =
-			updatedDetails.location_title ||
-			updatedDetails.location?.split(",")[0] ||
-			"";
 
 		await this.db
 			.prepare(
 				"UPDATE happenings SET title = ?, start_date = ?, location_title = ?, details_json = ? WHERE id = ? AND user_id = ?",
 			)
-			.bind(
-				updatedDetails.title || "",
-				updatedDetails.startDate || EVENT_CONSTANTS.SQL_FALLBACK_DATE,
-				locationTitle,
-				JSON.stringify(updatedDetails),
-				id,
-				this.user.id,
-			)
+			.bind(...columnsOf(updated), id, this.user.id)
 			.run();
 
-		return {
-			id,
-			url: existing.url,
-			details: updatedDetails,
-		};
-	}
-
-	/**
-	 * Deletes multiple link entries and their associated R2 images.
-	 */
-	async deleteLinks(ids: string[]): Promise<void> {
-		if (!ids || ids.length === 0) return;
-		await this.deleteEntries(ids);
+		return { id, url: existing.url, details: updated };
 	}
 
 	async clearAll(): Promise<void> {
@@ -239,7 +179,7 @@ export class D1LinkService {
 			.bind(this.user.id)
 			.all();
 
-		await this.deleteEntries(results.map((row: any) => row.id as string));
+		await this.deleteLinks(results.map((row: any) => row.id as string));
 	}
 
 	/**
@@ -247,7 +187,7 @@ export class D1LinkService {
 	 * Rows go first, so the image pass only sees entries that survive.
 	 * Parsed details stay cached for other users, except for events that are over.
 	 */
-	private async deleteEntries(ids: string[]): Promise<void> {
+	async deleteLinks(ids: string[]): Promise<void> {
 		const imageUrls = new Set<string>();
 		const overUrls: string[] = [];
 
