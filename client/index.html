@@ -35,9 +35,7 @@
 					doc.classList.add("dark");
 				}
 
-				// Calendar: offered last time, and hidden unless opened in this browser
-				if (l.getItem("happenings_minimap_needed") === "true")
-					doc.classList.add("minimap-needed");
+				// Calendar: hidden unless opened in this browser
 				if (l.getItem("happenings_minimap_off") !== "false")
 					doc.classList.add("minimap-off");
 

@@ -1,7 +1,7 @@
 import dayjs from "dayjs";
 import type { LinkEntry } from "../../../common/types";
 import { DATE_FORMAT } from "../../../common/utils/datetime";
-import { eventsByDay, startOf } from "../../../common/utils/event";
+import { eventsByDay } from "../../../common/utils/event";
 import {
 	$dayFilter,
 	$expandedEventId,
@@ -20,9 +20,7 @@ import { Icon } from "./templates";
 
 const WIDE = matchMedia("(min-width: 75rem)");
 const EXPANDED_KEY = "happenings_minimap_expanded";
-const NEEDED_KEY = "happenings_minimap_needed";
 const OFF_KEY = "happenings_minimap_off";
-const MIN_UPCOMING_DAYS = 3;
 // A pointer must rest this long on a day before the list scrolls to it.
 const HOVER_INTENT_MS = 120;
 
@@ -33,7 +31,6 @@ let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 let scrollBeforeFilter: number | null = null;
 let expanded = localStorage.getItem(EXPANDED_KEY) === "true";
 let byDay = new Map<string, LinkEntry[]>();
-let rendered = false;
 let shown: { from: dayjs.Dayjs; week: boolean } | null = null;
 
 const root = () => document.getElementById("minimap");
@@ -74,21 +71,6 @@ const unpin = () => {
 };
 
 const entriesOn = (day: string) => index(dayjs(day), dayjs(day)).get(day) ?? [];
-
-/** Whether upcoming dated events fall on enough different days to be worth a calendar. */
-const needed = () => {
-	const today = dayjs().format(DATE_FORMAT);
-	const hidden = $hiddenSources.get();
-	const days = new Set<string>();
-	for (const e of $localEntries.get()) {
-		const d = e.details;
-		if (!d || d.isRepeating || hidden.includes(d.via ?? "")) continue;
-		const start = startOf(e);
-		if (start && (d.endDate || start) >= today) days.add(start);
-		if (days.size >= MIN_UPCOMING_DAYS) return true;
-	}
-	return false;
-};
 
 /**
  * Filters the list to the pinned day, else shows everything. The list scrolls to
@@ -145,18 +127,10 @@ const Day = (d: dayjs.Dayjs) => {
 const render = () => {
 	const el = root();
 	if (!el) return;
-	const html = document.documentElement;
-	const isNeeded = needed();
-	// Appearing mid-visit slides it in with the list (see main.css).
-	if (rendered && html.classList.contains("minimap-needed") !== isNeeded)
-		html.classList.add("minimap-moved");
-	rendered = true;
-	html.classList.toggle("minimap-needed", isNeeded);
-	localStorage.setItem(NEEDED_KEY, String(isNeeded));
 	const button = document.getElementById("minimapButton");
 	button?.setAttribute("aria-pressed", String(!off()));
 	button?.setAttribute("title", off() ? "Show calendar" : "Hide calendar");
-	if (!isNeeded || off()) {
+	if (off()) {
 		pinned = hovered = null;
 		return applyFilter();
 	}

@@ -460,12 +460,12 @@
 html {
 	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
-/* Shown when <html> says it is needed and not switched off (set before first paint). */
+/* Shown once authenticated, unless switched off (set before first paint). */
 .minimap,
 #minimapButton {
 	display: none;
 }
-html.authenticated.minimap-needed #minimapButton {
+html.authenticated #minimapButton {
 	display: flex;
 }
 html:not(.minimap-off) #minimapButton {
@@ -488,7 +488,7 @@ html:not(.minimap-off) #minimapButton .side-pane {
 		opacity 180ms ease-in,
 		display 180ms allow-discrete;
 }
-html.authenticated.minimap-needed:not(.minimap-off) .minimap {
+html.authenticated:not(.minimap-off) .minimap {
 	display: block;
 	opacity: 1;
 	transition:
@@ -507,7 +507,7 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 
 /* Narrow: the strip sticks under the header, and the list scrolls up beneath it. */
 @media (width < 75rem) {
-	html.authenticated.minimap-needed:not(.minimap-off) .minimap-rail {
+	html.authenticated:not(.minimap-off) .minimap-rail {
 		position: sticky;
 		top: var(--header-h, 7.625rem);
 		z-index: 9;
@@ -520,7 +520,7 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 		margin-bottom: 0;
 	}
 	/* A hovered day lands below the strip, not under it. */
-	html.authenticated.minimap-needed:not(.minimap-off) #linkList > li {
+	html.authenticated:not(.minimap-off) #linkList > li {
 		scroll-margin-top: calc(
 			var(--header-h, 7.625rem) + var(--rail-h, 0px) + 1rem
 		);
@@ -533,7 +533,7 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 	#linkList {
 		transition: translate 250ms cubic-bezier(0.4, 0, 0.2, 1);
 	}
-	html.authenticated.minimap-needed:not(.minimap-off) {
+	html.authenticated:not(.minimap-off) {
 		.sticky-header > :not(#header),
 		#linkList {
 			translate: -10rem 0;
@@ -580,12 +580,12 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 		scrollbar-width: none;
 		margin: 0;
 	}
-	html.authenticated.minimap-needed:not(.minimap-off) .minimap {
+	html.authenticated:not(.minimap-off) .minimap {
 		left: 25rem;
 		visibility: visible;
 	}
 	/* Travels in only when switched on in this visit, not on every page load. */
-	html.minimap-moved.authenticated.minimap-needed:not(.minimap-off) .minimap {
+	html.minimap-moved.authenticated:not(.minimap-off) .minimap {
 		@starting-style {
 			left: 35rem;
 		}
