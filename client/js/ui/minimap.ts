@@ -9,6 +9,7 @@ import {
 	$localEntries,
 } from "../state";
 import { getImageProxyUrl, trackHeight } from "../utils";
+import { createMap } from "./map";
 import { Icon } from "./templates";
 
 /**
@@ -33,7 +34,18 @@ let expanded = localStorage.getItem(EXPANDED_KEY) === "true";
 let byDay = new Map<string, LinkEntry[]>();
 let shown: { from: dayjs.Dayjs; week: boolean } | null = null;
 
+type PreviewTab = "image" | "map";
+
+const geoMap = createMap();
+let previewTab: PreviewTab = "image";
+let previewId: string | null = null;
+let previewFailed = "";
+let photoDone = false;
+let placeDone = false;
+let placeFor: string | null = null;
+
 const root = () => document.getElementById("minimap");
+
 const off = () => document.documentElement.classList.contains("minimap-off");
 const weekView = () => !WIDE.matches && !expanded;
 
@@ -169,7 +181,22 @@ const render = () => {
 			${days.join("")}
 		</div>
 		</div>
-		<figure class="minimap-image" hidden><div class="frame"><img alt="" /></div><figcaption></figcaption></figure>`;
+		<figure class="minimap-image" hidden>
+			<div class="frame">
+				<div class="minimap-tabs" role="tablist" aria-label="Event preview" hidden>
+					<button type="button" role="tab" class="minimap-tab" data-preview-tab="image" aria-selected="true">Photo</button>
+					<button type="button" role="tab" class="minimap-tab" data-preview-tab="map" aria-selected="false">Location</button>
+				</div>
+				<img alt="" />
+			</div>
+			<figcaption></figcaption>
+		</figure>`;
+	el.querySelector(".frame")!.append(geoMap.el);
+	// The map frame matches the calendar card's height.
+	el.style.setProperty(
+		"--cal-h",
+		`${el.querySelector<HTMLElement>(".minimap-card")!.offsetHeight}px`,
+	);
 	// Moving to another week or month slides the new days in from that side.
 	if (
 		shown?.week === weekView() &&
@@ -191,39 +218,106 @@ const render = () => {
 		(el.querySelector(`[data-day="${focused}"]`) as HTMLElement)?.focus();
 	applyFilter();
 	markInView();
-	showImage();
+	showPreview();
 };
 
-/** Wide screens: the expanded event's image, as a thumbnail captioned with its title. */
-const showImage = () => {
+/**
+ * Wide screens: the expanded event's photo or map, captioned with its title. The tabs and
+ * frame are known from the card, but it stays loading until its content is: the photo, the
+ * address, and the map's tiles too when there is no photo.
+ */
+const showPreview = (): void => {
 	const fig = root()?.querySelector<HTMLElement>(".minimap-image");
 	if (!fig) return;
-	const card = cardOf($expandedEventId.get());
-	const src = card?.dataset.imageUrl && getImageProxyUrl(card.dataset.imageUrl);
-	const frame = fig.querySelector<HTMLElement>(".frame")!;
-	const img = frame.querySelector("img")!;
-	if (fig.hidden) {
-		// Reopening starts fresh rather than showing the previous image.
-		img.removeAttribute("src");
-		frame.style.removeProperty("--ratio");
+	const id = $expandedEventId.get();
+	const card = cardOf(id);
+	const entry = id ? $localEntries.get().find((e) => e.id === id) : undefined;
+	if (fig.hidden || id !== previewId) {
+		// A new or reopened preview starts fresh rather than showing the previous one.
+		photoDone = placeDone = false;
+		placeFor = null;
+		fig.querySelector(".frame > img")?.removeAttribute("src");
+		fig.querySelector<HTMLElement>(".frame")?.style.removeProperty("--ratio");
 	}
-	fig.hidden = !src;
-	if (!src) return; // keeps the last image while it fades out
-	if (img.getAttribute("src") !== src) {
-		// The frame keeps its size while loading, then eases to the image's own ratio.
-		frame.className = "frame loading";
-		img.onload = () => {
-			frame.style.setProperty(
-				"--ratio",
-				`${img.naturalWidth / img.naturalHeight || 4 / 3}`,
-			);
-			frame.className = "frame";
+	if (id !== previewId) {
+		previewId = id;
+		previewTab = "image";
+		previewFailed = "";
+	}
+	if (!WIDE.matches || !id || !card || !entry) {
+		fig.hidden = true;
+		return;
+	}
+
+	const details = entry.details ?? {};
+	const src = card.dataset.imageUrl
+		? getImageProxyUrl(card.dataset.imageUrl)
+		: "";
+	const location = details.location?.trim() ?? "";
+	const query =
+		details.mapLink && location && details.isPhysicalLocation !== false
+			? location
+			: "";
+	const potentialMap = !!query && query !== previewFailed;
+	if (!src && !potentialMap) {
+		fig.hidden = true;
+		return;
+	}
+
+	const tabs = fig.querySelector<HTMLElement>(".minimap-tabs")!;
+	const frame = fig.querySelector<HTMLElement>(".frame")!;
+	const img = frame.querySelector<HTMLImageElement>(":scope > img")!;
+	const mapShown = potentialMap && (!src || previewTab === "map");
+	const ready = (!src || photoDone) && (!potentialMap || placeDone);
+
+	fig.hidden = false;
+	frame.classList.toggle("loading", !ready);
+	tabs.hidden = !(ready && src && potentialMap);
+	tabs.querySelectorAll<HTMLElement>("[data-preview-tab]").forEach((tab) => {
+		const selected = tab.dataset.previewTab === (mapShown ? "map" : "image");
+		tab.setAttribute("aria-selected", String(selected));
+		tab.tabIndex = selected ? 0 : -1;
+	});
+	// The photo keeps its own size while the taller map frame takes over.
+	if (mapShown && !frame.classList.contains("map-view"))
+		frame.style.setProperty("--photo-h", `${frame.offsetHeight}px`);
+	frame.classList.toggle("map-view", mapShown);
+	if (src && img.getAttribute("src") !== src) {
+		frame.classList.remove("failed");
+		const loaded = (ok: boolean) => () => {
+			if (previewId !== id || !img.isConnected) return;
+			if (ok)
+				frame.style.setProperty(
+					"--ratio",
+					`${img.naturalWidth / img.naturalHeight || 4 / 3}`,
+				);
+			else frame.classList.add("failed");
+			photoDone = true;
+			showPreview();
 		};
-		img.onerror = () => (frame.className = "frame failed");
+		img.onload = loaded(true);
+		img.onerror = loaded(false);
 		img.src = src;
 	}
 	fig.querySelector("figcaption")!.textContent =
 		card.querySelector('[data-field="title"]')?.textContent ?? "";
+
+	if (ready && mapShown) geoMap.paint();
+	// The address is looked up even while the photo shows, so Location opens instantly.
+	if (potentialMap && placeFor !== id) {
+		placeFor = id;
+		geoMap.set(query).then(async (found) => {
+			if (previewId !== id) return;
+			if (!found) {
+				previewFailed = query;
+				return showPreview();
+			}
+			if (!src) await geoMap.paint();
+			if (previewId !== id) return;
+			placeDone = true;
+			showPreview();
+		});
+	}
 };
 
 /** Wide screens: shade the days whose sections are on screen, like a minimap's viewport. */
@@ -299,10 +393,16 @@ export const initMinimap = () => {
 
 	el.addEventListener("click", (e) => {
 		const target = e.target as HTMLElement;
+		const tab =
+			target.closest<HTMLElement>("[data-preview-tab]")?.dataset.previewTab;
+		if (tab) {
+			previewTab = tab === "map" ? "map" : "image";
+			return showPreview();
+		}
 		const day = target.closest<HTMLElement>("[data-day]")?.dataset.day;
 		const action = target.closest<HTMLElement>("[data-action]")?.dataset.action;
 		// The thumbnail opens the card's own full-size preview.
-		if (target.closest(".frame img"))
+		if (target.closest(".frame > img"))
 			return cardOf($expandedEventId.get())
 				?.querySelector<HTMLElement>(".preview-btn")
 				?.click();
@@ -340,11 +440,11 @@ export const initMinimap = () => {
 	});
 
 	el.addEventListener("pointerover", (e) => {
+		const target = e.target as HTMLElement;
+		// The photo is already loading; reaching for Location starts the map's tiles.
+		if (target.closest('[data-preview-tab="map"]')) geoMap.paint();
 		if (e.pointerType !== "mouse") return;
-		hover(
-			(e.target as HTMLElement).closest<HTMLElement>("[data-day]")?.dataset
-				.day ?? null,
-		);
+		hover(target.closest<HTMLElement>("[data-day]")?.dataset.day ?? null);
 	});
 	el.addEventListener("pointerleave", () => hover(null));
 	el.addEventListener("focusin", (e) => {
@@ -394,8 +494,18 @@ export const initMinimap = () => {
 		if (pinned) anchor = dayjs(pinned);
 		render();
 	});
-	$expandedEventId.listen(showImage);
+	$expandedEventId.listen(showPreview);
 	$localEntries.listen(() => requestAnimationFrame(render));
 	$hiddenSources.listen(() => requestAnimationFrame(render));
+	let mapDark = document.documentElement.classList.contains("dark");
+	new MutationObserver(() => {
+		const dark = document.documentElement.classList.contains("dark");
+		if (dark === mapDark) return;
+		mapDark = dark;
+		showPreview();
+	}).observe(document.documentElement, {
+		attributes: true,
+		attributeFilter: ["class"],
+	});
 	render();
 };
