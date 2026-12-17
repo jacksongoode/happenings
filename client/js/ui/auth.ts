@@ -58,95 +58,108 @@ export function clearClientSessionState() {
 	setAuthenticatedUser(null);
 	setLocalEntries([]);
 	localStorage.removeItem(USER_ENTRIES_STORAGE_KEY);
-
-	const linkListElement = document.getElementById("linkList");
-	if (linkListElement) {
-		linkListElement.classList.remove("list-visible");
-	}
+	document.getElementById("linkList")?.classList.remove("list-visible");
 }
 
-async function handleAuthSubmit(
-	authForm: HTMLFormElement,
-	usernameInput: HTMLInputElement,
-	passwordField: HTMLInputElement,
-	authDialog: HTMLDialogElement,
-	submitAuthBtn: HTMLButtonElement,
-	confirmRegistration: () => boolean,
-) {
-	const username = usernameInput.value;
-	const password = passwordField.value;
+export function setupAuthDialog() {
+	const authDialog = getRequiredElement<HTMLDialogElement>("authDialog");
+	const authForm = getRequiredElement<HTMLFormElement>("authForm");
+	const authTitle = getRequiredElement("authTitle");
+	const authToggleBtn = getRequiredElement("authToggleBtn");
+	const submitAuthBtn = getRequiredElement<HTMLButtonElement>("submitAuthBtn");
+	const emojiPickerBtn = getRequiredElement("emojiPickerBtn");
+	const emojiPickerContainer = getRequiredElement("emojiPickerContainer");
+	const passwordField = getRequiredElement<HTMLInputElement>("password");
+	const usernameInput = getRequiredElement<HTMLInputElement>("username");
+	const passwordConfirm = getRequiredElement("passwordConfirm");
 
-	if (!authForm.reportValidity()) return;
-
-	if (!password) {
-		usernameInput.setCustomValidity("Please select an emoji as your password");
-		authForm.reportValidity();
-		return;
-	}
-
-	if (authForm.dataset.mode === "register" && !confirmRegistration()) return;
-
-	try {
-		submitAuthBtn.disabled = true;
-		submitAuthBtn.textContent =
-			authForm.dataset.mode === "register" ? "Creating..." : "Signing in...";
-
-		const authMethod =
-			authForm.dataset.mode === "register" ? API.register : API.login;
-		const response = await authMethod(username, password);
-
-		authDialog.close();
-		API.clearUserCache();
-		setAuthenticatedUser(response as any);
-
-		UI.emit("statusUpdate", { message: `Welcome, ${response.username}!` });
-		initializeData();
-		await initializeAppAuth();
-	} catch (error: any) {
-		let errorMessage = "Authentication failed. Please try again.";
-		const rawMessage = error?.message?.toLowerCase() || "";
-
-		if (rawMessage.includes("user not found")) {
-			errorMessage = "Account does not exist. Please register.";
-		} else if (rawMessage.includes("invalid credentials")) {
-			errorMessage = "Incorrect password. Please try again.";
-		} else if (rawMessage.includes("username already exists")) {
-			errorMessage = "Username is already taken.";
-		}
-
-		usernameInput.setCustomValidity(errorMessage);
-		authForm.reportValidity();
-	} finally {
-		submitAuthBtn.disabled = false;
-		submitAuthBtn.textContent =
-			authForm.dataset.mode === "register" ? "Register" : "Login";
-	}
-}
-
-function setupEmojiPicker(
-	emojiPickerBtn: HTMLElement,
-	emojiPickerContainer: HTMLElement,
-	passwordField: HTMLInputElement,
-	authDialog: HTMLDialogElement,
-	onPick: (word: string) => void,
-) {
+	let passwordWord = "";
 	let picker: any;
-	let pickerVisible = false;
+
+	const isRegister = () => authForm.dataset.mode === "register";
+	/** Shows the login or register form, without the password confirmation or an error. */
+	const setMode = (register = isRegister()) => {
+		authForm.dataset.mode = register ? "register" : "login";
+		authTitle.textContent = register ? "Create Account" : "Sign In";
+		authToggleBtn.textContent = register
+			? "Already have an account? Sign in"
+			: "New user? Create account";
+		submitAuthBtn.textContent = register ? "Register" : "Login";
+		passwordConfirm.classList.add("hidden");
+		usernameInput.setCustomValidity("");
+	};
+
+	getRequiredElement("userButton").addEventListener("click", () => {
+		if ($currentUser.get().isAuthenticated) return showUserDialog();
+		import("emoji-picker-element");
+		authForm.reset();
+		passwordField.value = "";
+		passwordWord = "";
+		setMode(false);
+		emojiPickerBtn.textContent = "😀";
+		emojiPickerContainer.classList.add("hidden");
+		authDialog.showModal();
+	});
+
+	authToggleBtn.addEventListener("click", () => setMode(!isRegister()));
+	usernameInput.addEventListener("input", () =>
+		usernameInput.setCustomValidity(""),
+	);
+
+	authForm.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		if (!authForm.reportValidity()) return;
+		if (!passwordField.value) {
+			usernameInput.setCustomValidity(
+				"Please select an emoji as your password",
+			);
+			return authForm.reportValidity();
+		}
+		// A new account first shows its password's mnemonic to confirm.
+		if (isRegister() && passwordConfirm.classList.contains("hidden")) {
+			getRequiredElement("passwordConfirmEmoji").textContent =
+				passwordField.value;
+			getRequiredElement("passwordMnemonic").textContent = mnemonicFor(
+				passwordField.value,
+				passwordWord,
+			);
+			passwordConfirm.classList.remove("hidden");
+			submitAuthBtn.textContent = "Create account";
+			return;
+		}
+		passwordConfirm.classList.add("hidden");
+		submitAuthBtn.disabled = true;
+		submitAuthBtn.textContent = isRegister() ? "Creating..." : "Signing in...";
+		let error = "";
+		try {
+			const user = await (isRegister() ? API.register : API.login)(
+				usernameInput.value,
+				passwordField.value,
+			);
+			authDialog.close();
+			API.clearUserCache();
+			setAuthenticatedUser(user as any);
+			UI.emit("statusUpdate", { message: `Welcome, ${user.username}!` });
+			initializeData();
+			await initializeAppAuth();
+		} catch {
+			error = "Authentication failed. Please try again.";
+		}
+		submitAuthBtn.disabled = false;
+		setMode();
+		if (!error) return;
+		usernameInput.setCustomValidity(error);
+		authForm.reportValidity();
+	});
 
 	const updatePickerTheme = () => {
-		if (!picker) return;
 		const isDark = document.documentElement.classList.contains("dark");
-		picker.classList.toggle("dark", isDark);
-		picker.classList.toggle("light", !isDark);
+		picker?.classList.toggle("dark", isDark);
+		picker?.classList.toggle("light", !isDark);
 	};
-
-	const adjustPickerWidth = () => {
-		if (!picker) return;
-		const dialogWidth = authDialog.offsetWidth;
-		if (dialogWidth > 0) {
-			emojiPickerContainer.style.width = `${dialogWidth - 48}px`;
-		}
-	};
+	new MutationObserver(updatePickerTheme).observe(document.documentElement, {
+		attributes: true,
+	});
 
 	emojiPickerBtn.addEventListener("click", () => {
 		if (!picker) {
@@ -157,204 +170,39 @@ function setupEmojiPicker(
 			picker.emojiVersion = Infinity;
 			updatePickerTheme();
 			picker.addEventListener("emoji-click", (event: any) => {
-				passwordField.value = event.detail.unicode;
-				emojiPickerBtn.textContent = event.detail.unicode;
-				onPick(event.detail.emoji?.annotation || "");
+				passwordField.value = emojiPickerBtn.textContent = event.detail.unicode;
+				passwordWord = event.detail.emoji?.annotation || "";
+				setMode();
 				emojiPickerContainer.classList.add("hidden");
-				pickerVisible = false;
-				const usernameInput = document.getElementById(
-					"username",
-				) as HTMLInputElement;
-				if (usernameInput) usernameInput.setCustomValidity("");
 			});
 			emojiPickerContainer.appendChild(picker);
 		}
-		pickerVisible = true;
 		emojiPickerContainer.classList.remove("hidden");
-		adjustPickerWidth();
+		if (authDialog.offsetWidth > 0)
+			emojiPickerContainer.style.width = `${authDialog.offsetWidth - 48}px`;
 	});
-
-	const themeObserver = new MutationObserver(() => updatePickerTheme());
-	themeObserver.observe(document.documentElement, { attributes: true });
 
 	document.addEventListener("click", (e: MouseEvent) => {
 		const target = e.target as Node | null;
 		if (
-			pickerVisible &&
 			!emojiPickerBtn.contains(target) &&
 			!emojiPickerContainer.contains(target)
-		) {
+		)
 			emojiPickerContainer.classList.add("hidden");
-			pickerVisible = false;
-		}
 	});
 }
-
-export function setupAuthDialog() {
-	const authDialog = getRequiredElement<HTMLDialogElement>("authDialog");
-	const userButton = getRequiredElement<HTMLButtonElement>("userButton");
-	const authForm = getRequiredElement<HTMLFormElement>("authForm");
-	const authTitle = document.getElementById("authTitle");
-	const authToggleBtn = document.getElementById("authToggleBtn");
-	const submitAuthBtn = getRequiredElement<HTMLButtonElement>("submitAuthBtn");
-	const emojiPickerBtn =
-		getRequiredElement<HTMLButtonElement>("emojiPickerBtn");
-	const emojiPickerContainer = getRequiredElement("emojiPickerContainer");
-	const passwordField = getRequiredElement<HTMLInputElement>("password");
-	const usernameInput = getRequiredElement<HTMLInputElement>("username");
-	const passwordConfirm = getRequiredElement("passwordConfirm");
-	const passwordConfirmEmoji = getRequiredElement("passwordConfirmEmoji");
-	const passwordMnemonic = getRequiredElement("passwordMnemonic");
-
-	let passwordWord = "";
-
-	const hidePasswordConfirm = () => {
-		passwordConfirm.classList.add("hidden");
-		submitAuthBtn.textContent =
-			authForm.dataset.mode === "register" ? "Register" : "Login";
-	};
-
-	const confirmRegistration = () => {
-		if (!passwordConfirm.classList.contains("hidden")) {
-			hidePasswordConfirm();
-			return true;
-		}
-		passwordConfirmEmoji.textContent = passwordField.value;
-		passwordMnemonic.textContent = mnemonicFor(
-			passwordField.value,
-			passwordWord,
-		);
-		passwordConfirm.classList.remove("hidden");
-		submitAuthBtn.textContent = "Create account";
-		return false;
-	};
-
-	const resetAuthForm = () => {
-		authForm.reset();
-		hidePasswordConfirm();
-		passwordWord = "";
-		authForm.dataset.mode = "login";
-		if (authTitle) authTitle.textContent = "Sign In";
-		submitAuthBtn.textContent = "Login";
-		if (authToggleBtn) authToggleBtn.textContent = "New user? Create account";
-		emojiPickerBtn.textContent = "😀";
-		emojiPickerContainer.classList.add("hidden");
-		usernameInput.setCustomValidity("");
-		passwordField.value = "";
-	};
-
-	let emojiPickerLoaded = false;
-	const preloadEmojiPicker = () => {
-		if (!emojiPickerLoaded) {
-			emojiPickerLoaded = true;
-			import("emoji-picker-element");
-		}
-	};
-
-	userButton.addEventListener("click", () => {
-		if ($currentUser.get().isAuthenticated) {
-			showUserDialog();
-		} else {
-			preloadEmojiPicker();
-			resetAuthForm();
-			authDialog.showModal();
-		}
-	});
-
-	authDialog.addEventListener("click", (e) => {
-		if (e.target === authDialog) authDialog.close();
-	});
-
-	authToggleBtn?.addEventListener("click", () => {
-		const isLogin = authForm.dataset.mode === "login";
-		authForm.dataset.mode = isLogin ? "register" : "login";
-		hidePasswordConfirm();
-		if (authTitle)
-			authTitle.textContent = isLogin ? "Create Account" : "Sign In";
-		submitAuthBtn.textContent = isLogin ? "Register" : "Login";
-		if (authToggleBtn) {
-			authToggleBtn.textContent = isLogin
-				? "Already have an account? Sign in"
-				: "New user? Create account";
-		}
-		usernameInput.setCustomValidity("");
-	});
-
-	usernameInput.addEventListener("input", () => {
-		usernameInput.setCustomValidity("");
-	});
-
-	authForm.addEventListener("submit", (e) => {
-		e.preventDefault();
-		handleAuthSubmit(
-			authForm,
-			usernameInput,
-			passwordField,
-			authDialog,
-			submitAuthBtn,
-			confirmRegistration,
-		);
-	});
-
-	setupEmojiPicker(
-		emojiPickerBtn,
-		emojiPickerContainer,
-		passwordField,
-		authDialog,
-		(word) => {
-			passwordWord = word;
-			hidePasswordConfirm();
-		},
-	);
-}
-
-// Cached user dialog elements
-let userDialogElements: {
-	dialog: HTMLDialogElement;
-	accountUsername: HTMLElement;
-	logoutBtn: HTMLButtonElement;
-	deleteAccountBtn: HTMLButtonElement;
-	clearAllEventsBtn: HTMLButtonElement;
-} | null = null;
 
 export function setupUserDialog(handleClearAll: () => Promise<void>) {
 	const userDialog = getRequiredElement<HTMLDialogElement>("userDialog");
-	const accountUsername = getRequiredElement("accountUsername");
-	const logoutBtn = getRequiredElement<HTMLButtonElement>("logoutBtn");
-	const deleteAccountBtn =
-		getRequiredElement<HTMLButtonElement>("deleteAccountBtn");
-	const clearAllEventsBtn =
-		getRequiredElement<HTMLButtonElement>("clearAllEventsBtn");
-
-	// Cache elements for reuse
-	userDialogElements = {
-		dialog: userDialog,
-		accountUsername,
-		logoutBtn,
-		deleteAccountBtn,
-		clearAllEventsBtn,
-	};
-
-	userDialog.addEventListener("click", (e: MouseEvent) => {
-		if (e.target === userDialog) userDialog.close();
-	});
-
-	userDialog.addEventListener("cancel", (e: Event) => {
-		e.preventDefault();
-		userDialog.close();
-	});
-
-	logoutBtn.addEventListener("click", () => {
+	getRequiredElement("logoutBtn").addEventListener("click", () => {
 		userDialog.close();
 		handleLogout();
 	});
-
-	clearAllEventsBtn.addEventListener("click", () => {
+	getRequiredElement("clearAllEventsBtn").addEventListener("click", () => {
 		handleClearAll();
 		userDialog.close();
 	});
-
-	deleteAccountBtn.addEventListener("click", () => {
+	getRequiredElement("deleteAccountBtn").addEventListener("click", () => {
 		if (
 			confirm(
 				"Are you sure you want to delete your account? This action cannot be undone.",
@@ -367,14 +215,11 @@ export function setupUserDialog(handleClearAll: () => Promise<void>) {
 }
 
 function showUserDialog() {
-	if (!userDialogElements) return;
-
-	const user = $currentUser.get();
-	userDialogElements.accountUsername.textContent = user.username;
-	userDialogElements.clearAllEventsBtn.disabled =
-		$localEntries.get().length === 0;
-
-	userDialogElements.dialog.showModal();
+	getRequiredElement("accountUsername").textContent =
+		$currentUser.get().username;
+	getRequiredElement<HTMLButtonElement>("clearAllEventsBtn").disabled =
+		!$localEntries.get().length;
+	getRequiredElement<HTMLDialogElement>("userDialog").showModal();
 }
 
 function handleLogout() {
