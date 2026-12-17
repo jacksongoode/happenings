@@ -94,7 +94,4 @@ export async function showCalendarDialog() {
 	};
 
 	closeBtn.onclick = () => dialog.close();
-	dialog.onclick = (e) => {
-		if (e.target === dialog) dialog.close();
-	};
 }

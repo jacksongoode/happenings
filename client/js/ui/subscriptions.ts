@@ -177,7 +177,4 @@ export function showSubscriptionsDialog(
 		}
 		restoreBtn.disabled = false;
 	};
-	dialog.onclick = (e) => {
-		if (e.target === dialog) dialog.close();
-	};
 }

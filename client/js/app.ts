@@ -20,6 +20,7 @@ import {
 	isValidUrl,
 	normalizeEventUrl,
 	getRequiredElement,
+	syncTheme,
 	trackHeight,
 } from "./utils";
 import { handlePhotoUpload } from "./ui/upload";
@@ -172,29 +173,6 @@ async function handleSubmit(e: Event) {
 		"Event added successfully",
 		"Failed to add event",
 	);
-}
-
-function setupDialog(dialogId: string, triggerButtonId: string) {
-	const dialog = document.getElementById(dialogId) as HTMLDialogElement | null;
-	const trigger = document.getElementById(
-		triggerButtonId,
-	) as HTMLButtonElement | null;
-	if (!dialog || !trigger) return;
-
-	trigger.addEventListener("click", () => {
-		const isDarkMode = document.documentElement.classList.contains("dark");
-		dialog.classList.toggle("dark", isDarkMode);
-		dialog.showModal();
-	});
-
-	dialog.addEventListener("click", (e: MouseEvent) => {
-		if (e.target === dialog) dialog.close();
-	});
-
-	dialog.addEventListener("cancel", (e: Event) => {
-		e.preventDefault();
-		dialog.close();
-	});
 }
 
 /**
@@ -401,7 +379,11 @@ if (typeof document !== "undefined") {
 		setupFormHandlers();
 		setupImagePreloading();
 		setupGlobalEventHandlers();
-		setupDialog("infoDialog", "titleInfoButton");
+		getRequiredElement("titleInfoButton").addEventListener("click", () => {
+			const dialog = getRequiredElement<HTMLDialogElement>("infoDialog");
+			syncTheme(dialog);
+			dialog.showModal();
+		});
 		setupImageDialog();
 	});
 }

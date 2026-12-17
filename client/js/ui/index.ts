@@ -547,10 +547,8 @@ export const initEventDelegation = (): void => {
 
 	document.addEventListener("click", (e) => {
 		const target = e.target as HTMLElement;
-		if (target.id === "eventPopover") {
-			(target as HTMLDialogElement).close();
-			return;
-		}
+		// A click on a dialog itself, not its content, is on the backdrop.
+		if (target instanceof HTMLDialogElement) return target.close();
 		handleListClick(e);
 	});
 
