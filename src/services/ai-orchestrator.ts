@@ -354,28 +354,7 @@ export class EventParserService {
 		return text;
 	}
 
-	private buildDebugInfoBase(
-		decodedUrl: string,
-		parserName: string | undefined,
-		image: string | undefined,
-		initialContent: string | Record<string, any>,
-		contentForAI: string,
-	) {
-		return {
-			url: decodedUrl,
-			parser: parserName,
-			image,
-			originalSize:
-				typeof initialContent === "string"
-					? initialContent.length
-					: JSON.stringify(initialContent).length,
-			processedSize: contentForAI.length,
-			originalContent: initialContent,
-			processedContent: contentForAI,
-		};
-	}
-
-	private async persistAnalysisArtifacts(params: {
+	private async persistAnalysisArtifacts(a: {
 		details: EntryDetails;
 		decodedUrl: string;
 		parserName: string | undefined;
@@ -386,33 +365,24 @@ export class EventParserService {
 		timings: Record<string, number>;
 		baseUrl?: string;
 	}): Promise<void> {
-		const {
-			details,
-			decodedUrl,
-			parserName,
-			image,
-			initialContent,
-			contentForAI,
-			text,
-			timings,
-			baseUrl,
-		} = params;
 		try {
-			const baseDebugInfo = this.buildDebugInfoBase(
-				decodedUrl,
-				parserName,
-				image,
-				initialContent,
-				contentForAI,
-			);
 			await this.debugLogger.save(
 				{
-					...baseDebugInfo,
-					aiResponse: text,
-					performance: timings,
-					parsedResponse: details,
+					url: a.decodedUrl,
+					parser: a.parserName,
+					image: a.image,
+					originalSize: (typeof a.initialContent === "string"
+						? a.initialContent
+						: JSON.stringify(a.initialContent)
+					).length,
+					processedSize: a.contentForAI.length,
+					originalContent: a.initialContent,
+					processedContent: a.contentForAI,
+					aiResponse: a.text,
+					performance: a.timings,
+					parsedResponse: a.details,
 				},
-				baseUrl,
+				a.baseUrl,
 			);
 		} catch (error) {
 			console.warn("Non-critical analysis persistence failed:", error);
