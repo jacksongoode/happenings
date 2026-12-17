@@ -792,15 +792,6 @@ html.authenticated.minimap-needed:not(.minimap-off) .minimap {
 	@apply bg-red-500/90 text-white;
 }
 
-/* Dark mode override for status bar */
-.dark #statusBar {
-	@apply bg-white/90 text-black;
-}
-
-.dark #statusBar.error {
-	@apply bg-red-500/90 text-white;
-}
-
 /* Empty state handling */
 #emptyState {
 	display: none;
