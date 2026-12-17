@@ -3,9 +3,6 @@ import { icsEvents } from "../../common/utils/ics";
 import { subscriptionKind } from "../../common/utils/url";
 import { API, type Subscription } from "./api";
 import { API_CONFIG } from "./constants";
-/**
- * Fetches initial data from the API and populates the local state.
- */
 import {
 	$currentUser,
 	$localEntries,
@@ -83,10 +80,7 @@ export const initializeData = async () => {
 			message: "Failed to load initial events",
 			isError: true,
 		});
-		const linkListElement = document.getElementById("linkList");
-		if (linkListElement) {
-			linkListElement.classList.remove("list-visible");
-		}
+		document.getElementById("linkList")?.classList.remove("list-visible");
 	}
 };
 
@@ -166,8 +160,7 @@ async function handleSubmit(e: Event) {
 				timeoutPromise,
 			]);
 		},
-		(response, optimisticEntry) => {
-			const finalEntry = response;
+		(finalEntry, optimisticEntry) => {
 			if (finalEntry?.id) {
 				// Re-pasted text resolves to an entry already in the list.
 				setLocalEntries(
@@ -230,89 +223,57 @@ function setupImageDialog() {
  * Sets up form-related event handlers.
  */
 function setupFormHandlers() {
-	const linkInput = document.getElementById(
-		"linkInput",
-	) as HTMLTextAreaElement | null;
-	if (linkInput) {
-		// Enter submits; Shift+Enter breaks a line in pasted/typed text.
-		linkInput.addEventListener("keydown", (e: KeyboardEvent) => {
-			if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-				e.preventDefault();
-				linkInput.form?.requestSubmit();
-			}
-		});
-		// Paste anywhere adds the image or link; other fields and a non-empty linkInput paste normally.
-		document.addEventListener("paste", (event: ClipboardEvent) => {
-			const image = Array.from(event.clipboardData?.items ?? [])
-				.find((item) => item.kind === "file" && item.type.startsWith("image/"))
-				?.getAsFile();
-			if (image) {
-				event.preventDefault();
-				return handlePhotoUpload(image);
-			}
-			const target = event.target as HTMLElement;
-			const editable =
-				target.isContentEditable || target.matches("input, textarea");
-			if (editable && (target !== linkInput || linkInput.value)) return;
-			const text = event.clipboardData?.getData("text").trim();
-			if (!text) return;
+	const linkInput = getRequiredElement<HTMLTextAreaElement>("linkInput");
+	const form = linkInput.form!;
+	const submit = (text: string) => {
+		linkInput.value = text;
+		form.requestSubmit();
+	};
+	form.addEventListener("submit", handleSubmit);
+	// Enter submits; Shift+Enter breaks a line in pasted/typed text.
+	linkInput.addEventListener("keydown", (e: KeyboardEvent) => {
+		if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			form.requestSubmit();
+		}
+	});
+	// Paste anywhere adds the image or link; other fields and a non-empty linkInput paste normally.
+	document.addEventListener("paste", (event: ClipboardEvent) => {
+		const image = Array.from(event.clipboardData?.items ?? [])
+			.find((item) => item.kind === "file" && item.type.startsWith("image/"))
+			?.getAsFile();
+		if (image) {
 			event.preventDefault();
-			linkInput.value = text;
-			linkInput.form?.requestSubmit();
-		});
-		linkInput.focus();
-	}
+			return handlePhotoUpload(image);
+		}
+		const target = event.target as HTMLElement;
+		const editable =
+			target.isContentEditable || target.matches("input, textarea");
+		if (editable && (target !== linkInput || linkInput.value)) return;
+		const text = event.clipboardData?.getData("text").trim();
+		if (!text) return;
+		event.preventDefault();
+		submit(text);
+	});
+	linkInput.focus();
 
-	const linkForm = document.getElementById(
-		"linkForm",
-	) as HTMLFormElement | null;
-	if (linkForm) {
-		linkForm.addEventListener("submit", handleSubmit);
-	}
+	getRequiredElement("pasteButton").addEventListener("click", async () => {
+		const text = await navigator.clipboard?.readText().catch(console.error);
+		if (text) submit(text);
+	});
 
-	const pasteButton = document.getElementById(
-		"pasteButton",
-	) as HTMLButtonElement | null;
-	if (pasteButton) {
-		pasteButton.addEventListener("click", async () => {
-			try {
-				if (navigator.clipboard?.readText) {
-					const text = await navigator.clipboard.readText();
-					if (text && linkInput) {
-						linkInput.value = text;
-						if (linkForm) linkForm.requestSubmit();
-					}
-				}
-			} catch (error) {
-				console.error("Paste failed:", error);
-			}
-		});
-	}
-
-	const uploadPhotoButton = document.getElementById(
-		"uploadPhotoButton",
-	) as HTMLButtonElement | null;
-	const photoInput = document.getElementById(
-		"photoInput",
-	) as HTMLInputElement | null;
-
-	if (uploadPhotoButton && photoInput) {
-		uploadPhotoButton.addEventListener("click", () => photoInput.click());
-
-		photoInput.addEventListener("change", async (event) => {
-			const files = (event.target as HTMLInputElement).files;
-			if (files && files.length > 0) {
-				const file = files[0];
-				photoInput.value = "";
-				if (file.type.startsWith("image/")) return handlePhotoUpload(file);
-				// A calendar file: each of its events is added like pasted text.
-				for (const vevent of icsEvents(await file.text())) {
-					linkInput!.value = vevent;
-					linkForm?.requestSubmit();
-				}
-			}
-		});
-	}
+	const photoInput = getRequiredElement<HTMLInputElement>("photoInput");
+	getRequiredElement("uploadPhotoButton").addEventListener("click", () =>
+		photoInput.click(),
+	);
+	photoInput.addEventListener("change", async () => {
+		const file = photoInput.files?.[0];
+		if (!file) return;
+		photoInput.value = "";
+		if (file.type.startsWith("image/")) return handlePhotoUpload(file);
+		// A calendar file: each of its events is added like pasted text.
+		for (const vevent of icsEvents(await file.text())) submit(vevent);
+	});
 }
 
 /**
@@ -338,26 +299,16 @@ function setupImagePreloading() {
  * Sets up miscellaneous global event handlers.
  */
 function setupGlobalEventHandlers() {
-	const signInPromptBtn = document.getElementById(
-		"signInPromptBtn",
-	) as HTMLButtonElement | null;
-	if (signInPromptBtn) {
-		signInPromptBtn.addEventListener("click", () => {
-			const userButton = document.getElementById("userButton");
-			userButton?.click();
-		});
-	}
-
-	const calendarButton = document.getElementById(
-		"calendarButton",
-	) as HTMLButtonElement | null;
-	if (calendarButton) {
-		calendarButton.addEventListener("click", () => {
-			import("./ui/calendar").then(({ showCalendarDialog }) =>
-				showCalendarDialog(),
-			);
-		});
-	}
+	document
+		.getElementById("signInPromptBtn")
+		?.addEventListener("click", () =>
+			document.getElementById("userButton")?.click(),
+		);
+	document
+		.getElementById("calendarButton")
+		?.addEventListener("click", () =>
+			import("./ui/calendar").then((m) => m.showCalendarDialog()),
+		);
 
 	getRequiredElement("subscriptionsButton").addEventListener("click", () =>
 		import("./ui/subscriptions").then(({ showSubscriptionsDialog }) =>

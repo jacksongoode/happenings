@@ -206,35 +206,25 @@ const updateSectionChildren = (
 		sectionEl.querySelector(".events-list") ||
 		sectionEl.querySelector(".events-container");
 	if (!container) return;
-	const newEntries = sectionData.data;
-	const existingCardsMap = new Map<string, HTMLElement>();
-	container.querySelectorAll("li.event-card[data-id]").forEach((card) => {
-		const htmlCard = card as HTMLElement;
-		if (htmlCard.dataset.id && !leaving.has(card))
-			existingCardsMap.set(htmlCard.dataset.id, htmlCard);
+	const existing = new Map<string, HTMLElement>();
+	container
+		.querySelectorAll<HTMLElement>("li.event-card[data-id]")
+		.forEach(
+			(card) => !leaving.has(card) && existing.set(card.dataset.id!, card),
+		);
+	const cards = sectionData.data.map((entry) => {
+		const card = existing.get(entry.id);
+		existing.delete(entry.id);
+		return card ? updateEventCard(card, entry) : renderEventCard(entry);
 	});
+	existing.forEach(removeItem);
+	placeItems(container, cards);
 
-	const newCardElements = newEntries.map((entry) => {
-		let cardEl = existingCardsMap.get(entry.id);
-		if (cardEl) {
-			existingCardsMap.delete(entry.id);
-			updateEventCard(cardEl, entry);
-		} else {
-			cardEl = renderEventCard(entry);
-		}
-		return cardEl;
-	});
-
-	existingCardsMap.forEach(removeItem);
-	placeItems(container, newCardElements);
-
-	if (isCollapsibleSection(sectionEl.getAttribute("data-role") || undefined)) {
-		const countEl = sectionEl.querySelector("h3");
-		if (countEl) {
-			const label = sectionData.label || sectionData.type;
-			countEl.textContent = `${label} (${newEntries.length})`;
-		}
-	}
+	const count =
+		isCollapsibleSection(sectionEl.dataset.role) &&
+		sectionEl.querySelector("h3");
+	if (count)
+		count.textContent = `${sectionData.label || sectionData.type} (${cards.length})`;
 };
 
 const createSection = (
@@ -261,13 +251,9 @@ const createSection = (
 		<ul class="events-container space-y-3"></ul>
 	`;
 
-	const container = section.querySelector(".events-container");
-	if (container) {
-		entries.forEach((entry) => {
-			const card = renderEventCard(entry);
-			container.appendChild(card);
-		});
-	}
+	section
+		.querySelector(".events-container")!
+		.append(...entries.map(renderEventCard));
 	return section;
 };
 
@@ -284,8 +270,7 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 		.filter(
 			(entry) => !entry.details?.isRepeating && isPastEvent(entry.details),
 		)
-		.map((entry) => entry.id)
-		.filter(Boolean) as string[];
+		.map((entry) => entry.id);
 
 	if (
 		pastIds.length === 0 ||
@@ -307,9 +292,7 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 		});
 		const deletedSet = new Set(pastIds);
 		setLocalEntries(
-			$localEntries
-				.get()
-				.filter((entry) => !entry.id || !deletedSet.has(entry.id)),
+			$localEntries.get().filter((entry) => !deletedSet.has(entry.id)),
 		);
 	} catch {
 		emit("statusUpdate", {
@@ -349,13 +332,9 @@ const createCollapsibleEventsSection = (
 		</div>
 	`;
 
-	const innerUl = sectionLi.querySelector(".events-list");
-	if (innerUl) {
-		entries.forEach((entry) => {
-			innerUl.appendChild(renderEventCard(entry));
-		});
-	}
-
+	sectionLi
+		.querySelector(".events-list")!
+		.append(...entries.map(renderEventCard));
 	return sectionLi;
 };
 
@@ -405,35 +384,17 @@ export const renderList = (entries: LinkEntry[], animate = false): void => {
 	const loading: LinkEntry[] = [];
 	const failed: LinkEntry[] = [];
 	const undated: LinkEntry[] = [];
-	let future: LinkEntry[] = [];
-	let past: LinkEntry[] = [];
-
-	entries.forEach((e) => {
-		if (!e.details) {
-			loading.push(e);
-		} else {
-			const d = e.details;
-			if (d.title === EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE) {
-				failed.push(e);
-				return;
-			}
-			if (d.isRepeating) {
-				repeating.push(e);
-				return;
-			}
-			const isTBD = !d.date || d.date === EVENT_CONSTANTS.DATE_TBD;
-			if (isTBD) {
-				undated.push(e);
-			} else if (isPastEvent(d)) {
-				past.push(e);
-			} else {
-				future.push(e);
-			}
-		}
-	});
-
-	past = sortEntries(past);
-	future = sortEntries(future);
+	const future: LinkEntry[] = [];
+	const past: LinkEntry[] = [];
+	for (const e of entries) {
+		const d = e.details;
+		if (!d) loading.push(e);
+		else if (d.title === EVENT_CONSTANTS.TITLE_UNABLE_TO_PARSE) failed.push(e);
+		else if (d.isRepeating) repeating.push(e);
+		else if (!d.date || d.date === EVENT_CONSTANTS.DATE_TBD) undated.push(e);
+		else if (isPastEvent(d)) past.push(e);
+		else future.push(e);
+	}
 
 	const sections: {
 		id: string;
@@ -441,52 +402,35 @@ export const renderList = (entries: LinkEntry[], animate = false): void => {
 		data: LinkEntry[];
 		label: string;
 		date?: dayjs.Dayjs;
-	}[] = [];
-	if (past.length > 0)
-		sections.push({
+	}[] = [
+		{
 			id: "past-events",
 			type: "past",
-			data: past,
+			data: sortEntries(past),
 			label: "Past Events",
-		});
-	if (repeating.length > 0)
-		sections.push({
+		},
+		{
 			id: "repeating-events",
 			type: "repeating",
 			data: repeating,
 			label: "Repeating Events",
-		});
-	if (loading.length > 0)
-		sections.push({
+		},
+		{
 			id: "loading",
 			type: "loading",
 			data: loading,
 			label: "Fetching details",
-		});
-	if (failed.length > 0)
-		sections.push({
-			id: "failed",
-			type: "failed",
-			data: failed,
-			label: "Unknown details",
-		});
-	if (undated.length > 0)
-		sections.push({
-			id: "undated",
-			type: "undated",
-			data: undated,
-			label: "Upcoming",
-		});
-
-	groupEntriesByDate(future).forEach((g) => {
-		sections.push({
+		},
+		{ id: "failed", type: "failed", data: failed, label: "Unknown details" },
+		{ id: "undated", type: "undated", data: undated, label: "Upcoming" },
+		...groupEntriesByDate(sortEntries(future)).map((g) => ({
 			id: `date-${g.date.format(DATE_FORMAT)}`,
 			type: "future",
 			data: g.entries,
 			label: "",
 			date: g.date,
-		});
-	});
+		})),
+	].filter((s) => s.data.length);
 
 	// A calendar day filter shows only that day, repeating and past entries included.
 	const filter = $dayFilter.get();
