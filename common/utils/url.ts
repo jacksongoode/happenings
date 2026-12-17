@@ -64,7 +64,7 @@ export const isLumaUrl = (url: string): boolean =>
  * src/services/sources decides which are and what URL to keep.
  */
 export const SUBSCRIPTION_KINDS = {
-	instagram: isInstagramUrl,
+	instagram: (url: string) => !!instagramProfile(url),
 	ics: (url: string) => !!icsFeedUrl(url),
 	luma: isLumaUrl,
 };

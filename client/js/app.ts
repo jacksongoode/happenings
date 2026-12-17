@@ -102,9 +102,9 @@ async function handleSubmit(e: Event) {
 	askPush();
 
 	const isUrl = isValidUrl(value);
-	// Pages to follow are subscribed to; posts and events on the same sites get a
-	// 400 and are added below.
-	if (subscriptionKind(value))
+	// Pages to follow are subscribed to; events on the same sites get a 400 and
+	// are added below.
+	if (subscriptionKind(value)) {
 		try {
 			UI.emit("statusUpdate", { message: "Subscribing", pending: true });
 			await API.subscribe(value);
@@ -118,6 +118,7 @@ async function handleSubmit(e: Event) {
 					isError: true,
 				});
 		}
+	}
 	const normalizedUrl = isUrl ? normalizeEventUrl(value) : "";
 	if (isUrl && !normalizedUrl) {
 		return UI.emit("statusUpdate", {

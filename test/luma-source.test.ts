@@ -46,14 +46,7 @@ const mockFetch = () =>
 describe("luma source", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it("tells calendar pages from events, relaying when rate-limited", async () => {
-		mockFetch();
-		const e = env();
-		expect(await lumaCalendar("https://luma.com/tiat", e)).toEqual(CAL);
-		expect(await lumaCalendar("https://luma.com/tiat-w8pi", e)).toBeNull();
-	});
-
-	it("follows calendar pages, not events", async () => {
+	it("follows calendar pages, not events, relaying when rate-limited", async () => {
 		mockFetch();
 		expect(await luma.resolve("https://lu.ma/tiat", env())).toBe(
 			"https://luma.com/tiat",
@@ -61,12 +54,14 @@ describe("luma source", () => {
 		expect(await luma.resolve("https://luma.com/tiat-w8pi", env())).toBeNull();
 	});
 
-	it("caches calendars, so later checks fetch nothing", async () => {
+	it("caches calendars and events, so later checks fetch nothing", async () => {
 		mockFetch();
 		const e = env();
 		await lumaCalendar("https://luma.com/tiat", e);
+		await lumaCalendar("https://luma.com/tiat-w8pi", e);
 		const calls = vi.mocked(fetch).mock.calls.length;
 		expect(await lumaCalendar("https://lu.ma/tiat", e)).toEqual(CAL);
+		expect(await lumaCalendar("https://lu.ma/tiat-w8pi", e)).toBeNull();
 		expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
 	});
 

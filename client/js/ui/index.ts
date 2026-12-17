@@ -509,33 +509,27 @@ export const renderList = (entries: LinkEntry[], animate = false): void => {
 	});
 
 	const newEls = sections.map((s) => {
-		const role = SECTION_ROLES[s.type as keyof typeof SECTION_ROLES] ?? null;
-
-		if (role) {
-			const el = existing.get(s.id);
-			if (el) {
-				updateSectionChildren(el, s);
-				existing.delete(s.id);
-				return el;
-			}
-			const headerFn = SECTION_HEADERS[role];
-			return createCollapsibleEventsSection(s.data, role, s.id, headerFn);
-		}
-
-		let el = existing.get(s.id);
+		const el = existing.get(s.id);
 		if (el) {
 			updateSectionChildren(el, s);
 			existing.delete(s.id);
-		} else {
-			el = createSection(
-				s.id,
-				s.label,
-				s.data,
-				s.date || null,
-				s.type === "pinned",
-			);
+			return el;
 		}
-		return el;
+		const role = SECTION_ROLES[s.type as keyof typeof SECTION_ROLES];
+		return role
+			? createCollapsibleEventsSection(
+					s.data,
+					role,
+					s.id,
+					SECTION_HEADERS[role],
+				)
+			: createSection(
+					s.id,
+					s.label,
+					s.data,
+					s.date || null,
+					s.type === "pinned",
+				);
 	});
 
 	existing.forEach(removeItem);

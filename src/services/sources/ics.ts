@@ -38,13 +38,7 @@ export const ics: Source = {
 					const page = new URL(url);
 					page.searchParams.set("event", icsProp(block, "UID") ?? "");
 					return {
-						// Luma feeds link each event page only in its description.
-						url:
-							icsProp(block, "URL") ??
-							icsProp(block, "DESCRIPTION")?.match(
-								/https:\/\/(?:lu\.ma|luma\.com)\/[\w-]+/,
-							)?.[0] ??
-							page.href,
+						url: icsProp(block, "URL") ?? page.href,
 						at: now,
 						text: block,
 					};

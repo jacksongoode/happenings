@@ -32,14 +32,16 @@ describe("ics source", () => {
 		expect(items[0].text).toContain("SUMMARY:Long event name");
 	});
 
-	it("links Luma events from their description, in local time, skipping cancelled ones", async () => {
+	it("reads events in local time, skipping cancelled ones", async () => {
 		const body = `BEGIN:VCALENDAR\r\n${event("evt-1@events.lu.ma", "29990101T200000", "DESCRIPTION:Get up-to-date information at: https://luma.com/tiat-w8\r\n pi\\n\\nHosted by ash\r\nDTEND:29990102T030000Z\r\n")}${event("evt-2@events.lu.ma", "29990102T200000", "STATUS:CANCELLED\r\n")}END:VCALENDAR\r\n`;
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => new Response(body)),
 		);
 		const { items } = await ics.poll(FEED, {} as Env, "America/Los_Angeles");
-		expect(items.map((i) => i.url)).toEqual(["https://luma.com/tiat-w8pi"]);
+		expect(items.map((i) => i.url)).toEqual([
+			`${FEED}&event=evt-1%40events.lu.ma`,
+		]);
 		expect(items[0].text).toContain(
 			"DTEND;TZID=America/Los_Angeles:29990101T190000",
 		);
