@@ -80,15 +80,12 @@ const showEventModal = (entry: LinkEntry) => {
 
 	syncTheme(dialogs.eventPopover);
 
-	const modalContent = document.createElement("div");
-	modalContent.className = "p-2";
 	const li = renderEventCard(entry);
 	li.classList.add("modal-card");
 	li.removeAttribute("tabindex");
-	modalContent.appendChild(li);
 
 	dialogs.eventPopover.innerHTML = "";
-	dialogs.eventPopover.appendChild(modalContent);
+	dialogs.eventPopover.appendChild(li);
 	setExpansionState(li, true);
 
 	(dialogs.eventPopover as HTMLDialogElement).showModal();

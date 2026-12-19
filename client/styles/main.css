@@ -256,6 +256,28 @@
 		overscroll-behavior: contain;
 	}
 
+	/* Mobile modal: pin the header and footer, scroll the details between them.
+	   The expansion wrappers clip with overflow:hidden; clear it so the sticky
+	   children resolve against the scrolling dialog. */
+	.event-modal-popover .event-card,
+	.event-modal-popover .expandedDetails,
+	.event-modal-popover .expandedDetails-content {
+		overflow: visible;
+	}
+
+	/* The divider belongs to the pinned header, not the details that scroll away. */
+	.event-modal-popover .expandedDetails {
+		@apply border-t-0!;
+	}
+
+	.event-modal-popover .event-card-header {
+		@apply sticky top-0 z-[1] bg-neutral-50 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-700;
+	}
+
+	.event-modal-popover .expanded-footer {
+		@apply sticky bottom-0 z-[1] bg-neutral-50 dark:bg-neutral-900;
+	}
+
 	.event-modal-popover .event-card {
 		@apply border-0 rounded-none bg-transparent hover:bg-transparent focus:bg-transparent;
 	}

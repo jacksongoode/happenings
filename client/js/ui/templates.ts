@@ -163,7 +163,7 @@ export const CardExpanded = (
 	] as const;
 
 	return `
-		<div class="p-4 space-y-3">
+		<div class="p-4 pb-0 space-y-3">
 			${detailFields.map(([field, label]) => DetailRow(details, field, label)).join("")}
 			${
 				details.isRepeating && details.recurrence?.humanReadable
@@ -182,14 +182,14 @@ export const CardExpanded = (
 				<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">${url}</a>
 			</div>`
 			}
-			<div class="flex justify-between items-center mt-4">
-				<a href="/api/calendar/export/${entryId || ""}" class="btn-subtle" download="${details.title || "event"}.ics">
-					${Icon("calendar-plus")}
-					<span>Add</span>
-				</a>
-				<div class="flex gap-2">
-					<button class="edit-mode-btn">Edit</button>
-				</div>
+		</div>
+		<div class="expanded-footer flex justify-between items-center p-4">
+			<a href="/api/calendar/export/${entryId || ""}" class="btn-subtle" download="${details.title || "event"}.ics">
+				${Icon("calendar-plus")}
+				<span>Add</span>
+			</a>
+			<div class="flex gap-2">
+				<button class="edit-mode-btn">Edit</button>
 			</div>
 		</div>`;
 };
