@@ -9,7 +9,7 @@ type Point = { lat: number; lon: number };
 type View = Point & { zoom: number };
 
 const TILE = 256;
-const DEFAULT_ZOOM = 15;
+const DEFAULT_ZOOM = 12;
 const MIN_ZOOM = 4;
 const MAX_ZOOM = 18;
 const ZOOM_MS = 240;
@@ -58,7 +58,7 @@ const projectY = (lat: number, zoom: number) => {
 	return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * 2 ** zoom;
 };
 const unprojectX = (x: number, zoom: number) =>
-	(((((x / 2 ** zoom) * 360 + 180) % 360) + 360) % 360) - 180;
+	(((((x / 2 ** zoom) * 360) % 360) + 360) % 360) - 180;
 const unprojectY = (y: number, zoom: number) =>
 	clampLat(
 		(Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** zoom))) * 180) / Math.PI,
@@ -210,11 +210,23 @@ export const createMap = () => {
 			lon: unprojectX(wx * scale - px / TILE, zoom),
 			lat: unprojectY(wy * scale - py / TILE, zoom),
 		};
-		// Tiles glide to the new zoom (see main.css) while the sharper ones load in.
+		// The new zoom is drawn at once, then the whole layer eases in from where it was (see main.css).
+		const { width, height } = el.getBoundingClientRect();
+		const fx = width / 2 + px;
+		const fy = height / 2 + py;
+		const from = new DOMMatrix(getComputedStyle(layer).transform);
 		el.classList.add("zooming");
 		clearTimeout(zoomTimer);
 		zoomTimer = setTimeout(() => el.classList.remove("zooming"), ZOOM_MS);
 		paint();
+		layer.style.transition = "none";
+		layer.style.transform = from
+			.translate(fx, fy)
+			.scale(1 / scale)
+			.translate(-fx, -fy)
+			.toString();
+		void layer.offsetWidth;
+		layer.style.transition = layer.style.transform = "";
 	};
 
 	let drag: {

@@ -719,6 +719,7 @@ html.authenticated:not(.minimap-off) .minimap {
 @media (prefers-reduced-motion: reduce) {
 	.minimap,
 	.minimap-image,
+	.map-tiles,
 	.map-tile,
 	.map-marker,
 	#linkList,
@@ -738,7 +739,7 @@ html.authenticated:not(.minimap-off) .minimap {
 		@apply absolute inset-0;
 	}
 	.map-tiles {
-		@apply absolute inset-0;
+		@apply absolute inset-0 origin-top-left;
 		filter: contrast(0.82) brightness(1.05);
 	}
 	.dark & .map-tiles {
@@ -752,10 +753,8 @@ html.authenticated:not(.minimap-off) .minimap {
 			opacity: 1;
 		}
 	}
-	&.zooming .map-tile {
-		transition:
-			opacity 150ms ease-out,
-			transform 220ms var(--ease-out);
+	&.zooming .map-tiles {
+		transition: transform 220ms var(--ease-out);
 	}
 	&.zooming .map-marker {
 		transition:
