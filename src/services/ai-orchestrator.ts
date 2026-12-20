@@ -246,6 +246,7 @@ export class EventParserService {
 				iconUploadPromise,
 				postDateHint,
 				timezoneHint,
+				oneDay,
 				image: initialImage,
 			}: FetchResult = pastedText === undefined
 				? await this.fetcher.fetchAndPrepareContent(
@@ -293,6 +294,12 @@ export class EventParserService {
 			// The model may not see an explicit zone (e.g. a JSON-LD offset);
 			// fall back to the deterministic hint from the source.
 			if (!details.timezone && timezoneHint) details.timezone = timezoneHint;
+			// The page's own data for a one-day event wins over a series its text describes.
+			if (oneDay) {
+				details.isRepeating = false;
+				delete details.recurrence;
+				delete details.rrule;
+			}
 			if (iconUrl) details.icon = iconUrl;
 
 			const artifacts = {

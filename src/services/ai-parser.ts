@@ -71,7 +71,9 @@ function extractRecurrence(parsedData: any): {
 	isRepeating: boolean;
 	recurrence?: RecurrenceInfo;
 } {
-	const isRepeating = parsedData.is_repeating === true;
+	// A date the content names makes it one event, whatever schedule it mentions.
+	const isRepeating =
+		parsedData.is_repeating === true && parsedData.date_stated !== true;
 	if (!isRepeating || !parsedData.recurrence) return { isRepeating: false };
 
 	const r = parsedData.recurrence;

@@ -31,6 +31,7 @@ export interface FetchResult {
 	iconUploadPromise?: Promise<string | null>;
 	postDateHint?: string;
 	timezoneHint?: string;
+	oneDay?: boolean;
 	image?: string;
 }
 
@@ -41,6 +42,7 @@ interface ProcessResult {
 	iconUploadPromise?: Promise<string | null>;
 	postDateHint?: string;
 	timezoneHint?: string;
+	oneDay?: boolean;
 }
 
 const scraper = metascraper([
@@ -198,6 +200,7 @@ export class ContentFetcherService {
 			iconUploadPromise: icon ? this.persistImage(icon, baseUrl) : undefined,
 			postDateHint: details?.startDate,
 			timezoneHint: details?.timezone,
+			oneDay: !!details?.endDate && details.endDate === details.startDate,
 		};
 	}
 
@@ -247,6 +250,8 @@ export class ContentFetcherService {
 			imageUploadPromise,
 			postDateHint: structured?.startDate,
 			timezoneHint: structured?.timezone,
+			oneDay:
+				!!structured?.endDate && structured.endDate === structured.startDate,
 		};
 	}
 
