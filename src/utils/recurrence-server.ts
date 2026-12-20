@@ -43,7 +43,7 @@ export function generateRecurrenceRule(
 			resolveTimezone(timezone),
 		);
 		if (parsed.isValid())
-			parts.push(`UNTIL=${parsed.utc().format("YYYYMMDDTHHmmSSZ")}`);
+			parts.push(`UNTIL=${parsed.utc().format("YYYYMMDD[T]HHmmss[Z]")}`);
 	} else if (recurrence.count) {
 		parts.push(`COUNT=${recurrence.count}`);
 	}
