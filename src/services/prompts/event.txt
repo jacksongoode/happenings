@@ -49,6 +49,7 @@ Location:
 Set 'is_physical_location' to true ONLY for a specific place that can be put on a map (a street address, or a venue name with city); false for online events, room numbers (like 'Room 101'), generic areas ('Downtown') or unknown/TBD locations.
 
 Repeating events:
-Set "is_repeating" to true ONLY for a genuine repeating schedule (weekly class, monthly meetup, "first Monday of the month"), NOT for a one-off multi-date series. Give the first occurrence in "date" and "time", and the pattern in "recurrence".
+Set "is_repeating" to true ONLY when the content itself announces a repeating schedule (weekly class, monthly meetup, "first Monday of the month"), NOT for a one-off multi-date series. Give the first occurrence in "date" and "time", and the pattern in "recurrence".
+A particular event within a series, residency, festival or exhibition (one night, show or lineup) is NOT repeating: set "is_repeating" false and give only that event's own date and time, even if the content mentions the series' schedule or opening hours.
 
 CRITICAL: Respond with only the JSON, compact on one line: no code fences or comments.
