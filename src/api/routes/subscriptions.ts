@@ -2,7 +2,10 @@ import type { Hono } from "hono";
 import { D1LinkService } from "../../services/links";
 import { errorMessage, track } from "../../services/metrics";
 import { getSource } from "../../services/sources";
-import { runSubscription } from "../../services/subscriptions";
+import {
+	runSubscription,
+	type Subscription,
+} from "../../services/subscriptions";
 import {
 	createSuccessResponse,
 	handleApiError,
@@ -100,6 +103,30 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 			return c.json(createSuccessResponse(entries));
 		} catch (error) {
 			return handleApiError(c, error, "Failed to restore events");
+		}
+	});
+
+	/** Checks one subscription now instead of waiting for the daily poll. */
+	api.post("/subscriptions/:id/refresh", async (c) => {
+		const db = c.env.DB;
+		const sub = await db
+			.prepare(
+				"SELECT id, user_id, url, timezone, cursor, events_json FROM subscriptions WHERE id = ? AND user_id = ?",
+			)
+			.bind(c.req.param("id"), c.get("user").id)
+			.first<Subscription>();
+		if (!sub) return respondError(c, "Subscription not found", 404);
+		try {
+			await runSubscription(c.env, [sub], c.executionCtx);
+			return c.body(null, 204);
+		} catch (error) {
+			await db
+				.prepare(
+					"UPDATE subscriptions SET last_run_at = CURRENT_TIMESTAMP, last_error = ? WHERE id = ?",
+				)
+				.bind(errorMessage(error), sub.id)
+				.run();
+			return handleApiError(c, error, "Failed to check subscription");
 		}
 	});
 

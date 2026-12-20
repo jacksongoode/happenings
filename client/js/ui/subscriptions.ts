@@ -1,6 +1,11 @@
 import { icsFeedUrl } from "../../../common/utils/url";
 import { API, type Subscription } from "../api";
-import { $hiddenSources, $localEntries, setLocalEntries } from "../state";
+import {
+	$hiddenSources,
+	$localEntries,
+	mergeInitialEntries,
+	setLocalEntries,
+} from "../state";
 import { getRequiredElement, syncTheme } from "../utils";
 import { UI } from "./index";
 import { Icon } from "./templates";
@@ -52,8 +57,11 @@ const Row = (s: Subscription) => {
 					<span class="whitespace-nowrap">${s.event_count} ${s.event_count === 1 ? "event" : "events"} •</span> <span class="whitespace-nowrap">${checked}</span>
 				</div>
 			</div>
-			<button class="visibility-btn icon-button" data-id="${s.id}" aria-pressed="${!hidden}" aria-label="${hidden ? "Show" : "Hide"} events" title="${hidden ? "Show" : "Hide"} events">${Icon(hidden ? "eye-off" : "eye")}</button>
-			<button class="unsubscribe-btn ${TEXT_BTN}" data-id="${s.id}">Unsubscribe</button>
+			<div class="flex shrink-0">
+				<button class="refresh-btn icon-button disabled:cursor-default ${s.last_run_at ? "" : "invisible"}" data-id="${s.id}" aria-label="Check now" title="Check now">${Icon("refresh-cw")}</button>
+				<button class="visibility-btn icon-button" data-id="${s.id}" aria-pressed="${!hidden}" aria-label="${hidden ? "Show" : "Hide"} events" title="${hidden ? "Show" : "Hide"} events">${Icon(hidden ? "eye-off" : "eye")}</button>
+				<button class="unsubscribe-btn icon-button disabled:cursor-default disabled:opacity-50" data-id="${s.id}" aria-label="Unsubscribe" title="Unsubscribe">${Icon("x")}</button>
+			</div>
 		</li>`;
 };
 
@@ -105,6 +113,26 @@ export function showSubscriptionsDialog(
 		if (shown) {
 			const label = labelOf(shown);
 			toggle(label, !$hiddenSources.get().includes(label));
+			return render();
+		}
+		const refresh = target.closest<HTMLButtonElement>(".refresh-btn");
+		if (refresh) {
+			refresh.disabled = true;
+			refresh.firstElementChild!.classList.add("animate-spin");
+			try {
+				await API.refreshSubscription(refresh.dataset.id!);
+				mergeInitialEntries(await API.get());
+			} catch {
+				UI.emit("statusUpdate", {
+					message: "Failed to check for events",
+					isError: true,
+				});
+			}
+			const fresh = await API.getSubscriptions().catch(() => []);
+			subscriptions = subscriptions.map(
+				(s) => fresh.find((n) => n.id === s.id) ?? s,
+			);
+			onChange(subscriptions.filter((s) => !leftovers.has(s.id)));
 			return render();
 		}
 		const choice = target.closest<HTMLButtonElement>(

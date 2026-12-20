@@ -122,6 +122,10 @@ const API = {
 	restoreSubscriptionEvents: (): Promise<LinkEntry[]> =>
 		send("subscriptions/restore", "POST"),
 
+	/** Checks a subscription for new events now. */
+	refreshSubscription: (id: string): Promise<null> =>
+		send(`subscriptions/${id}/refresh`, "POST"),
+
 	unsubscribe: (id: string): Promise<null> =>
 		send(`subscriptions/${id}`, "DELETE"),
 
