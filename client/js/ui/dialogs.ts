@@ -17,7 +17,7 @@ const DIALOGS = `
 		</p>
 	</div>
 	<button
-		class="dialog-btn dialog-btn-primary w-full mt-6 text-center text-sm rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+		class="dialog-btn dialog-btn-primary w-full mt-6 text-center text-sm rounded-lg"
 		onclick="this.closest('dialog').close()"
 	>
 		Got it
@@ -31,12 +31,12 @@ const DIALOGS = `
 		<button
 			id="restoreSubscriptionEventsBtn"
 			title="Re-add upcoming events you deleted"
-			class="dialog-btn dialog-btn-secondary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+			class="dialog-btn dialog-btn-secondary text-sm flex-1"
 		>
 			Restore events
 		</button>
 		<button
-			class="dialog-btn dialog-btn-primary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+			class="dialog-btn dialog-btn-primary text-sm flex-1"
 			onclick="this.closest('dialog').close()"
 		>
 			Close
@@ -98,7 +98,7 @@ const DIALOGS = `
 			<button
 				type="submit"
 				id="submitAuthBtn"
-				class="dialog-btn dialog-btn-primary w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+				class="dialog-btn dialog-btn-primary w-full"
 			>
 				Login
 			</button>
@@ -134,20 +134,20 @@ const DIALOGS = `
 	<div class="space-y-2">
 		<button
 			id="logoutBtn"
-			class="dialog-btn dialog-btn-secondary text-sm w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+			class="dialog-btn dialog-btn-secondary text-sm w-full"
 		>
 			Sign Out
 		</button>
 		<button
 			id="clearAllEventsBtn"
-			class="dialog-btn bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-800 dark:text-red-300 w-full focus:outline-none focus:bg-red-200 dark:focus:bg-red-900/50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-400 dark:focus-visible:ring-red-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+			class="dialog-btn dialog-btn-danger text-sm w-full"
 			disabled
 		>
 			Clear Events
 		</button>
 		<button
 			id="deleteAccountBtn"
-			class="dialog-btn bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-800 dark:text-red-300 w-full focus:outline-none focus:bg-red-200 dark:focus:bg-red-900/50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-400 dark:focus-visible:ring-red-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+			class="dialog-btn dialog-btn-danger text-sm w-full"
 		>
 			Delete Account
 		</button>
@@ -182,7 +182,7 @@ const DIALOGS = `
 	<button
 		type="button"
 		id="openInCalendarAppBtn"
-		class="dialog-btn dialog-btn-primary text-sm w-full rounded-b rounded-t-none focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+		class="dialog-btn dialog-btn-primary text-sm w-full rounded-b rounded-t-none"
 		title="Open in your default calendar app"
 	>
 		Subscribe in Calendar
@@ -190,13 +190,13 @@ const DIALOGS = `
 	<div class="flex flex-col sm:flex-row gap-2 mt-6">
 		<button
 			id="regenerateTokenBtn"
-			class="dialog-btn dialog-btn-secondary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+			class="dialog-btn dialog-btn-secondary text-sm flex-1"
 		>
 			Regenerate URL
 		</button>
 		<button
 			id="closeCalendarDialogBtn"
-			class="dialog-btn dialog-btn-primary text-sm flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-500"
+			class="dialog-btn dialog-btn-primary text-sm flex-1"
 		>
 			Close
 		</button>
