@@ -31,15 +31,12 @@ const ago = (timestamp: string) => {
 	);
 };
 
-const TEXT_BTN =
-	"shrink-0 cursor-pointer disabled:cursor-default disabled:opacity-50 text-xs text-neutral-500 dark:text-neutral-400 py-1 px-2 rounded hover:bg-black/5 dark:hover:bg-white/5";
-
 /** An unsubscribed row, offering to delete the events it added. */
 const Leftover = (s: Subscription, count: number) => `
 		<li class="flex justify-between items-center gap-4">
 			<span class="min-w-0 grow text-sm text-neutral-600 dark:text-neutral-400"><span class="block">Unsubscribed from ${labelOf(s)}</span><span class="block">Delete its ${count} ${count === 1 ? "event" : "events"}?</span></span>
-			<button class="drop-events-btn ${TEXT_BTN}" data-id="${s.id}">Delete</button>
-			<button class="keep-events-btn ${TEXT_BTN}" data-id="${s.id}">Keep</button>
+			<button class="drop-events-btn text-button" data-id="${s.id}">Delete</button>
+			<button class="keep-events-btn text-button" data-id="${s.id}">Keep</button>
 		</li>`;
 
 const Row = (s: Subscription) => {
