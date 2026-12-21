@@ -197,7 +197,7 @@ const placeItems = (container: Element, els: Element[]) => {
 
 const updateSectionChildren = (
 	sectionEl: HTMLElement,
-	sectionData: { data: LinkEntry[]; label?: string; type?: string },
+	sectionData: { data: LinkEntry[] },
 ) => {
 	const container =
 		sectionEl.querySelector(".events-list") ||
@@ -217,11 +217,22 @@ const updateSectionChildren = (
 	existing.forEach(removeItem);
 	placeItems(container, cards);
 
-	const count =
-		isCollapsibleSection(sectionEl.dataset.role) &&
-		sectionEl.querySelector("h3");
-	if (count)
-		count.textContent = `${sectionData.label || sectionData.type} (${cards.length})`;
+	// Replaced when it differs, so a header cached by an older build doesn't stick.
+	const role = sectionEl.dataset.role as keyof typeof SECTION_HEADERS;
+	const current =
+		isCollapsibleSection(role) && sectionEl.querySelector(".event-card-header");
+	if (current) {
+		const template = document.createElement("template");
+		template.innerHTML = SECTION_HEADERS[role](cards.length).trim();
+		const fresh = template.content.firstElementChild!;
+		fresh
+			.querySelector(".toggle-indicator")!
+			.classList.toggle(
+				"rotate-180",
+				sectionEl.getAttribute("aria-expanded") === "true",
+			);
+		if (!fresh.isEqualNode(current)) current.replaceWith(fresh);
+	}
 };
 
 const createSection = (
