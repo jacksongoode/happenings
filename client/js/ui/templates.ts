@@ -125,7 +125,7 @@ export const CardHeader = (
 					</div>
 				</div>
 			</div>
-			<div class="flex items-center gap-2 ml-4">
+			<div class="flex items-center ml-4">
 				${
 					details.image && !isLoading
 						? `<button class="preview-btn icon-button" aria-label="Preview image">${Icon("image")}</button>`

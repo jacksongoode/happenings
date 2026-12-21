@@ -106,6 +106,10 @@
 		outline: none;
 	}
 
+	.event-card-header .icon-button {
+		@apply p-2;
+	}
+
 	.event-text-container {
 		min-height: 40px;
 		display: flex;
