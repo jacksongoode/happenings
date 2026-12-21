@@ -227,7 +227,7 @@ export const PastEventsHeader = (count: number) =>
 	CollapsibleSectionHeader(
 		count,
 		"Past Events",
-		`<button class="clear-past-btn text-button" aria-label="Clear all past events">Clear All</button>`,
+		`<button class="clear-past-btn icon-button disabled:opacity-50" aria-label="Clear all past events" title="Clear all past events">${Icon("trash-2")}</button>`,
 	);
 
 export const RepeatingEventsHeader = (count: number) =>

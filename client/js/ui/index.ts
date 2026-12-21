@@ -276,8 +276,6 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 		return;
 
 	btn.disabled = true;
-	const originalText = btn.textContent;
-	btn.textContent = "Clearing...";
 	emit("statusUpdate", {
 		message: `Deleting ${pastIds.length} past event(s)`,
 		pending: true,
@@ -299,7 +297,6 @@ const handleClearPast = async (btn: HTMLButtonElement) => {
 		refreshList();
 	} finally {
 		btn.disabled = false;
-		btn.textContent = originalText;
 	}
 };
 
