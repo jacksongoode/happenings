@@ -107,7 +107,7 @@
 	}
 
 	.event-card-header .icon-button {
-		@apply p-2;
+		@apply p-2 opacity-80 hover:opacity-100 focus-visible:opacity-100;
 	}
 
 	.event-text-container {
