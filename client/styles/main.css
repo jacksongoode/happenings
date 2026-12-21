@@ -796,8 +796,6 @@ html.authenticated:not(.minimap-off) .minimap {
 }
 
 .minimap-nav {
-	@apply p-1.5 rounded text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400;
-
 	svg {
 		transition: transform 300ms;
 	}

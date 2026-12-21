@@ -171,9 +171,9 @@ const render = () => {
 				<span class="minimap-count">${monthCount ? `· ${monthCount} ${monthCount === 1 ? "event" : "events"}` : ""}</span>
 			</div>
 			<div class="flex items-center">
-				<button type="button" class="minimap-nav" data-action="prev" aria-label="Previous ${step}">${Icon("chevron-down", 16)}</button>
-				<button type="button" class="minimap-nav" data-action="next" aria-label="Next ${step}">${Icon("chevron-down", 16)}</button>
-				<button type="button" class="minimap-nav minimap-toggle" data-action="toggle" aria-label="${expanded ? "Show one week" : "Show the whole month"}" aria-expanded="${expanded}">${Icon("chevron-down", 18)}</button>
+				<button type="button" class="icon-button minimap-nav" data-action="prev" aria-label="Previous ${step}">${Icon("chevron-down", 16)}</button>
+				<button type="button" class="icon-button minimap-nav" data-action="next" aria-label="Next ${step}">${Icon("chevron-down", 16)}</button>
+				<button type="button" class="icon-button minimap-nav minimap-toggle" data-action="toggle" aria-label="${expanded ? "Show one week" : "Show the whole month"}" aria-expanded="${expanded}">${Icon("chevron-down", 18)}</button>
 			</div>
 		</div>
 		<div class="minimap-grid" role="group" aria-label="${anchor.format("MMMM YYYY")}">
