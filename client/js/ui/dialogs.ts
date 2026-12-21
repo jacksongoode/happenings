@@ -17,7 +17,7 @@ const DIALOGS = `
 		</p>
 	</div>
 	<button
-		class="dialog-btn dialog-btn-primary w-full mt-6 text-center text-sm rounded-lg"
+		class="dialog-btn dialog-btn-primary w-full mt-6 text-center text-sm"
 		onclick="this.closest('dialog').close()"
 	>
 		Got it
