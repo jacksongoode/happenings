@@ -128,12 +128,12 @@ export const CardHeader = (
 			<div class="flex items-center gap-2 ml-4">
 				${
 					details.image && !isLoading
-						? `<button class="preview-btn icon-button" style="cursor:pointer;" aria-label="Preview image">${Icon("image")}</button>`
+						? `<button class="preview-btn icon-button" aria-label="Preview image">${Icon("image")}</button>`
 						: ""
 				}
 				${
 					!isLoading
-						? `<button class="delete-btn icon-button" style="cursor:pointer;" aria-label="Delete event" data-id="${entry.id}">${Icon("trash-2")}</button>`
+						? `<button class="delete-btn icon-button" aria-label="Delete event" data-id="${entry.id}">${Icon("trash-2")}</button>`
 						: ""
 				}
 			</div>

@@ -58,9 +58,9 @@ const Row = (s: Subscription) => {
 				</div>
 			</div>
 			<div class="flex shrink-0">
-				<button class="refresh-btn icon-button disabled:cursor-default ${s.last_run_at ? "" : "invisible"}" data-id="${s.id}" aria-label="Check now" title="Check now">${Icon("refresh-cw")}</button>
+				<button class="refresh-btn icon-button ${s.last_run_at ? "" : "invisible"}" data-id="${s.id}" aria-label="Check now" title="Check now">${Icon("refresh-cw")}</button>
 				<button class="visibility-btn icon-button" data-id="${s.id}" aria-pressed="${!hidden}" aria-label="${hidden ? "Show" : "Hide"} events" title="${hidden ? "Show" : "Hide"} events">${Icon(hidden ? "eye-off" : "eye")}</button>
-				<button class="unsubscribe-btn icon-button disabled:cursor-default disabled:opacity-50" data-id="${s.id}" aria-label="Unsubscribe" title="Unsubscribe">${Icon("x")}</button>
+				<button class="unsubscribe-btn icon-button disabled:opacity-50" data-id="${s.id}" aria-label="Unsubscribe" title="Unsubscribe">${Icon("x")}</button>
 			</div>
 		</li>`;
 };
