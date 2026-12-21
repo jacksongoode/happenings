@@ -26,7 +26,7 @@ const DIALOGS = `
 
 <dialog id="subscriptionsDialog" class="p-6">
 	<h2>Subscriptions</h2>
-	<ul id="subscriptionsList" class="space-y-3 max-h-80 overflow-y-auto"></ul>
+	<ul id="subscriptionsList" class="space-y-3 max-h-80 overflow-y-auto -mr-6 pr-6"></ul>
 	<div class="flex flex-col sm:flex-row gap-2 mt-6">
 		<button
 			id="restoreSubscriptionEventsBtn"
