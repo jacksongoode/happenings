@@ -35,7 +35,6 @@ const RATE_LIMITS = [
 	["/happenings/analyze", "analyze", "user", 120],
 	["/happenings/analyze-photo", "analyze", "user", 120],
 	["/happenings/upload-image", "upload", "user", 120],
-	["/subscribe", "subscribe", "user", 20],
 	["/register", "register", "ip", 5],
 	["/login", "login", "ip", 20],
 ] as const;

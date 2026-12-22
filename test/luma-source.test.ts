@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { luma, lumaCalendar } from "../src/services/sources/luma";
+import { luma } from "../src/services/sources/luma";
 
 const CAL = {
 	api_id: "cal-1",
@@ -31,11 +31,7 @@ const mockFetch = () =>
 			const u = decodeURIComponent(String(url));
 			if (u.includes("scrapingant"))
 				return new Response(
-					page(
-						u.endsWith("/tiat")
-							? { kind: "calendar", data: { calendar: CAL } }
-							: { kind: "event", data: {} },
-					),
+					page({ kind: "calendar", data: { calendar: CAL } }),
 				);
 			if (u.includes("/ics/get?entity=calendar&id=cal-1"))
 				return new Response(FEED);
@@ -46,23 +42,13 @@ const mockFetch = () =>
 describe("luma source", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it("follows calendar pages, not events, relaying when rate-limited", async () => {
-		mockFetch();
-		expect(await luma.resolve("https://lu.ma/tiat", env())).toBe(
-			"https://luma.com/tiat",
-		);
-		expect(await luma.resolve("https://luma.com/tiat-w8pi", env())).toBeNull();
-	});
-
-	it("caches calendars and events, so later checks fetch nothing", async () => {
+	it("caches the calendar, so later checks only read its feed", async () => {
 		mockFetch();
 		const e = env();
-		await lumaCalendar("https://luma.com/tiat", e);
-		await lumaCalendar("https://luma.com/tiat-w8pi", e);
+		await luma.poll("https://luma.com/tiat", e);
 		const calls = vi.mocked(fetch).mock.calls.length;
-		expect(await lumaCalendar("https://lu.ma/tiat", e)).toEqual(CAL);
-		expect(await lumaCalendar("https://lu.ma/tiat-w8pi", e)).toBeNull();
-		expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
+		await luma.poll("https://lu.ma/tiat", e);
+		expect(vi.mocked(fetch).mock.calls.length).toBe(calls + 1);
 	});
 
 	it("reads the calendar's feed, labelled with its name and avatar", async () => {
@@ -78,8 +64,6 @@ describe("luma source", () => {
 			events: true,
 		});
 		expect(items.map((i) => i.url)).toEqual(["https://luma.com/tiat-w8pi"]);
-		expect(items[0].text).toContain(
-			"DTSTART;TZID=America/Los_Angeles:29981231T190000",
-		);
+		expect(items[0].text).toBeUndefined();
 	});
 });

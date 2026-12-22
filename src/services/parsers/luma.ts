@@ -42,6 +42,13 @@ export const lumaPayload = (content: string | Record<string, any>) =>
 		? findValueByKey(hydrationBlobs(content), "initialData")
 		: content;
 
+/** Thrown for a calendar's page: something to subscribe to, not an event. */
+export class CalendarPage extends Error {
+	constructor(public url: string) {
+		super(`${url} is a calendar`);
+	}
+}
+
 export class LumaParser {
 	async fetchContent(url: string, relayApiKey?: string) {
 		const slug = new URL(url).pathname.split("/").filter(Boolean).pop();
@@ -57,11 +64,15 @@ export class LumaParser {
 		return { content: html };
 	}
 
-	parseContent(content: string | Record<string, any>): EntryDetails | null {
+	parseContent(content: string | Record<string, any>): EntryDetails {
 		const root = lumaPayload(content);
-		const d = root?.kind === "event" ? root.data : null;
+		const d = root?.data;
+		if (root?.kind === "calendar")
+			throw new CalendarPage(
+				`https://luma.com/${d.calendar.slug ?? `calendar/${d.calendar.api_id}`}`,
+			);
 		const e = d?.event;
-		if (!e?.name) return null;
+		if (!e?.name) throw new Error("Could not read a Luma event");
 
 		const local = (iso?: string) =>
 			iso ? dayjs.utc(iso).tz(e.timezone).format() : undefined;
@@ -95,6 +106,7 @@ export class LumaParser {
 					.filter(Boolean)
 					.join(", ") || undefined,
 			image: e.cover_url,
+			icon: d.calendar?.avatar_url,
 			startDate,
 			endDate,
 			startTime,

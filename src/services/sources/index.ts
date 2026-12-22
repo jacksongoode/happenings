@@ -23,8 +23,8 @@ export interface SourceItem {
  * rule in `SUBSCRIPTION_KINDS`.
  */
 export interface Source {
-	/** The URL to keep for a pasted link that is such a page, or null. */
-	resolve(url: string, env: Env): string | null | Promise<string | null>;
+	/** The URL to keep for a pasted link that is such a page, or null; omitted if only its content tells. */
+	resolve?(url: string): string | null;
 	/**
 	 * Reads the page: its display label, an optional remote icon for its events
 	 * (otherwise the site favicon is used) and recent items that may be events.

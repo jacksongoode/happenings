@@ -2,6 +2,8 @@ import type { Hono } from "hono";
 import type { LinkEntry } from "../../../common/types";
 import { EventParserService } from "../../services/ai-orchestrator";
 import { D1LinkService } from "../../services/links";
+import { CalendarPage } from "../../services/parsers/luma";
+import { getSource } from "../../services/sources";
 import { storeImage } from "../../utils/helpers";
 import {
 	createSuccessResponse,
@@ -11,6 +13,7 @@ import {
 	respondError,
 } from "../helpers";
 import type { AuthenticatedEnv } from "../index";
+import { subscribe } from "./subscriptions";
 import {
 	processSourceAndCreateEntry,
 	toSourceInput,
@@ -89,12 +92,16 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 	});
 
 	api.post("/happenings/analyze", async (c) => {
+		const body = (await c.req.json()) as UrlRequest;
+		const { timezone, language } = body;
 		const user = c.get("user");
 		const eventParserService = EventParserService.create(c.env, user.id);
 
 		try {
-			const body = (await c.req.json()) as UrlRequest;
-			const { timezone, language } = body;
+			const link = body.url ?? body.text ?? "";
+			const page = getSource(link)?.resolve?.(link);
+			if (page) return await subscribe(c, page, timezone);
+
 			const sourceInput = toSourceInput(body);
 			const visitorTimezone =
 				timezone || c.req.header("X-Client-Timezone") || undefined;
@@ -114,6 +121,8 @@ export const registerHappeningsRoutes = (api: Hono<AuthenticatedEnv>) => {
 			);
 			return c.json(createSuccessResponse(newEntry), 201);
 		} catch (error) {
+			if (error instanceof CalendarPage)
+				return subscribe(c, error.url, timezone);
 			return handleApiError(c, error, "Analysis or event creation failed");
 		}
 	});

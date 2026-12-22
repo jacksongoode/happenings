@@ -37,11 +37,13 @@ describe("metrics", () => {
 	};
 
 	it("records writes by route with the error, outliving the response", async () => {
-		const { res, rows } = await request("/api/subscribe", { method: "POST" });
+		const { res, rows } = await request("/api/happenings/analyze", {
+			method: "POST",
+		});
 		expect(res.status).toBe(401);
 		const [at, action, userId, ok, , detail] = rows[0];
 		expect(typeof at).toBe("number");
-		expect(action).toBe("POST /api/subscribe");
+		expect(action).toBe("POST /api/happenings/analyze");
 		expect([userId, ok]).toEqual([null, 0]);
 		expect(JSON.parse(detail as string)).toEqual({ status: 401 });
 	});
@@ -63,7 +65,7 @@ describe("metrics", () => {
 			expires_at: "2999-01-01",
 		};
 		const { res, rows } = await request(
-			"/api/subscribe",
+			"/api/happenings/analyze",
 			{
 				method: "POST",
 				headers: { Cookie: "happenings_session=s1" },
@@ -73,7 +75,11 @@ describe("metrics", () => {
 		);
 		expect(res.status).toBe(500);
 		const [, action, userId, ok, , detail] = rows[0];
-		expect([action, userId, ok]).toEqual(["POST /api/subscribe", "u1", 0]);
+		expect([action, userId, ok]).toEqual([
+			"POST /api/happenings/analyze",
+			"u1",
+			0,
+		]);
 		expect(JSON.parse(detail as string).error).toMatch(/JSON/);
 	});
 

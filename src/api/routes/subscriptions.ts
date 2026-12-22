@@ -1,7 +1,6 @@
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { D1LinkService } from "../../services/links";
 import { errorMessage, track } from "../../services/metrics";
-import { getSource } from "../../services/sources";
 import {
 	runSubscription,
 	type Subscription,
@@ -17,6 +16,59 @@ import type { AuthenticatedEnv } from "../index";
 const MAX_SUBSCRIPTIONS = 50;
 const UPCOMING = "json_extract(value, '$.details.startDate') >= date('now')";
 
+/** Subscribes and reads the page in the background; the first check sets last_run_at. */
+export const subscribe = async (
+	c: Context<AuthenticatedEnv>,
+	url: string,
+	timezone?: string,
+) => {
+	const sub = {
+		id: crypto.randomUUID(),
+		user_id: c.get("user").id!,
+		url,
+		timezone: timezone || null,
+		cursor: null,
+		events_json: "[]",
+	};
+	const db = c.env.DB;
+	try {
+		const { meta } = await db
+			.prepare(
+				"INSERT INTO subscriptions (id, user_id, url, timezone) SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM subscriptions WHERE user_id = ?) < ?",
+			)
+			.bind(
+				sub.id,
+				sub.user_id,
+				sub.url,
+				sub.timezone,
+				sub.user_id,
+				MAX_SUBSCRIPTIONS,
+			)
+			.run();
+		if (!meta.changes)
+			return respondError(
+				c,
+				`Limit of ${MAX_SUBSCRIPTIONS} subscriptions reached`,
+				403,
+			);
+	} catch {
+		return respondError(c, "Already subscribed", 409);
+	}
+	c.executionCtx.waitUntil(
+		runSubscription(c.env, [sub], c.executionCtx).catch((err) => {
+			track("subscription.poll", {
+				ok: false,
+				detail: { url: sub.url, error: errorMessage(err) },
+			});
+			return db
+				.prepare("DELETE FROM subscriptions WHERE id = ?")
+				.bind(sub.id)
+				.run();
+		}),
+	);
+	return c.body(null, 202);
+};
+
 export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 	api.get("/subscriptions", async (c) => {
 		try {
@@ -29,59 +81,6 @@ export const registerSubscriptionRoutes = (api: Hono<AuthenticatedEnv>) => {
 		} catch (error) {
 			return handleApiError(c, error, "Failed to fetch subscriptions");
 		}
-	});
-
-	/** Subscribes and reads the page in the background; the first check sets last_run_at. */
-	api.post("/subscribe", async (c) => {
-		const body = await c.req.json();
-		const url = await getSource(body.url ?? "")?.resolve(body.url, c.env);
-		if (!url) return respondError(c, "This link can't be subscribed to", 400);
-
-		const sub = {
-			id: crypto.randomUUID(),
-			user_id: c.get("user").id!,
-			url,
-			timezone: body.timezone || null,
-			cursor: null,
-			events_json: "[]",
-		};
-		const db = c.env.DB;
-		try {
-			const { meta } = await db
-				.prepare(
-					"INSERT INTO subscriptions (id, user_id, url, timezone) SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM subscriptions WHERE user_id = ?) < ?",
-				)
-				.bind(
-					sub.id,
-					sub.user_id,
-					sub.url,
-					sub.timezone,
-					sub.user_id,
-					MAX_SUBSCRIPTIONS,
-				)
-				.run();
-			if (!meta.changes)
-				return respondError(
-					c,
-					`Limit of ${MAX_SUBSCRIPTIONS} subscriptions reached`,
-					403,
-				);
-		} catch {
-			return respondError(c, "Already subscribed", 409);
-		}
-		c.executionCtx.waitUntil(
-			runSubscription(c.env, [sub], c.executionCtx).catch((err) => {
-				track("subscription.poll", {
-					ok: false,
-					detail: { url: sub.url, error: errorMessage(err) },
-				});
-				return db
-					.prepare("DELETE FROM subscriptions WHERE id = ?")
-					.bind(sub.id)
-					.run();
-			}),
-		);
-		return c.json(createSuccessResponse({ id: sub.id }), 202);
 	});
 
 	/** Re-adds upcoming subscribed events missing from the list (addLink skips existing ones). */

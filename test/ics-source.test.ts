@@ -10,11 +10,11 @@ describe("ics source", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("recognizes calendar feed links", () => {
-		expect(ics.resolve("webcal://example.com/cal.ics", {} as Env)).toBe(
+		expect(ics.resolve!("webcal://example.com/cal.ics")).toBe(
 			"https://example.com/cal.ics",
 		);
-		expect(ics.resolve(FEED, {} as Env)).toBe(FEED);
-		expect(ics.resolve("https://example.com/events", {} as Env)).toBeNull();
+		expect(ics.resolve!(FEED)).toBe(FEED);
+		expect(ics.resolve!("https://example.com/events")).toBeNull();
 	});
 
 	it("reads the soonest upcoming events, labelled by the calendar name", async () => {

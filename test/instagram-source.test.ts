@@ -39,7 +39,7 @@ describe("instagram source", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("follows profiles, not posts", () => {
-		const resolve = (url: string) => instagram.resolve(url, {} as Env);
+		const resolve = (url: string) => instagram.resolve!(url);
 		expect(resolve("https://www.instagram.com/Someone/?hl=en")).toBe(
 			"https://instagram.com/someone/",
 		);

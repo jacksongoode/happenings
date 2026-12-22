@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LumaParser } from "../src/services/parsers/luma";
+import { CalendarPage, LumaParser } from "../src/services/parsers/luma";
 
 const payload = {
 	kind: "event",
@@ -18,6 +18,7 @@ const payload = {
 					"Gray Area / Grand Theater, 2665 Mission St, San Francisco",
 			},
 		},
+		calendar: { avatar_url: "https://images.lumacdn.com/calendars/a.png" },
 		hosts: [{ name: "Gray Area" }],
 		ticket_info: {
 			is_free: false,
@@ -59,6 +60,7 @@ describe("unit/services/luma-parser: parseContent", () => {
 			organizer: "Gray Area",
 			price: "Pay what you want (suggested $25), 3 spots left",
 			image: "https://images.lumacdn.com/uploads/fr/cover.png",
+			icon: "https://images.lumacdn.com/calendars/a.png",
 			startDate: "2026-11-18",
 			endDate: "2026-11-18",
 			startTime: "18:00",
@@ -78,13 +80,22 @@ describe("unit/services/luma-parser: parseContent", () => {
 		expect(parser.parseContent(html)).toEqual(parser.parseContent(payload));
 	});
 
-	it("returns null for non-event pages", () => {
-		expect(parser.parseContent({ kind: "calendar", data: {} })).toBeNull();
-		expect(parser.parseContent("<html></html>")).toBeNull();
-		expect(
-			parser.parseContent(
-				'<script id="__NEXT_DATA__" type="application/json">{oops</script>',
-			),
-		).toBeNull();
+	it("points a calendar's page to what to subscribe to", () => {
+		const page = (calendar: object) => () =>
+			parser.parseContent({ kind: "calendar", data: { calendar } });
+		expect(page({ api_id: "cal-1", slug: "tiat" })).toThrow(
+			new CalendarPage("https://luma.com/tiat"),
+		);
+		expect(page({ api_id: "cal-1" })).toThrow(
+			new CalendarPage("https://luma.com/calendar/cal-1"),
+		);
+	});
+
+	it("throws for pages it can't read", () => {
+		for (const html of [
+			"<html></html>",
+			'<script id="__NEXT_DATA__" type="application/json">{oops</script>',
+		])
+			expect(() => parser.parseContent(html)).toThrow("Could not read");
 	});
 });

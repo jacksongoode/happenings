@@ -108,15 +108,14 @@ const API = {
 	delete: async (ids: string[]): Promise<null> =>
 		ids.length ? send("happenings", "DELETE", { ids }) : null,
 
-	addLink: (source: { url: string } | { text: string }): Promise<LinkEntry> =>
+	/** Null when the link is a page to follow, now subscribed to and read in the background. */
+	addLink: (
+		source: { url: string } | { text: string },
+	): Promise<LinkEntry | null> =>
 		send("happenings/analyze", "POST", { ...source, ...getUserContext() }),
 
 	getSubscriptions: async (): Promise<Subscription[]> =>
 		(await API.request("subscriptions")) || [],
-
-	/** Follows an Instagram profile or calendar feed; it is read in the background. */
-	subscribe: (url: string): Promise<{ id: string }> =>
-		send("subscribe", "POST", { url, ...getUserContext() }),
 
 	/** Re-adds upcoming subscribed events that were deleted. */
 	restoreSubscriptionEvents: (): Promise<LinkEntry[]> =>

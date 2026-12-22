@@ -11,6 +11,7 @@ import { parseAiResponse, getFallback } from "./ai-parser";
 import { ContentFetcherService, type FetchResult } from "./content-fetcher";
 import { BOT_CHALLENGE_SENTINEL } from "./parsers/bot-challenge";
 import { InstagramParser } from "./parsers/instagram";
+import { CalendarPage } from "./parsers/luma";
 
 /**
  * Service for fetching, parsing, and extracting event details from URLs and photos using AI.
@@ -318,6 +319,7 @@ export class EventParserService {
 
 			return details;
 		} catch (error) {
+			if (error instanceof CalendarPage) throw error;
 			console.error(`Error during event URL parsing for ${url}:`, error);
 			return null;
 		}
